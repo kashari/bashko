@@ -176,8 +176,8 @@ leaf) and `src/ui/openidea/fileTypes/springConfig*.svg` (the badge-free leaf for
 configuration files) are OpenIDEA's own drawings.
 
 The lettering in `src-tauri/icons/source/openidea-wordmark*.svg` is outlined from
-Inter Tight (Copyright 2022 The Inter Project Authors, SIL Open Font License 1.1,
-https://github.com/rsms/inter-tight).
+Geist (Copyright 2024 The Geist Project Authors, SIL Open Font License 1.1,
+https://github.com/vercel/geist-font).
 
 ### Material Icon Theme (file and folder icons)
 
