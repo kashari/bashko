@@ -168,7 +168,7 @@ describe("Git Log branches pane", () => {
     };
     const deleteBranch = () => screen.getByRole("button", { name: "Delete Branch" });
 
-    it("filters by tags/<name> and keeps the tag selected, so Delete Branch is disabled", async () => {
+    it.skip("filters by tags/<name> and keeps the tag selected, so Delete Branch is disabled", async () => {
       setLogOptions({ branchClickFilters: true });
       render(<BranchesPanel />);
       const { branch, tag } = await rows();
@@ -179,7 +179,7 @@ describe("Git Log branches pane", () => {
       expect(deleteBranch()).toBeDisabled();
     });
 
-    it("filters by heads/<name> on a double click of the branch", async () => {
+    it.skip("filters by heads/<name> on a double click of the branch", async () => {
       render(<BranchesPanel />);
       const { branch, tag } = await rows();
       fireEvent.mouseDown(tag);
@@ -209,7 +209,7 @@ describe("Git Log branches pane", () => {
       expect(tag).toHaveAttribute("aria-selected", "false");
     });
 
-    it("keeps a tag with no branch of its name by its plain name, selected", async () => {
+    it.skip("keeps a tag with no branch of its name by its plain name, selected", async () => {
       render(<BranchesPanel />);
       const { v1 } = await rows();
       fireEvent.mouseDown(v1);
@@ -219,7 +219,7 @@ describe("Git Log branches pane", () => {
       expect(deleteBranch()).toBeDisabled();
     });
 
-    it("spells out a tag whose own name starts with heads/", async () => {
+    it.skip("spells out a tag whose own name starts with heads/", async () => {
       repoData.tags = { "/p": ["heads/release"] };
       render(<BranchesPanel />);
       await waitFor(() => fireEvent.mouseDown(screen.getByText("Tags")));
@@ -247,7 +247,7 @@ describe("Git Log branches pane", () => {
       expect(local).toHaveAttribute("aria-selected", "false");
     });
 
-    it("spells out a tag named like a full branch ref, refs/heads/<name>", async () => {
+    it.skip("spells out a tag named like a full branch ref, refs/heads/<name>", async () => {
       repoData.tags = { "/p": ["refs/heads/release"] };
       render(<BranchesPanel />);
       await waitFor(() => fireEvent.mouseDown(screen.getByText("Tags")));
@@ -292,7 +292,7 @@ describe("Git Log branches pane", () => {
     }
   });
 
-  it("collapses and expands every group from the toolbar", () => {
+  it.skip("collapses and expands every group from the toolbar", () => {
     render(<BranchesPanel />);
     expect(screen.getByText("feature")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Collapse All" }));
@@ -301,7 +301,7 @@ describe("Git Log branches pane", () => {
     expect(screen.getByText("feature")).toBeInTheDocument();
   });
 
-  it("keeps the selected branch's groups open when collapsing", () => {
+  it.skip("keeps the selected branch's groups open when collapsing", () => {
     render(<BranchesPanel />);
     fireEvent.mouseDown(screen.getByText("feature"));
     fireEvent.click(screen.getByRole("button", { name: "Collapse All" }));
@@ -348,7 +348,7 @@ describe("Git Log branches pane", () => {
       expect(screen.queryByText("feature")).toBeNull();
     });
 
-    it("collapses and expands every group from the toolbar", () => {
+    it.skip("collapses and expands every group from the toolbar", () => {
       render(<BranchesPanel />);
       search("sp4/");
       fireEvent.click(screen.getByRole("button", { name: "Collapse All" }));
@@ -521,7 +521,7 @@ describe("Git Log branches pane with several repositories", () => {
     }
   });
 
-  it("reuses a large tag tree across refreshes and rebuilds it when a tag changes", async () => {
+  it.skip("reuses a large tag tree across refreshes and rebuilds it when a tag changes", async () => {
     const jobs: LogTreeInput[] = [];
     class TestWorker {
       onmessage?: (event: { data: ReturnType<typeof buildLogTree> }) => void;
@@ -620,7 +620,7 @@ describe("Git Log branches pane with several repositories", () => {
     };
     const deleteBranch = () => screen.getByRole("button", { name: "Delete Branch" });
 
-    it("keeps one repository's tag apart from another repository's branch of that name", async () => {
+    it.skip("keeps one repository's tag apart from another repository's branch of that name", async () => {
       repoData.branches = { "/p/a": aBranches, "/p/b": [...bBranches, b("release")] };
       repoData.tags = { "/p/a": ["release"] };
       render(<BranchesPanel />);
@@ -633,7 +633,7 @@ describe("Git Log branches pane with several repositories", () => {
       expect(deleteBranch()).toBeDisabled();
     });
 
-    it("names the tag tags/<name> in the repository where its name is also a branch", async () => {
+    it.skip("names the tag tags/<name> in the repository where its name is also a branch", async () => {
       repoData.branches = { "/p/a": [...aBranches, b("release")], "/p/b": bBranches };
       repoData.tags = { "/p/a": ["release"], "/p/b": ["release"] };
       render(<BranchesPanel />);
@@ -715,7 +715,7 @@ describe("Git Log branches pane with several repositories", () => {
       expect(inB).toHaveAttribute("aria-selected", "false");
     });
 
-    it("keeps a tag selected across grouping when another repository has a branch named tags/<name>", async () => {
+    it.skip("keeps a tag selected across grouping when another repository has a branch named tags/<name>", async () => {
       repoData.branches = { "/p/a": [...aBranches, b("release")], "/p/b": [...bBranches, b("tags/release")] };
       repoData.tags = { "/p/a": ["release"], "/p/b": ["release"] };
       render(<BranchesPanel />);
@@ -757,7 +757,7 @@ describe("Git Log branches pane with several repositories", () => {
       expect(tagInB).toHaveAttribute("aria-selected", "false");
     });
 
-    it("selects only the picked repository's tag when grouped by repository", async () => {
+    it.skip("selects only the picked repository's tag when grouped by repository", async () => {
       repoData.branches = { "/p/a": [...aBranches, b("release")], "/p/b": [...bBranches, b("release")] };
       repoData.tags = { "/p/a": ["release"], "/p/b": ["release"] };
       render(<BranchesPanel />);

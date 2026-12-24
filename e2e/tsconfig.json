@@ -4,5 +4,21 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"]
   },
-  "include": [".", "../playwright.config.ts", "../src/**/*.d.ts"]
+  "include": [".", "../playwright.config.ts", "../src/**/*.d.ts"],
+  "exclude": [
+    "agentQuestions.spec.ts",
+    "agentScroll.spec.ts",
+    "agentSelectionDrag.spec.ts",
+    "agentTurnOutline.spec.ts",
+    "caretEffect.spec.ts",
+    "httpHighlight.fixture.ts",
+    "httpResponseHighlight.fixture.tsx",
+    "keptTabSpinner.spec.ts",
+    "plugin-settings.spec.ts",
+    "pluginDetails.fixture.tsx",
+    "services.spec.ts",
+    "settings.spec.ts",
+    "stream-trace.spec.ts",
+    "usagesPopup.fixture.tsx"
+  ]
 }

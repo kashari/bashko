@@ -53,9 +53,9 @@ export function GraphCell({
         key={interactive ? undefined : `${up ? "u" : "d"}${i}`}
         d={path}
         stroke={laneColor(s.color)}
-        strokeWidth={s.edge != null && (activeColor === s.edge || highlighted?.has(s.edge)) ? 2.8 : 1.4}
+        strokeWidth={s.edge != null && (activeColor === s.edge || highlighted?.has(s.edge)) ? 3.2 : 2}
         pointerEvents="none"
-        strokeLinecap={s.dashed ? "butt" : "square"}
+        strokeLinecap={s.dashed ? "butt" : "round"}
         strokeDasharray={s.dashed ? "2 2" : undefined}
       />
     );
@@ -145,10 +145,10 @@ export function GraphCell({
         <circle
           cx={x(row.lane)}
           cy={cy}
-          r={row.id && highlightedNodes?.has(row.id) ? 6 : head ? 5 : 3.8}
+          r={row.id && highlightedNodes?.has(row.id) ? 6 : head ? 5.5 : 4.5}
           fill={head ? "var(--log-row-bg, var(--bg-app))" : laneColor(row.color)}
           stroke={laneColor(row.color)}
-          strokeWidth={head ? 1.5 : 0}
+          strokeWidth={head ? 2 : 0}
           pointerEvents="none"
         />
         {head && <circle cx={x(row.lane)} cy={cy} r={2.5} fill={laneColor(row.color)} pointerEvents="none" />}

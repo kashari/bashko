@@ -1,5 +1,6 @@
 import { createContext, useContext, type ComponentType } from "react";
 import { create } from "zustand";
+import { showsSettingsPage } from "@/bashko";
 
 // ---------------------------------------------------------------------------
 // Settings pages, shown in the Settings dialog (⌘,) tree. Features contribute
@@ -88,6 +89,7 @@ export function useSettingsForm(): SettingsForm {
 export const useSettingsPages = create<{ pages: Map<string, SettingsPageContribution> }>(() => ({ pages: new Map() }));
 
 export function registerSettingsPage(page: SettingsPageContribution): () => void {
+  if (!showsSettingsPage(page.id)) return () => {};
   useSettingsPages.setState((s) => ({ pages: new Map(s.pages).set(page.id, page) }));
   return () =>
     useSettingsPages.setState((s) => {
@@ -99,7 +101,8 @@ export function registerSettingsPage(page: SettingsPageContribution): () => void
 }
 
 /** Registers a batch of settings pages in one store update; returns a batched disposer. */
-export function registerSettingsPages(list: SettingsPageContribution[]): () => void {
+export function registerSettingsPages(contributed: SettingsPageContribution[]): () => void {
+  const list = contributed.filter((page) => showsSettingsPage(page.id));
   if (!list.length) return () => {};
   const owned = new Map<string, SettingsPageContribution>();
   for (const page of list) owned.set(page.id, page);

@@ -15,12 +15,9 @@ import { useLogOptions, type LogOptions } from "../logOptions";
 import {
   ME,
   dateRangeLabel,
-  goToRef,
   holdsName,
   isPlainBranchRef,
-  openLogTab,
   recentFilterValues,
-  recentLogFilters,
   recentFilterKey,
   setLogBranches,
   setLogFilters,
@@ -31,7 +28,6 @@ import {
 import { authorLabel, relTo } from "../model";
 import { branchesByRepo } from "../multiRoot";
 import { LogPathsEditor, chooseLogPaths } from "../PathFilterDialog";
-import { openExternalLog } from "../RevisionBrowser";
 import { currentRepo, repoName, useVcs, useVcsKind } from "../store";
 import { useDropdownMenu, useLogRepositories, useReadOnlyLog } from "./logHooks";
 import { fetchLogUsers, groupLogUsers, knownLogUsers } from "./logUsers";
@@ -121,7 +117,6 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
     const action = getAction("vcs.log.cherryPick");
     return !!action && isActionEnabled(action, ctx);
   });
-  const bookmarks = useGitLog((s) => s.bookmarks);
   const showBranches = useLogOptions((s) => s.showBranches);
   const comparison = useGitLog((s) => !!s.logTabs.find((t) => t.id === (scope ?? s.shownLog))?.comparison);
   const [text, setText] = useState(filters.text);
@@ -545,90 +540,19 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
         />
       )}
       <div className={styles.filterActions}>
-        <IconButton
-          icon="bookmark"
-          title="Bookmarked Commits"
-          size="small"
-          disabled={!Object.keys(bookmarks).length}
-          onClick={(e) =>
-            menuBelow(
-              e,
-              Object.entries(bookmarks).map(([key, summary]) => ({
-                label: summary,
-                run: () => {
-                  const split = key.lastIndexOf("\0");
-                  void goToRef(key.slice(split + 1), split >= 0 ? key.slice(0, split) : undefined);
-                },
-              })),
-            )
-          }
-        />
-        {!comparison && (
-          <IconButton
-            icon="plus"
-            title="Open Another Log Tab"
-            size="small"
-            onClick={(e) =>
-              menuBelow(e, [
-                {
-                  label: "In Tool Window",
-                  run: () => {
-                    openLogTab("log", `Log ${useGitLog.getState().logTabs.length + 1}`);
-                  },
-                },
-                {
-                  label: "In Editor",
-                  run: () => {
-                    openLogTab("log", `Log ${useGitLog.getState().logTabs.length + 1}`, "editor");
-                  },
-                },
-                { label: "External Repository…", run: openExternalLog },
-              ])
-            }
-          />
-        )}
-        <IconButton
-          icon="clock"
-          title="Recent Filters"
-          size="small"
-          onClick={(e) =>
-            menuBelow(
-              e,
-              recentLogFilters().map((filters) => ({
-                label:
-                  [
-                    filters.range,
-                    filters.branches.join(", "),
-                    filters.authors.join(", "),
-                    filters.text,
-                    filters.path,
-                    filters.paths?.join(", "),
-                    filters.date?.label,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || tx("All commits"),
-                run: () => setLogFilters(filters),
-              })),
-            )
-          }
-        />
         <IconButton icon="refresh" title="Refresh" size="small" onClick={() => refreshLogView(scope ?? undefined)} />
         {!readOnly && !fileHistory && (
           <IconButton icon="cherry-pick" size="small" action="vcs.log.cherryPick" disabled={!canCherryPick} />
         )}
         <IconButton
-          icon="sort"
-          title="Graph Options"
-          size="small"
-          aria-haspopup="menu"
-          onClick={(e) => menuBelow(e, graphOptionsMenu(useLogOptions.getState()))}
-        />
-        <IconButton
           icon="eye"
           title="View Options"
           size="small"
           aria-haspopup="menu"
-          onClick={(e) => menuBelow(e, viewOptionsMenu(useLogOptions.getState()))}
+          onClick={(e) => {
+            const options = useLogOptions.getState();
+            menuBelow(e, [...viewOptionsMenu(options), { kind: "separator" }, ...graphOptionsMenu(options)]);
+          }}
         />
         {active && comparingBranches && (
           <span role="status" aria-label={tx("Comparing Branches…")}>

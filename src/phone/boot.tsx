@@ -50,7 +50,7 @@ function PhoneApp() {
   const opened = async (project: ProjectInfo) => {
     useProject.setState({ project, settings: project.settings, lightEdit: false });
     startup.current ??= import("../workbenchBoot")
-      .then((m) => m.initializeWorkbenchWindow({ phone: true }))
+      .then((m) => m.initializeWorkbenchWindow())
       .catch((error) => {
         startup.current = null;
         throw error;

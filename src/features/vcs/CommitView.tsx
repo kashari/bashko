@@ -119,7 +119,6 @@ import {
   hasIndex,
   stagingAreaOn,
   stagingDropPlan,
-  stashableRoots,
   statusForCommit,
   unstagedSelection,
   unstagingPaths,
@@ -1259,7 +1258,6 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
               size="small"
             />
           )}
-          {mode === "local" && <IconButton icon="commit" action="vcs.commit" size="small" />}
           <IconButton
             icon="undo"
             action={rollbackOf?.action ?? "vcs.rollback"}
@@ -1267,20 +1265,10 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
             disabled={rollbackPaths?.length === 0}
             size="small"
           />
-          {mode === "local" && <IconButton icon="changelist" action="vcs.changelist.new" size="small" />}
-          {mode !== "dialog" && <IconButton icon="shelve" action="vcs.shelveSilently" size="small" />}
-          {mode !== "dialog" && staging && (
-            <IconButton
-              icon="stash"
-              action={STASH_SILENTLY}
-              disabled={!stashableRoots(status, repos).length}
-              size="small"
-            />
-          )}
           {mode !== "dialog" && <IconButton icon="git-pull" action="vcs.update" size="small" />}
           <IconButton
             ref={viewRef}
-            icon="eye"
+            icon="more"
             title="View Options"
             size="small"
             aria-haspopup="menu"
@@ -1320,33 +1308,31 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
                   : []),
                 // Not in the Commit dialog, whose files always open as source.
                 ...(mode === "dialog" ? [] : doubleClickMenu(doubleClickOpensDiff)),
+                { kind: "separator" },
+                ...(mode === "local" ? [{ kind: "action" as const, action: "vcs.changelist.new" }] : []),
+                ...(mode !== "dialog" ? [{ kind: "action" as const, action: "vcs.shelveSilently" }] : []),
+                ...(mode !== "dialog" && staging ? [{ kind: "action" as const, action: STASH_SILENTLY }] : []),
+                ...(mode !== "dialog" ? [{ label: "Select Opened File", run: selectOpened }] : []),
+                { kind: "separator" },
+                { label: "Expand All", run: () => setCollapsed(new Set()) },
+                {
+                  label: "Collapse All",
+                  run: () =>
+                    setCollapsed(new Set([...byKey.values()].filter((n) => n.type !== "file").map((n) => n.key))),
+                },
+                ...(mode !== "local"
+                  ? [
+                      {
+                        label: "Preview Diff",
+                        checked: commitDiffPreview,
+                        run: () =>
+                          mode === "dialog"
+                            ? setDialogDiffPreview(!commitDiffPreview)
+                            : setCommitDiffPreview(!commitDiffPreview),
+                      },
+                    ]
+                  : []),
               ])
-            }
-          />
-          {/* WebStorm's Preview Diff: an embedded diff of the selection beside the changes (#1599). */}
-          {mode !== "local" && (
-            <IconButton
-              icon="editor-preview"
-              title="Preview Diff"
-              size="small"
-              pressed={commitDiffPreview}
-              onClick={() =>
-                mode === "dialog" ? setDialogDiffPreview(!commitDiffPreview) : setCommitDiffPreview(!commitDiffPreview)
-              }
-            />
-          )}
-        </div>
-        <div className={styles.changesTools}>
-          {mode !== "dialog" && (
-            <IconButton icon="locate" title="Select Opened File" size="small" onClick={selectOpened} />
-          )}
-          <IconButton icon="expand-all" title="Expand All" size="small" onClick={() => setCollapsed(new Set())} />
-          <IconButton
-            icon="collapse-all"
-            title="Collapse All"
-            size="small"
-            onClick={() =>
-              setCollapsed(new Set([...byKey.values()].filter((n) => n.type !== "file").map((n) => n.key)))
             }
           />
         </div>

@@ -10,12 +10,11 @@ import { releaseStartupSplash, startupLaunchHandlingWasInstalled, startupSplashH
 import { mountWindowRoot } from "./windowBoot";
 import { activateWorkbench } from "./workbench/activate";
 import { Workbench } from "./workbench/Workbench";
-import { setDeferredFeatures } from "./workbench/mobile/deferredFeatures";
 
-export async function initializeWorkbenchWindow(options: { phone?: boolean } = {}) {
+export async function initializeWorkbenchWindow() {
   markStartup("script");
   // Queue shortcuts from the moment the window starts until features are in.
-  const earlyKeys = options.phone || typeof window === "undefined" ? null : queueEarlyKeys();
+  const earlyKeys = typeof window === "undefined" ? null : queueEarlyKeys();
   if (isTauri()) {
     try {
       if (!useProject.getState().settings) await loadSettings();
@@ -38,13 +37,6 @@ export async function initializeWorkbenchWindow(options: { phone?: boolean } = {
   }
   // Order matters: features (e.g. the terminal) install capture-phase key handlers
   // that must run before the global dispatcher.
-  if (options.phone) {
-    const { activatePhoneFeatures } = await import("./features/phone");
-    setDeferredFeatures(activatePhoneFeatures().start);
-    installKeyboardDispatcher();
-    markStartup("features");
-    return Workbench;
-  }
   activateFeatures();
   // The splash stays up until the launch opens its project (or settles); app's
   // launch handling runs in a deferred feature after this hold is registered.

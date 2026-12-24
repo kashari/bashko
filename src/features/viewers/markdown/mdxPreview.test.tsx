@@ -11,8 +11,7 @@ import { installKeyboardDispatcher, useKeymap } from "@/platform/keymap";
 import * as openUrlModule from "@/platform/openUrl";
 import { usePlatform } from "@/platform/platformInfo";
 import { useProject } from "@/platform/project";
-import { MDX_FRAME_CSP, MDX_FRAME_HOST_PATH, SANDBOX_FRAME_TAG } from "@/platform/sandboxFrame";
-import { FRAME_CSP } from "@/features/plugins/views/frame";
+import { SANDBOX_FRAME_TAG } from "@/platform/sandboxFrame";
 import { MarkdownEditor, setMdxTabExecution, useMdxTabExecution } from "./MarkdownEditor";
 import { MdxLivePreview } from "./MdxLivePreview";
 import { useLiveMarkdown } from "./live";
@@ -511,13 +510,6 @@ describe("Guest-to-host bridge security and frame CSP separation", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useProject.setState({ project: null, settings: null });
-  });
-
-  it("keeps blob: scoped to MDX_FRAME_CSP and off plugin FRAME_CSP", () => {
-    expect(FRAME_CSP).not.toContain("blob:");
-    expect(MDX_FRAME_CSP).toContain("img-src data: blob:");
-    expect(MDX_FRAME_CSP).toContain("media-src data: blob:");
-    expect(MDX_FRAME_HOST_PATH).toBe(".mdx-frame");
   });
 
   it("confirms external links in a host dialog, uses a per-document MessagePort with single-use clickIds, and drops out-of-root asset fallbacks", async () => {

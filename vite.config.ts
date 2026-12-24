@@ -201,6 +201,19 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     globals: false,
     setupFiles: ["./src/test/setup.ts"],
+    // Tests of features Bashko deleted; Phase 3A deletes these files too.
+    exclude: [
+      "**/node_modules/**",
+      "src/diffWindowsBoot.test.ts",
+      "src/features/phoneSettings.test.ts",
+      "src/features/app/__tests__/consoleCopy.test.ts",
+      "src/features/app/__tests__/jetbrainsTemplatesImport.test.tsx",
+      "src/features/project-tree/addLibrary.test.tsx",
+      "src/features/settings/__tests__/todoVimStaging.test.tsx",
+      "src/features/settings/__tests__/webBrowsers.test.tsx",
+      "src/workbench/buildToolRecovery.test.ts",
+      "scripts/theme/theme.test.ts",
+    ],
     include: ["src/**/*.test.{ts,tsx}", "perf/**/*.test.ts", "evals/**/*.test.ts", "scripts/**/*.test.ts"],
   },
 }));

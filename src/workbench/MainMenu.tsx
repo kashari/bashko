@@ -1,4 +1,5 @@
 /** Main menu for the frameless title bar, with hamburger and persistent title modes. */
+import { showsMenu } from "@/bashko";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import clsx from "clsx";
 import { useContextKeys } from "@/platform/context";
@@ -143,7 +144,9 @@ function withoutHidden(nodes: MenuNode[], hidden: readonly string[]): MenuNode[]
 
 async function loadMenus(): Promise<Submenu[]> {
   const model: MenuNode[] = await commands.menuModel().catch(() => []);
-  return withoutHidden(model, hiddenMenuEntries(undefined, useOtherVcsRoots.getState().present)).filter(isSubmenu);
+  return withoutHidden(model, hiddenMenuEntries(undefined, useOtherVcsRoots.getState().present))
+    .filter(isSubmenu)
+    .filter((menu) => showsMenu(menu.id));
 }
 
 /** The right edges include the gaps between titles. Only reserve the chevron when needed. */

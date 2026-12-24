@@ -12,11 +12,10 @@ import styles from "./EditorArea.module.css";
 type Hint = { label: string; action?: string; fallback?: string; pointer?: boolean };
 
 const HINTS: Hint[] = [
-  { label: "Search Everywhere", action: "navigate.searchEverywhere", fallback: "Double ⇧" },
   { label: "Project", action: "toolwindow.project" },
   { label: "Go to File", action: "navigate.gotoFile" },
-  { label: "Recent Files", action: "navigate.recentFiles" },
-  { label: "Navigation Bar", action: "navigate.navigationBar", fallback: "⌥Home", pointer: true },
+  { label: "Commit", action: "toolwindow.commit" },
+  { label: "Git Log", action: "toolwindow.git" },
   { label: "Drop files here to open them", pointer: true },
 ];
 

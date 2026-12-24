@@ -169,9 +169,8 @@ export function CliSignInDialog({
 
     void (async () => {
       try {
-        // Provided by the terminal feature (workbench windows) or the Settings window's boot.
-        const factory = embeddedTerminal();
-        if (!factory) throw new Error(tx("The terminal is not available in this window."));
+        const factory =
+          embeddedTerminal() ?? (async (...args) => (await import("./signInTerminal")).createSignInTerminal(...args));
         const instance = await factory(el, {
           onData: (rawData) => {
             const data = filterTerminalInput(rawData);

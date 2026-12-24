@@ -13,6 +13,7 @@ import { guessOs } from "./platform/platformInfo";
 import { installPointerFocus } from "./platform/pointerFocus";
 import { installReorderedTapClick } from "./platform/reordered-tap-click";
 import { hideSplash } from "./platform/splash";
+import { installFileIcons } from "./ui/bashkoIcons";
 import { isWebMode } from "./platform/webBridge";
 import { installMiddleClickPasteGuard, installWebKitClipboardGuard } from "./platform/webkitClipboard";
 import { installMacCmdInputGuard } from "./platform/webkitCmdInput";
@@ -49,6 +50,7 @@ export async function installCommonWindowBoot(): Promise<void> {
     };
   }
 
+  installFileIcons();
   installRepeatedDoubleClick();
   // WebKit only (bug 219670 and spurious ⌘-punctuation text insertion). In Chromium (the e2e
   // browser) a scripted double-click stamps its second press like the release before it, which the

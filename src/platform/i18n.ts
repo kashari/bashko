@@ -40,21 +40,13 @@ export const DEFAULT_LOCALE = "en";
  */
 export const LOCALES = {
   en: { name: "English", tag: "en" },
-  zh: { name: "简体中文 (Chinese, Simplified)", tag: "zh-CN" },
-  "zh-TW": { name: "繁體中文 (Chinese, Traditional)", tag: "zh-TW" },
-  ko: { name: "한국어 (Korean)", tag: "ko" },
-  fr: { name: "Français (French)", tag: "fr" },
-  pl: { name: "Polski (Polish)", tag: "pl" },
-  pt: { name: "Português (Portuguese)", tag: "pt-BR" },
-  es: { name: "Español (Spanish)", tag: "es-MX" },
-  tr: { name: "Türkçe (Turkish)", tag: "tr-TR" },
-  ru: { name: "Русский (Russian)", tag: "ru" },
 } as const;
 export type Locale = keyof typeof LOCALES;
 export const SUPPORTED_LOCALES = Object.keys(LOCALES) as Locale[];
 
-const loaders = import.meta.glob<Catalog>(["./locales/*.json", "!./locales/en.json"], { import: "default" });
-const textLoaders = import.meta.glob<Catalog>("./locales/text/*.json", { import: "default" });
+// Bashko is English only.
+const loaders: Record<string, () => Promise<Catalog>> = {};
+const textLoaders: Record<string, () => Promise<Catalog>> = {};
 
 /** Bundled + loaded catalogs and feature-registered messages, per locale. */
 const catalogs = new Map<string, Catalog>([[DEFAULT_LOCALE, en as Catalog]]);
@@ -76,7 +68,6 @@ export function resolveLocale(input: string | null | undefined): Locale {
   let tag = (input ?? "").trim();
   if (!tag || tag === "system" || tag === "auto")
     tag = typeof navigator !== "undefined" ? (navigator.language ?? DEFAULT_LOCALE) : DEFAULT_LOCALE;
-  if (/^zh[-_](tw|hk|mo|hant)\b/i.test(tag)) return "zh-TW";
   const base = tag.toLowerCase().split(/[-_]/)[0] ?? "";
   return (SUPPORTED_LOCALES as readonly string[]).includes(base) ? (base as Locale) : DEFAULT_LOCALE;
 }
@@ -116,7 +107,7 @@ let sources: Catalog | undefined;
 
 async function loadSources(): Promise<void> {
   try {
-    sources ??= await textLoaders["./locales/text/en.json"]!();
+    sources ??= (await textLoaders["./locales/text/en.json"]?.()) ?? {};
   } catch (e) {
     console.warn("cannot load the English source texts", e);
   }

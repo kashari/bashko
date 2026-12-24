@@ -481,7 +481,16 @@
   width: min(75%, 24ch);
 }
 .commitText > .refs .ref {
-  font-size: var(--fs-small);
+  height: 19px;
+  padding: 0 7px 0 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ref-color) 15%, transparent);
+  color: color-mix(in srgb, var(--ref-color) 62%, var(--fg-strong));
+  font-size: var(--fs-tiny);
+  font-weight: 500;
+}
+.commitText > .refs .ref:not(:has(.refText)) {
+  padding: 0 4px;
 }
 .refsCompact .ref {
   min-width: 16px;
@@ -739,6 +748,8 @@
 }
 .subjectLine {
   color: var(--fg-strong);
+  font-size: calc(var(--fs-ui) + 1px);
+  font-weight: 600;
 }
 .fullMessage {
   margin-top: var(--space-1-5);

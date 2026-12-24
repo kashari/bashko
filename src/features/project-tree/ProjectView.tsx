@@ -90,7 +90,7 @@ import {
   nestedClassTree,
   type NestedClass,
 } from "./classNesting";
-import { lspRequest, withDocument } from "@/features/code-insight/ipc";
+import { lspRequest, withDocument } from "./documents";
 import { isVirtualUri } from "@/platform/virtualDocs";
 import { isClassFile } from "@/platform/classFiles";
 import { classKindIcon, presentationBadge, presentationIcon, useJvmPresentation } from "@/ui/filePresentation";

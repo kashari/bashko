@@ -541,51 +541,14 @@ function javaHash(text: string): number {
   return hash;
 }
 
-/** Fold a colour component back into 70..169. */
-const rangeFix = (value: number) => Math.abs(value % 100) + 70;
+/** How many `--lane-N` colours styles/bashko.css defines. */
+const LANE_COLORS = 8;
 
-/**
- * A colour id becomes a base hue through three folded
- * components, then saturation and brightness are pinned so every branch colour carries the same
- * weight against the log background.
- *
- * Adapted from the Apache-2.0 reference implementation.
- */
+/** A branch keeps the colour its id picks from the theme's lane colours. */
 export function laneColor(id: number): string {
-  // Java computes these as `int`, so the products wrap at 32 bits; a plain JS number would lose
-  // precision and land on another hue.
-  const r = rangeFix(Math.imul(id, 200) + 30);
-  const g = rangeFix(Math.imul(id, 130) + 50);
-  const b = rangeFix(Math.imul(id, 90) + 100);
-  const max = Math.max(r, g, b);
-  const delta = max - Math.min(r, g, b);
-  let hue = 0;
-  if (delta !== 0) {
-    hue = max === r ? (g - b) / delta / 6 : max === g ? (2 + (b - r) / delta) / 6 : (4 + (r - g) / delta) / 6;
-    if (hue < 0) hue += 1;
-  }
-  const saturation = 0.6;
-  const brightness = 0.6;
-  const sector = hue * 6;
-  const index = Math.floor(sector) % 6;
-  const fraction = sector - Math.floor(sector);
-  const p = brightness * (1 - saturation);
-  const q = brightness * (1 - saturation * fraction);
-  const t = brightness * (1 - saturation * (1 - fraction));
-  const [red, green, blue] =
-    index === 0
-      ? [brightness, t, p]
-      : index === 1
-        ? [q, brightness, p]
-        : index === 2
-          ? [p, brightness, t]
-          : index === 3
-            ? [p, q, brightness]
-            : index === 4
-              ? [t, p, brightness]
-              : [brightness, p, q];
-  const channel = (value: number) => Math.round(value * 255);
-  return `rgb(${channel(red)} ${channel(green)} ${channel(blue)})`;
+  // Mix first: ids of related branches differ only in their low bits.
+  const mixed = Math.imul(id ^ (id >>> 15), 0x9e3779b1) >>> 0;
+  return `var(--lane-${((mixed >>> 24) % LANE_COLORS) + 1})`;
 }
 
 /** Ref-priority DFS layout, shared by Bek fragment recognition and lane colours.

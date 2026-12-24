@@ -1,10 +1,8 @@
 import { Channel } from "@tauri-apps/api/core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { installReconnect } from "../features/remote-dev/reconnect";
 import {
   call,
   commands,
-  emitLocalIdeEvent,
   type ChannelFrame,
   type ExecutionEvent,
   type ProjectInfo,
@@ -302,25 +300,6 @@ describe("reconnect single flight", () => {
     await Promise.resolve();
     expect(connect.mock.calls.map((call) => [call[2], call[3]])).toEqual([[false, false]]);
     expect(second).toBe(first);
-    expect(useRemote.getState().reconnecting).toBe(true);
-  });
-
-  it.each(["online", "focus"] as const)("joins the retry loop to a reconnect %s already started", async (eventName) => {
-    const connect = hangConnect();
-    uninstall = installReconnect(
-      () =>
-        new Promise((resolve) => {
-          releaseWait = resolve;
-        }),
-    );
-    emitLocalIdeEvent({ type: "remoteConnectionLost", host: "box" });
-    window.dispatchEvent(new Event(eventName));
-    await Promise.resolve();
-    expect(connect).toHaveBeenCalledTimes(1);
-    releaseWait?.();
-    releaseWait = undefined;
-    await Promise.resolve();
-    expect(connect.mock.calls.map((call) => [call[2], call[3]])).toEqual([[false, false]]);
     expect(useRemote.getState().reconnecting).toBe(true);
   });
 

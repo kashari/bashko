@@ -70,7 +70,7 @@ function RefGroup({ labels, className }: { labels: RefLabel[]; className: string
       {labels.map((l) => (
         <span
           key={`${l.kind}:${l.title}`}
-          className={styles.ref}
+          className={clsx(styles.ref, REF_KIND_CLASS[l.kind])}
           // The hover card already lists the references in full; its native tooltip would cover it.
           title={cardOpen ? undefined : l.title}
         >

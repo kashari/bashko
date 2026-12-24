@@ -1,3 +1,4 @@
+import { showsToolWindow } from "@/bashko";
 import type { ComponentType, ReactNode, RefObject } from "react";
 import type { MenuItem } from "@/ui/Menu";
 import type { DragData } from "@/ui/pointerDrag";
@@ -181,7 +182,8 @@ function register<K extends keyof Contributions>(
 }
 
 export const registerWorkbenchBanner = (c: WorkbenchBannerContribution) => register("workbenchBanners", c.id, c);
-export const registerToolWindow = (c: ToolWindowContribution) => register("toolWindows", c.id, c);
+export const registerToolWindow = (c: ToolWindowContribution) =>
+  showsToolWindow(c.id) ? register("toolWindows", c.id, c) : () => {};
 export const registerStatusItem = (c: StatusItemContribution) => register("statusItems", c.id, c);
 export const registerOverlay = (c: OverlayContribution) => register("overlays", c.id, c);
 

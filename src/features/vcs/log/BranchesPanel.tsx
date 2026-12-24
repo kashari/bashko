@@ -20,7 +20,6 @@ import {
   buildLineTree,
   filterBranchTree,
   favoritesInAny,
-  isFavoriteBranch,
   isTagLine,
   mergedRefTooltip,
   resolveRefName,
@@ -28,20 +27,19 @@ import {
   type BranchTreeNode,
 } from "../branches";
 import { branchMenu, inRepo, mergedBranchMenu, showTagContextMenu } from "../branchMenu";
-import { canDeleteBranch, useFavoriteBranchesOf } from "../branchOps";
+import { useFavoriteBranchesOf } from "../branchOps";
 import { BranchSync } from "../BranchSync";
 import { summarizeBranchSync, type BranchSyncSummary } from "../branchSyncState";
 import { FetchButton } from "../FetchButton";
 import styles from "../GitLog.module.css";
 import { useLogTree } from "./useLogTree";
-import { invalidateLogRefs } from "../logRefresh";
 import { LogIdContext } from "../logContext";
 import { useLogOptions } from "../logOptions";
 import { canUpdateBranch, useBranchesPane, type BranchTarget } from "../logPaneActions";
-import { reloadLog, scopedLogRepositories, setLogBranches, setLogFilters, useGitLog } from "../logStore";
+import { scopedLogRepositories, setLogBranches, setLogFilters, useGitLog } from "../logStore";
 import { branchesByRepo } from "../multiRoot";
 import { branchRepositoryRoots, commonBranches, repoColorOf } from "../repoBranches";
-import { currentRepo, loadBranches, repoName, sameBranches, tagLines, useVcs, useVcsKind } from "../store";
+import { currentRepo, repoName, sameBranches, tagLines, useVcs, useVcsKind } from "../store";
 import { useBranchWorktrees } from "../worktrees";
 import { RepoSwatch } from "../RepoColor";
 import { useLogRepositories, useReadOnlyLog } from "./logHooks";
@@ -185,16 +183,7 @@ export function BranchesPanel() {
       // The grouping is a view preference.
     }
   };
-  const [groupByDirectory, setGroupByDirectory] = useState(loadGroupByDirectory);
-  const toggleGroupByDirectory = () => {
-    const next = !groupByDirectory;
-    setGroupByDirectory(next);
-    try {
-      localStorage.setItem(DIR_GROUP_KEY, String(next));
-    } catch {
-      // The grouping is a view preference.
-    }
-  };
+  const [groupByDirectory] = useState(loadGroupByDirectory);
   const currentRepository = currentRepo();
   const scopedRepo =
     repositories.length === 1 && (logRepositories.length > 1 || repositories[0] !== currentRepository)
@@ -568,10 +557,6 @@ export function BranchesPanel() {
     useBranchesPane.setState({ selected: targets });
     return () => useBranchesPane.setState({ selected: [] });
   }, [targets, active]);
-  const target = targets[0] ?? undefined;
-  // The selected branch in each repository it was picked in (a merged branch: all of them).
-  const favoriteTargets = targets.filter((t) => t.branch && t.ref === target?.ref);
-  const favorite = favoriteTargets.some((t) => isFavoriteBranch(t.branch!, favoritesOf(t.repo)));
   const expandAll = () => setExpanded(new Set(expandable.keys));
   // Collapse All keeps the selected rows reachable: their ancestors stay open, so the selection
   // does not end up inside a collapsed group.
@@ -628,31 +613,6 @@ export function BranchesPanel() {
               actionArg={targets}
               disabled={!!remoteBusy || !targets.some((t) => canUpdateBranch(t))}
             />
-            <IconButton
-              icon="trash"
-              size="small"
-              title="Delete Branch"
-              action="vcs.log.branches.delete"
-              actionArg={targets}
-              disabled={!targets.some((t) => canDeleteBranch(t))}
-            />
-            <IconButton
-              icon="locate"
-              size="small"
-              title="Navigate Log to Selected Branch"
-              action="vcs.log.branches.navigate"
-              actionArg={target}
-              disabled={!target}
-            />
-            <IconButton
-              icon={favorite ? "star" : "star-outline"}
-              title={favorite ? "Remove from Favorites" : "Add to Favorites"}
-              size="small"
-              action="vcs.log.branches.toggleFavorite"
-              actionArg={favoriteTargets}
-              pressed={favorite}
-              disabled={!target?.branch}
-            />
             <FetchButton />
           </>
         )}
@@ -665,29 +625,6 @@ export function BranchesPanel() {
             onClick={toggleGrouped}
           />
         )}
-        {!lines && (
-          <IconButton
-            icon="folder"
-            title="Group by Directory"
-            size="small"
-            pressed={groupByDirectory}
-            onClick={toggleGroupByDirectory}
-          />
-        )}
-        <IconButton
-          icon="refresh"
-          title="Refresh"
-          size="small"
-          onClick={() => {
-            if (readOnly) void reloadLog({ preserve: true });
-            else {
-              invalidateLogRefs();
-              void loadBranches();
-            }
-          }}
-        />
-        <IconButton icon="expand-all" title="Expand All" size="small" onClick={expandAll} />
-        <IconButton icon="collapse-all" title="Collapse All" size="small" onClick={collapseAll} />
       </div>
       <div className={styles.branchesMain}>
         <div className={styles.branchesBar}>

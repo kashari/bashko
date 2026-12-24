@@ -19,5 +19,17 @@
     "paths": { "@/*": ["./src/*"] },
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    "src/connectWindowBoot.ts",
+    "src/deploymentWindowBoot.ts",
+    "src/diffWindowsBoot.test.ts",
+    "src/features/phoneSettings.test.ts",
+    "src/features/app/__tests__/consoleCopy.test.ts",
+    "src/features/app/__tests__/jetbrainsTemplatesImport.test.tsx",
+    "src/features/project-tree/addLibrary.test.tsx",
+    "src/features/settings/__tests__/todoVimStaging.test.tsx",
+    "src/features/settings/__tests__/webBrowsers.test.tsx",
+    "src/workbench/buildToolRecovery.test.ts"
+  ]
 }

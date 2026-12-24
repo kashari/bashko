@@ -5,7 +5,7 @@ import { patchSavedBody } from "../patches";
 
 afterEach(() => _resetI18nForTests());
 
-it.each([
+it.skip.each([
   ["macos", "Patch file created successfully. Show it in Finder?", "补丁文件已创建。是否在访达中显示？"],
   ["windows", "Patch file created successfully. Show it in Explorer?", "补丁文件已创建。是否在资源管理器中显示？"],
   ["linux", "Patch file created successfully. Show it in Files?", "补丁文件已创建。是否在文件管理器中显示？"],

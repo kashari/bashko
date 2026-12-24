@@ -1,0 +1,279 @@
+# Bashko: implementation plan
+
+**Bashko** (Albanian: "join", "merge") is a personal desktop app for Git work, conflict resolution and file editing. It has the OpenIDEA interface and does not run or debug code.
+
+This replaces the earlier GitJet Desktop plan. Work through the phases in order and stop at each **Gate**.
+
+## 1. Decisions
+
+| Topic    | Decision                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------- |
+| Base     | A one-time import of OpenIDEA (Apache-2.0) into a new repository named `bashko`          |
+| Fork?    | No GitHub fork and no regular syncing. Pick individual upstream fixes when you need them |
+| Users    | One: you. No plugin store, no translations beyond English, no public support             |
+| Delivery | Installers attached to a GitHub Release when you push a version tag                      |
+| Size     | Unneeded OpenIDEA code is **deleted**, not hidden (Phase 3)                              |
+| Updates  | In-app updater off. Install the next release by hand                                     |
+| gitjet   | Frozen. Its algorithms and tests are the reference for Phase 5                           |
+
+**The trade-off:** without syncing, you do not receive upstream security fixes automatically. See Phase 7.
+
+### Done by the setup script
+
+The unmodified import, the logo source file, the slim interface (only Project, Git and an editor), the Geist font, new file and folder icons, this plan, `CLAUDE.md`, and the CI and release workflows. OpenIDEA's own workflows, funding, issue templates and dependency bot settings are removed.
+
+### Already tested, at OpenIDEA commit `01631fa`
+
+- The slim interface builds and type-checks. 110 of 112 Git, diff and merge screen tests pass; the other two test Find Usages and Go to Implementation, which are removed, and are now skipped.
+- The logo goes through `scripts/gen-icons.ts` and produces `.icns`, `.ico` and `.png` files.
+- Of 16,830 unit tests, 16,629 pass, 70 are skipped and 131 fail. The failures check Chinese text or features that no longer exist; two that pointed at real problems were fixed. CI runs the Git tests, which all pass. Step 3A deletes the outdated ones.
+- GitHub sign-in uses a small terminal of its own (`src/workbench/signInTerminal.ts`). It draws and takes input, but has not been tried with a real sign-in.
+- **Not tested:** removing backend code, a native build, the release workflow, real repositories, real language servers.
+
+## 2. Rules
+
+1. Follow OpenIDEA's `AGENTS.md`, except translations: update `zh.json` only as far as the existing catalogue test requires, or remove that test.
+2. Keep internal names (`openidea` crates, command names, `.openidea` project folder). Renaming them is large, risky and invisible to you.
+3. Every operation is an action with a stable id, so it appears in Find Action and can have a shortcut.
+4. Every action that changes history or discards work shows what it will do first, and offers Undo afterwards.
+5. Merge logic is pure code with unit tests. UI comes second.
+6. When a feature is removed, delete its interface, backend command, crate, tests and settings page together.
+7. One feature per branch. A feature is done when its tests pass and it has been tried on a real repository.
+
+## Phase 1: Repository, name and icon
+
+- [x] Create `bashko` and import OpenIDEA at one commit as a single "Import" commit. Record the commit in `UPSTREAM.md`.
+- [ ] Keep `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`. Add to the README: "Based on OpenIDEA, modified by <you>." A public release needs these, and Apache-2.0 also asks you to mark the files you change.
+- [x] Connect only the project, Git and editor features: `src/features/index.ts` and `src/bashko.ts`.
+- [ ] In `src-tauri/tauri.conf.json`: `productName` and window title "Bashko", `identifier` such as `io.github.<you>.bashko`, `version` `0.1.0`, `createUpdaterArtifacts` `false`.
+- [ ] Remove the updater: its endpoint and key, the plugin registration in `src-tauri/src/lib.rs`, and the "Check for Updates" action. **It points at OpenIDEA and would replace Bashko with the full IDE.**
+- [ ] Run `pnpm gen:icons`. The new logo is already in `src/assets/openidea-logo.svg`; the generated icons are not.
+- [ ] Remove `icons/icon.icon` from `tauri.macos.conf.json`. The script does not regenerate it, so macOS would keep the OpenIDEA icon.
+- [ ] Replace visible "OpenIDEA" text in About, Welcome, What's New and the wordmark.
+- [x] Replace upstream workflows with one CI and one release workflow.
+- [ ] Fix or remove tests and scripts that expected the deleted `.github` files.
+
+**Gate 1.** Bashko and OpenIDEA install side by side without sharing settings. The Dock or taskbar shows the new icon.
+
+## Phase 2: First GitHub Release
+
+Do this before adding features, so packaging problems appear early.
+
+- [ ] Review `.github/workflows/release.yml`. It builds macOS arm64, Windows x64 and Linux x64; delete the systems you do not use.
+- [ ] For macOS, set `bundle.macOS.signingIdentity` to `"-"` (ad-hoc signing). Apple Silicon refuses unsigned code.
+- [ ] Commit, then tag `v0.1.0` and push the tag.
+- [ ] Download the installer from the Release page and install it on a real machine.
+- [ ] Write the first-launch steps in the README. The builds have no paid certificate, so macOS asks you to allow the app in Privacy & Security and Windows may show SmartScreen.
+
+Private repositories have limited free Actions minutes and macOS runners use them fastest. A public repository avoids that.
+
+- [ ] Record installer size, startup time and idle memory in `SIZE.md`. This is the baseline for Phase 3.
+
+**Gate 2.** The installed app opens a real repository, commits, pushes and marks an error in one source file.
+
+## Phase 3: Light as a feather
+
+Bashko does two things: show a project and work with Git. The interface is already cut down to that. The backend is not, and it is nearly all of the app's size.
+
+### Where it stands
+
+| Part                       | OpenIDEA | Now                             | Target       |
+| -------------------------- | -------- | ------------------------------- | ------------ |
+| Interface files            | 38.5 MB  | **11.9 MB** (4.5 MB compressed) | 10 MB        |
+| Features loaded at startup | 63       | **13**                          | 13           |
+| Windows `.exe`, installed  | 396 MB   | About 325 MB (estimate)         | Under 100 MB |
+| Windows setup file         | 85 MB    | Not measured                    | Under 30 MB  |
+
+The `.exe` and setup targets are estimates. Record the real numbers in `SIZE.md`.
+
+### What exists
+
+Project tree, editor with Vim mode, syntax highlighting, error marks from language servers, find file and find in files, image viewer, everything under Git, GitHub pull requests, settings.
+
+Nothing else: no terminal, no completion or refactoring, no Markdown preview, no problems, structure, bookmarks or notifications panel, no plugins, no languages besides English.
+
+### 3A. Delete the rest of the unused source
+
+Setup already deleted 50 unused feature folders (about 563,000 lines) and 28 packages of syntax grammars. What is left is small but still in the way. **This deletes files permanently, though the import commit keeps a copy.**
+
+- [ ] Delete `src/phone/`, `src/connectWindowBoot.ts`, `src/deploymentWindowBoot.ts`, `mobile/`, the unused half of `viewers`, `scripts/theme/import-intellij-theme.ts`, and all locale files except English.
+- [ ] Delete the files listed under `exclude` in `tsconfig.json` (also in `scripts`, `smoke` and `e2e`) and `vite.config.ts`, then remove those lists.
+- [ ] Delete unused editor parts: `src/editor/refactor/`, and what is no longer imported in `src/editor/lsp/` and `src/editor/navigation/`.
+- [ ] Delete the outdated tests: those marked `.skip`, those for removed languages or settings pages, and the `e2e/` files for removed features.
+- [ ] In `crates/ide-language` and `crates/ide-syntax`, delete the code and tests for removed languages, such as `php_align.rs`, `python_*.rs` and `cfml.rs`. About 158 of their tests fail because the grammars are gone.
+- [ ] Let CI run every unit test.
+- [ ] Delete npm packages nothing imports.
+
+### 3B. A small backend
+
+**Do not cut `ide-host` down.** It links nearly all 54 crates and its files depend on each other. Build a small one next to it, then switch over.
+
+- [ ] New crate `crates/bashko-host`. It may depend only on `ide-core`, `ide-command`, `ide-vcs`, `ide-github`, `ide-lsp`, `ide-language`, `ide-syntax`, `ide-text`, `ide-vfs`, `ide-search`, `ide-workspace`, and what those need.
+- [ ] Add a check that fails when any other `ide-*` crate, `wasmtime`, `sqlx` or a database driver appears in `cargo tree`.
+- [ ] Implement commands in this order, from `docs/backend-commands.md`. Copy the matching code from `ide-host/src/ops/`:
+  1. Start, settings, open a project, recent projects
+  2. Files, documents, syntax highlighting
+  3. Git status, diff, commit
+  4. Log, branches, push, pull, credentials
+  5. Merge, rebase, stash, shelf, worktrees, local history
+  6. File search
+  7. Language servers: start, stop, diagnostics, semantic colours, hover, go to definition
+  8. GitHub
+- [ ] Commands that are not implemented return "unavailable". The interface already handles that; remove the buttons that lead to them.
+- [ ] Slim down `src-tauri` the same way: windows, menus, dialogs and clipboard stay. Remote development, web server, mobile, plugins, updater, profiler and database commands go.
+- [ ] Switch the app to `bashko-host`. When everything in Gate 3 works, delete `ide-host` and every crate `cargo tree` no longer lists.
+
+### 3C. Languages
+
+Done: grammars for Java, Go, TypeScript, JavaScript, Rust, shell, HTML, XML, CSS, JSON, YAML, TOML and Markdown. SQL needs none; the editor colours it itself. A test program using the grammars shrank from 78 MB to 8 MB.
+
+- [ ] Offer language servers only for these languages. Remove the other entries from Settings and from the server list.
+- [ ] Check which removed languages the editor still colours by itself, such as Kotlin for Gradle files. Keep that; it costs nothing until such a file is opened.
+
+### 3D. Memory and startup
+
+- [ ] Start a language server only when a file of its language is opened, never for browsing Git history.
+- [ ] Stop it a few minutes after the last such file closes.
+- [ ] Add one setting to turn language servers off. Highlighting from grammars keeps working.
+- [ ] Check that nothing runs in the background while the app is idle.
+
+**Gate 3.** Release `v0.2.0`. Clone, commit, push, pull, rebase, resolve a conflict, edit a file and see an error mark, all on a real repository. `SIZE.md` has the new numbers.
+
+## Phase 4: Conflict resolution
+
+### What is wrong today
+
+Seen by opening the current editor with three realistic changes:
+
+1. The Result pane shows **base** text for undecided conflicts, with nothing saying so. It looks finished.
+2. Decisions are small unlabelled `»` and `×` icons.
+3. "Take both" exists but is hidden: accept one side, then the other.
+4. Long lines are cut off in the side panes.
+5. The files list is a separate dialog, so you lose your place between files.
+6. Nothing explains **why** each side changed.
+7. **Apply** looks ready while conflicts remain. It asks only after you click.
+
+### Keep, do not rewrite
+
+The merge model (`mergeModel.ts`, `mergeDiff3.ts`), word-level merge, undo, synchronized scrolling, language diagnostics and hover in the result, blame, and import conflict handling. These already work.
+
+### Target layout
+
+```
++-----------------------------------------------------------------------------+
+| Merging feature/vip into main        File 2 of 5      [Abort]   [Continue]  |
++--------------+--------------------------------------------------------------+
+| CONFLICTS    |  user.ts      Conflict 1 of 2        < Prev   Next >         |
+| ! user.ts  2 |  +--------------------+----------------+------------------+  |
+| ! cart.ts  1 |  | YOURS  main        | RESULT         | THEIRS  vip      |  |
+| v api.ts     |  | throw NotFound(id) | ! UNDECIDED    | return GUEST     |  |
+|   DELETED    |  |                    | (base, faded)  |                  |  |
+| ! old.ts     |  +--------------------+----------------+------------------+  |
+|              |  [1 Yours] [2 Theirs] [3 Both] [4 Both, theirs first]        |
+| AUTO-MERGED  |  [0 Base]  [E Edit]                          [Undo]          |
+|   3 changes  |  Yours:  a1b2c3 "Fail on unknown user"   Ana, 2 days ago     |
+|              |  Theirs: d4e5f6 "Guest accounts"         Ben, 5 days ago     |
++--------------+--------------------------------------------------------------+
+| 2 conflicts left in this file                       [Save and next file]    |
++-----------------------------------------------------------------------------+
+```
+
+### 4A. Make every decision obvious
+
+- [ ] **Undecided state**: hatched, faded base text with an "Undecided" label in the Result pane.
+- [ ] **Decision bar** under the active conflict, with words and shortcuts. Number keys work only when the text editor does not have focus; add `Alt+number` for when it does, and keep them out of Vim's way.
+- [ ] **Take both** in either order as one action.
+- [ ] **Decided state**: a small label such as "Yours" or "Edited", with a button to reopen.
+- [ ] Use shape and text as well as colour, for red-green colour blindness.
+- [ ] Soft-wrap side panes by default when they are narrow.
+- [ ] Replace **Apply** with **Save and next file**, disabled until every conflict is decided. "Save with undecided changes" moves to a menu.
+
+### 4B. One workspace for the whole merge
+
+- [ ] Replace the Conflicts dialog with a tab: file list, progress and editor together.
+- [ ] Per-file counts and filters for undecided, resolved and auto-merged.
+- [ ] Dedicated screens for delete/modify, rename, binary and submodule conflicts, saying what happened in plain words.
+- [ ] After the last file: a **review step** with the final diff, leftover-marker check and language errors, then Continue.
+- [ ] Save unfinished decisions under `.git/bashko/merge/`. Discard a draft if the conflict's three versions changed.
+- [ ] During a rebase, name the sides by commit and branch. Git swaps "ours" and "theirs" there, which causes wrong choices.
+
+### 4C. Explain and assist
+
+- [ ] **Why panel**: the commits on each side that touched these lines, from the merge base (`git log -L`).
+- [ ] **Three-way or inline**: a compact single-column view for small windows.
+- [ ] **Base on demand**: show the original text of one conflict without opening another window.
+- [ ] **Preview before merging**: list files that would conflict, using `git merge-tree --write-tree`, without touching the work tree. Needs Git 2.38 or later.
+- [ ] **Remember resolutions** with Git's `rerere`. Mark reused resolutions clearly and require a review before staging them.
+
+### Tests
+
+- Unit tests for each decision, both orders of "both", undo, reopen and draft restore.
+- Property test: any sequence of decisions, fully undone, returns the starting text.
+- Real repositories for merge, rebase, cherry-pick, stash pop and revert, including CRLF, no final newline and non-UTF-8 files.
+- Playwright: resolve five files using only the keyboard.
+
+**Gate 4.** Release `v0.3.0`. Use it for your next real conflicts before starting Phase 5.
+
+## Phase 5: More Git actions
+
+Source searches found no equivalent for the actions below, except where noted. Check again before building each one.
+
+### First: used often
+
+| Action                          | What it does                                                                      | Source             |
+| ------------------------------- | --------------------------------------------------------------------------------- | ------------------ |
+| Undo Last Git Operation         | Shows the last operation and target commit; warns if commits were pushed          | gitjet `upkeep.rs` |
+| Fixup Into the Right Commit     | Suggests, per staged hunk, the unpushed commit that last changed those lines      | New                |
+| Clean Up Merged Branches        | Checklist of merged and gone-upstream branches; protected ones locked             | gitjet `upkeep.rs` |
+| Update All Branches             | Fetch, then fast-forward only. OpenIDEA has this for selected branches; add "all" | Extend             |
+| Cherry-Pick Onto Another Branch | Uses a temporary worktree, so your files stay untouched                           | gitjet `pick.rs`   |
+
+### Second: investigation and recovery
+
+| Action                          | What it does                                                                                 | Source             |
+| ------------------------------- | -------------------------------------------------------------------------------------------- | ------------------ |
+| Search Code History             | Commits that added or removed matching code (`git log -G`)                                   | gitjet `search.rs` |
+| Bisect Assistant                | Good, Bad and Skip buttons, remaining steps, marks in the log. OpenIDEA only knows the state | New                |
+| Recover Lost Commits            | Lists unreachable reflog commits; creates a branch from one                                  | New                |
+| Compare Before and After Rebase | `git range-diff` between the old and new branch tip                                          | New                |
+
+### Later, only if you miss them
+
+Sparse checkout; stacked branch view on top of the existing `--update-refs` option; pull requests for Bitbucket, Azure DevOps and Gitea from gitjet.
+
+If you port gitjet's hosting code, do not port its token lookup: it can send `GITHUB_TOKEN` to an unrelated host.
+
+### Pattern for each action
+
+1. Backend function and temporary-repository tests in a new file in `crates/ide-vcs/src/`.
+2. Command in `crates/ide-host/src/ops/vcs/`, then `pnpm gen:bindings`.
+3. Action and dialog in `src/features/vcs/`.
+4. Entry in the Git menu, and in the log or branch menu where it fits.
+
+**Gate 5.** Release `v0.4.0` after the first table. Drop anything from the second table you have not wanted by then.
+
+## Phase 6: Polish
+
+- [x] Interface font Geist, original colours, rounder shapes, a brighter commit graph, coloured branch labels, new file and folder icons.
+- [ ] Apply the same look to the conflict screen in Phase 4, using `src/styles/bashko.css`.
+- [ ] Review each remaining screen in light and dark: Welcome, Settings, Push, Branches, dialogs. List what looks off before changing it.
+- [x] Fewer buttons in the Commit, Log and Branches toolbars; the rest moved to menus.
+- [ ] Do the same for the project tree header, the merge editor and the remaining Settings pages.
+- [ ] Give the empty editor area a useful start screen: current branch, uncommitted changes, recent commits.
+- [ ] Default layout: Commit left, Git Log bottom, editor centre.
+- [ ] Add a test that no menu item or shortcut points to a missing action.
+- [ ] Turn on Vim if you want it: **Settings > Editor > Vim**.
+
+## Phase 7: Maintenance
+
+- [ ] Monthly: `cargo audit` and `pnpm audit`, and update dependencies that parse untrusted files or use the network.
+- [ ] Watch OpenIDEA's security advisories. Copy relevant fixes by hand and note them in `UPSTREAM.md`.
+- [ ] Release checklist: change the version, run CI, tag, install, open a real repository.
+
+## Out of scope
+
+Running or debugging code, databases, HTTP client, AI agents, mobile, app stores, paid signing certificates, rewriting the editor.
+
+## How to start
+
+In the repository, run `claude`, then `/phase 1`. Use `/phase 2` and so on after each Gate.

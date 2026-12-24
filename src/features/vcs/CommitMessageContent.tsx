@@ -27,14 +27,17 @@ export function CommitMessageContent({
   const body = compact ? "" : bodyLines.join("\n").replace(/^\n+/, "");
   return (
     <>
-      <div
-        className={styles.messageText}
-        style={{ fontFamily: family, fontSize: size, fontWeight: fontWeightOf(editor?.fontWeight, 400) }}
-      >
-        <div className={styles.subjectLine} style={{ fontWeight: fontWeightOf(editor?.boldFontWeight, 700) }}>
-          {renderText(subject)}
-        </div>
-        {body && <div className={styles.fullMessage}>{renderText(body)}</div>}
+      <div className={styles.messageText}>
+        <div className={styles.subjectLine}>{renderText(subject)}</div>
+        {/* The body keeps the editor font: authors align lists and wrap lines for it. */}
+        {body && (
+          <div
+            className={styles.fullMessage}
+            style={{ fontFamily: family, fontSize: size, fontWeight: fontWeightOf(editor?.fontWeight, 400) }}
+          >
+            {renderText(body)}
+          </div>
+        )}
       </div>
       <div className={styles.meta}>
         {revision} {commit.author}
