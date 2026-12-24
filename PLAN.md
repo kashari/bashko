@@ -43,15 +43,16 @@ The unmodified import, the logo source file, the slim interface (only Project, G
 ## Phase 1: Repository, name and icon
 
 - [x] Create `bashko` and import OpenIDEA at one commit as a single "Import" commit. Record the commit in `UPSTREAM.md`.
-- [ ] Keep `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`. Add to the README: "Based on OpenIDEA, modified by <you>." A public release needs these, and Apache-2.0 also asks you to mark the files you change.
+- [x] Keep `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`. Add to the README: "Based on OpenIDEA, modified by <you>." A public release needs these, and Apache-2.0 also asks you to mark the files you change.
 - [x] Connect only the project, Git and editor features: `src/features/index.ts` and `src/bashko.ts`.
-- [ ] In `src-tauri/tauri.conf.json`: `productName` and window title "Bashko", `identifier` such as `io.github.<you>.bashko`, `version` `0.1.0`, `createUpdaterArtifacts` `false`.
-- [ ] Remove the updater: its endpoint and key, the plugin registration in `src-tauri/src/lib.rs`, and the "Check for Updates" action. **It points at OpenIDEA and would replace Bashko with the full IDE.**
-- [ ] Run `pnpm gen:icons`. The new logo is already in `src/assets/openidea-logo.svg`; the generated icons are not.
-- [ ] Remove `icons/icon.icon` from `tauri.macos.conf.json`. The script does not regenerate it, so macOS would keep the OpenIDEA icon.
-- [ ] Replace visible "OpenIDEA" text in About, Welcome, What's New and the wordmark.
+- [x] In `src-tauri/tauri.conf.json`: `productName` and window title "Bashko", `identifier` such as `io.github.<you>.bashko`, `version` `0.1.0`, `createUpdaterArtifacts` `false`.
+- [x] Remove the updater: its endpoint and key, the plugin registration in `src-tauri/src/lib.rs`, and the "Check for Updates" action. **It points at OpenIDEA and would replace Bashko with the full IDE.**
+- [x] Run `pnpm gen:icons`. The new logo is already in `src/assets/openidea-logo.svg`; the generated icons are not.
+- [ ] Remove `icons/icon.icon` from `tauri.macos.conf.json`. The script does not regenerate it, so macOS would keep the OpenIDEA icon. (Removed, but not tested: needs a macOS build.)
+- [x] Replace visible "OpenIDEA" text in About, Welcome, What's New and the wordmark.
 - [x] Replace upstream workflows with one CI and one release workflow.
-- [ ] Fix or remove tests and scripts that expected the deleted `.github` files.
+- [x] Fix or remove tests and scripts that expected the deleted `.github` files.
+- [x] Also separated from OpenIDEA: keychain entries, the installed program and command (`bashko`), the scheduler name. The Windows "Open with" entries and the macOS Dock plug-in are renamed too, but not tested.
 
 **Gate 1.** Bashko and OpenIDEA install side by side without sharing settings. The Dock or taskbar shows the new icon.
 
