@@ -1,0 +1,87 @@
+.dialog {
+  height: 460px;
+}
+
+.dialog > [data-dialog-body] {
+  display: flex;
+  flex-direction: column;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--fs-ui);
+  color: var(--fg);
+}
+
+.table {
+  flex: 1;
+  min-height: calc(var(--h-list-row) * 3);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  outline: none;
+}
+
+.table:focus-visible {
+  border-color: var(--focus-ring);
+}
+
+.row,
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  min-height: var(--h-list-row);
+  border-radius: var(--radius-selection);
+}
+
+.group {
+  color: var(--fg-muted);
+}
+
+.row {
+  cursor: default;
+  user-select: none;
+}
+
+.row[data-grouped] {
+  padding-left: calc(var(--space-2) + var(--space-4));
+}
+
+.row:hover {
+  background: var(--bg-hover);
+}
+
+.selected,
+.selected:hover {
+  background: var(--bg-list-selected);
+  color: var(--fg-strong);
+}
+
+.table:focus-visible .active {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.icon {
+  flex: none;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.detail {
+  color: var(--fg-muted);
+}
