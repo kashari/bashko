@@ -141,7 +141,6 @@ Shared agent skills live in `.agents/skills/` (`.claude/skills/` links to them):
   usages, gutter markers) in the production workbench against a release `openidea-server` and
   jdtls: time to feedback / first result / complete, results vs `evals/<language>/golden/`.
   Report: `target/eval/report.json`. Goldens and `evals/budgets.json` are changed by people only.
-  Tool versions: `.github/tool-versions.env` (shared with Language smoke).
 - `pnpm release:prepare <version>` — the release commit's changes: app version everywhere,
   `Cargo.lock`, and the plugin API snapshot when `wit/` moved to a new version.
 

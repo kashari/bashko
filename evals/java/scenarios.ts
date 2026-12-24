@@ -656,7 +656,7 @@ export const JAVA_SCENARIOS: EvalScenario[] = [
     `${SRC}/BulkDiscount.java`,
   ),
 
-  // The JDK's sources: their lines depend on its build (`java` in .github/tool-versions.env).
+  // The JDK's sources: their lines depend on its build.
   declaration(APP, "java.app.declaration.jdkMethod", "Go to declaration: JDK static method", {
     file: BOOK,
     line: "return orders.stream().max(Comparator.comparingLong(Order::totalCents));",

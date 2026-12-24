@@ -1,6 +1,6 @@
 /** The machine and tools a report was measured with: a baseline only holds for the same ones. */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { arch, cpus, platform, release, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -22,17 +22,6 @@ export function fingerprint(): Fingerprint {
 
 export function sameMachine(a: Fingerprint | undefined, b: Fingerprint): boolean {
   return !!a && a.cpu === b.cpu && a.cores === b.cores && a.memoryGb === b.memoryGb && a.os === b.os;
-}
-
-/** `KEY=value` lines (`#` comments), as GitHub Actions' `$GITHUB_ENV` takes them; keys lower-cased. */
-export function pinnedTools(file: string): Record<string, string> {
-  if (!existsSync(file)) return {};
-  const out: Record<string, string> = {};
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    const m = /^\s*([A-Z0-9_]+)\s*=\s*(\S+)/.exec(line);
-    if (m) out[m[1]!.toLowerCase()] = m[2]!;
-  }
-  return out;
 }
 
 function which(cmd: string): string | null {

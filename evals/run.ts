@@ -33,7 +33,7 @@ import {
 import { JAVA_SCENARIOS } from "./java/scenarios.ts";
 import { compare, readGolden, toolDrift, writeGolden, type ResultSet } from "./lib/golden.ts";
 import { TimeoutError } from "./lib/measure.ts";
-import { fingerprint, pinnedTools, sameMachine, toolVersions, type Fingerprint } from "./lib/machine.ts";
+import { fingerprint, sameMachine, toolVersions, type Fingerprint } from "./lib/machine.ts";
 import type { EvalScenario } from "./lib/scenario.ts";
 import { planSelection } from "./lib/selection.ts";
 import { Session } from "./lib/session.ts";
@@ -262,7 +262,6 @@ async function main() {
   const machine: Fingerprint = fingerprint();
   const date = new Date().toISOString();
   let tools: Record<string, string> = {};
-  let pins: Record<string, string> = {};
   let runtime: BrowserSession | undefined;
   let server: HttpServer | undefined;
   let browserVersion = "not started";
@@ -270,7 +269,7 @@ async function main() {
     writeFileSync(
       join(OUT, "report.json"),
       evidenceJson({
-        meta: { date, runs, warmup, machine, tools, pins },
+        meta: { date, runs, warmup, machine, tools },
         status: "running",
         pass: false,
         expected,
@@ -286,11 +285,6 @@ async function main() {
     if (!args["no-build"]) await buildBundle(ROOT, DIST);
     if (!existsSync(join(DIST, "index.html"))) throw new Error(`no build in ${DIST}; run without --no-build`);
     tools = toolVersions();
-    pins = pinnedTools(join(ROOT, ".github", "tool-versions.env"));
-    for (const [k, want] of Object.entries(pins)) {
-      if (tools[k] !== undefined && !tools[k]!.startsWith(want))
-        console.warn(`warning: ${k} ${tools[k]} is not the pinned ${want} (.github/tool-versions.env)`);
-    }
     const serving = await serveBundle(DIST);
     server = serving.server;
     runtime = await launchBrowser({
@@ -411,7 +405,6 @@ async function main() {
     warmup,
     machine,
     tools,
-    pins,
     browser: browserVersion,
   };
   const report = {

@@ -202,12 +202,12 @@ export function dogfoodPaths(
   if (platform === "win32") {
     const localAppData = env.LOCALAPPDATA?.trim() || join(homedir(), "AppData", "Local");
     return {
-      bundlePath: join(targetDir, "release", "openidea.exe"),
+      bundlePath: join(targetDir, "release", "bashko.exe"),
       installPath: customInstallPath || join(customInstallDir || localAppData, appName),
     };
   }
   return {
-    bundlePath: join(targetDir, "release", "openidea"),
+    bundlePath: join(targetDir, "release", "bashko"),
     installPath: customInstallPath || join(customInstallDir || join(homedir(), ".local", "bin"), appName),
   };
 }
