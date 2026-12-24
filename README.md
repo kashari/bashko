@@ -11,6 +11,21 @@ file editing. It does not run or debug code.
 Based on [OpenIDEA](https://github.com/l0ng-ai/openidea), modified by Misen Kashari.
 [`UPSTREAM.md`](UPSTREAM.md) records the imported version and how to see every change.
 
+## Install
+
+Download the file for your system from the Releases page. The builds have no paid certificate, so
+macOS and Windows warn you the first time. `SHA256SUMS.txt` lists the checksums.
+
+- **macOS (Apple silicon)**: open the `.dmg` and drag Bashko to Applications. Open it once and close
+  the warning. Then go to System Settings > Privacy & Security, scroll to Security and choose
+  **Open Anyway**.
+- **Windows (x64)**: run the `-setup.exe`. If SmartScreen appears, choose **More info**, then
+  **Run anyway**.
+- **Linux (x64)**: on Debian or Ubuntu 22.04 and later, run
+  `sudo apt install ./Bashko_<version>_amd64.deb`. There are also `.rpm` and `.AppImage` files.
+
+Bashko has no automatic updates. Install a new version the same way, over the old one.
+
 ## Build
 
 Needs Node 22, pnpm 11, Rust and the
@@ -21,8 +36,6 @@ pnpm install
 pnpm tauri dev     # run the app
 pnpm tauri build   # build an installer
 ```
-
-Bashko has no automatic updates. Install a new version by hand.
 
 ## License
 
