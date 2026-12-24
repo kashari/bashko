@@ -60,11 +60,11 @@ The unmodified import, the logo source file, the slim interface (only Project, G
 
 Do this before adding features, so packaging problems appear early.
 
-- [ ] Review `.github/workflows/release.yml`. It builds macOS arm64, Windows x64 and Linux x64; delete the systems you do not use.
-      _Reviewed; all three systems kept until you say which you use. Not run yet._
+- [x] Review `.github/workflows/release.yml`. It builds macOS arm64, Windows x64 and Linux x64; delete the systems you do not use.
+      _All three systems kept. The v0.1.0 run passed on each._
 - [ ] For macOS, set `bundle.macOS.signingIdentity` to `"-"` (ad-hoc signing). Apple Silicon refuses unsigned code.
-      _Set. Not tested: needs a macOS build._
-- [ ] Commit, then tag `v0.1.0` and push the tag.
+      _Set and built by the release. Not opened on a Mac yet._
+- [x] Commit, then tag `v0.1.0` and push the tag.
 - [ ] Download the installer from the Release page and install it on a real machine.
 - [ ] Write the first-launch steps in the README. The builds have no paid certificate, so macOS asks you to allow the app in Privacy & Security and Windows may show SmartScreen.
       _Written. Not tested on real systems._
