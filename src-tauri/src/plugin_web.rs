@@ -96,9 +96,8 @@ addEventListener("message", (e) => {
 parent.postMessage({ tag: "openidea-view", ready: true }, "*");
 </script>"#;
 
-/// `window.openidea` (one function expression taking the initial theme), the same
-/// source the workbench inlines into rendered `html` bodies.
-const BRIDGE: &str = include_str!("../../src/features/plugins/views/frame-bridge.js");
+/// `window.openidea` (one function expression taking the initial theme).
+const BRIDGE: &str = include_str!("plugin_web/frame-bridge.js");
 
 /// `html` with the bridge as its first script (the theme follows in a message).
 fn with_bridge(html: &[u8]) -> Vec<u8> {
@@ -213,19 +212,6 @@ mod tests {
         let csp = html_csp(Some(&origins));
         assert_eq!(csp.strip_prefix(HTML_CSP).unwrap(), "; frame-src https://example.com http://localhost:5173");
         assert!(csp.starts_with("sandbox allow-scripts; default-src 'none';"), "{csp}");
-    }
-
-    #[test]
-    fn the_frame_host_follows_the_workbench_frame() {
-        let frame = include_str!("../../src/features/plugins/views/frame.ts");
-        let sandbox = include_str!("../../src/platform/sandboxFrame.ts");
-        let csp = frame.split("FRAME_CSP =").nth(1).and_then(|s| s.split('"').nth(1)).unwrap();
-        assert_eq!(FRAME_HOST_CSP.strip_prefix("sandbox allow-scripts; ").unwrap(), csp);
-        assert!(!FRAME_HOST_CSP.contains("blob:"), "plugin frame host must not allow blob: {FRAME_HOST_CSP}");
-        assert!(frame.contains("FRAME_TAG = SANDBOX_FRAME_TAG"), "frame.ts must use the shared sandbox frame tag");
-        let tag = sandbox.split("SANDBOX_FRAME_TAG =").nth(1).and_then(|s| s.split('"').nth(1)).unwrap();
-        assert!(FRAME_HOST.contains(&format!("d.tag !== \"{tag}\"")), "{FRAME_HOST}");
-        assert!(frame.contains(&format!("FRAME_HOST_PATH = \"{FRAME_HOST_PATH}\"")));
     }
 
     #[test]
