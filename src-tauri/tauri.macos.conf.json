@@ -1,6 +1,7 @@
 {
   "bundle": {
     "macOS": {
+      "signingIdentity": "-",
       "frameworks": ["./gen/dock-tile/BashkoDockTile.framework"],
       "files": {
         "Resources/bin/bashko": "./cli/bashko"

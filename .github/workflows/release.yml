@@ -1,6 +1,5 @@
-# Save as .github/workflows/release.yml
 # Push a tag such as v0.1.0 to build Bashko and publish it as a GitHub Release.
-# No signing keys are needed. Remove a matrix entry if you don't use that system.
+# No signing keys are needed: macOS is signed ad hoc. Remove a matrix entry if you don't use that system.
 name: Release
 
 on:
