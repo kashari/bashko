@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>
-  <string>ai.l0ng.openidea.dock-tile</string>
+  <string>io.github.kashari.bashko.dock-tile</string>
   <key>CFBundleExecutable</key>
-  <string>OpenIDEADockTile</string>
+  <string>BashkoDockTile</string>
   <key>CFBundlePackageType</key>
   <string>FMWK</string>
   <key>NSPrincipalClass</key>
-  <string>OpenIDEADockTile</string>
+  <string>BashkoDockTile</string>
 </dict>
 </plist>

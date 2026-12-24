@@ -36,7 +36,7 @@ fn main() {
 fn build_dock_tile(manifest_dir: &std::path::Path) {
     let source = manifest_dir.join("dock-tile");
     println!("cargo:rerun-if-changed={}", source.display());
-    let framework = manifest_dir.join("gen/dock-tile/OpenIDEADockTile.framework");
+    let framework = manifest_dir.join("gen/dock-tile/BashkoDockTile.framework");
     let version = framework.join("Versions/A");
     let _ = std::fs::remove_dir_all(&framework);
     std::fs::create_dir_all(version.join("Resources")).expect("dock tile framework directory");
@@ -44,14 +44,14 @@ fn build_dock_tile(manifest_dir: &std::path::Path) {
     let status = std::process::Command::new("xcrun")
         .args(["clang", "-fobjc-arc", "-bundle", "-arch", "arm64", "-arch", "x86_64", "-mmacosx-version-min=11.0"])
         .args(["-framework", "AppKit", "-o"])
-        .arg(version.join("OpenIDEADockTile"))
-        .arg(source.join("OpenIDEADockTile.m"))
+        .arg(version.join("BashkoDockTile"))
+        .arg(source.join("BashkoDockTile.m"))
         .status()
         .expect("run xcrun clang");
     assert!(status.success(), "building the Dock tile plug-in failed");
     for (link, target) in [
         ("Versions/Current", "A"),
-        ("OpenIDEADockTile", "Versions/Current/OpenIDEADockTile"),
+        ("BashkoDockTile", "Versions/Current/BashkoDockTile"),
         ("Resources", "Versions/Current/Resources"),
     ] {
         std::os::unix::fs::symlink(target, framework.join(link)).expect("dock tile framework link");

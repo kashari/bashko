@@ -404,10 +404,10 @@ pub(crate) fn describe_argv(argv: &[String], fallback_name: &str) -> (String, Op
     let exe_lower = exe.trim_end_matches(".exe").to_ascii_lowercase();
     let rest = &argv[1..];
 
-    if matches!(exe_lower.as_str(), "openidea" | "openidea-server" | "openidea_dogfood")
+    if matches!(exe_lower.as_str(), "bashko" | "openidea" | "openidea-server" | "openidea_dogfood")
         && rest.iter().any(|a| a == "--mcp-stdio")
     {
-        return ("openidea".into(), Some("MCP".into()));
+        return ("bashko".into(), Some("MCP".into()));
     }
 
     if exe_lower == "rustc" {
@@ -1433,10 +1433,10 @@ mod tests {
         );
         assert_eq!(
             describe_argv(
-                &s(&["/Applications/OpenIDEA.app/Contents/MacOS/openidea", "--mcp-stdio", "--project", "/work/app"]),
+                &s(&["/Applications/Bashko.app/Contents/MacOS/bashko", "--mcp-stdio", "--project", "/work/app"]),
                 "openidea"
             ),
-            ("openidea".into(), Some("MCP".into()))
+            ("bashko".into(), Some("MCP".into()))
         );
         assert_eq!(
             describe_argv(&s(&["/toolchain/bin/rustc", "--crate-name", "ide_agent", "--edition=2024"]), "rustc"),

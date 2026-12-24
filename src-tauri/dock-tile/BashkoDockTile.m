@@ -1,20 +1,20 @@
-// The custom app icon (Settings › Appearance › App icon) on the Dock tile while OpenIDEA is not
+// The custom app icon (Settings › Appearance › App icon) on the Dock tile while Bashko is not
 // running, and while it launches and quits. The Dock loads this bundle for the app's tile
 // (NSDockTilePlugIn in Info.plist), so the signed app bundle and its icon file stay unchanged.
 #import <AppKit/AppKit.h>
 
-@interface OpenIDEADockTile : NSObject <NSDockTilePlugIn>
+@interface BashkoDockTile : NSObject <NSDockTilePlugIn>
 @property(strong) NSDockTile *tile;
 @property(copy) NSString *file;
 @end
 
-@implementation OpenIDEADockTile
+@implementation BashkoDockTile
 
 - (void)setDockTile:(NSDockTile *)tile {
     [[NSDistributedNotificationCenter defaultCenter] removeObserver:self];
     self.tile = tile;
     if (!tile) return;
-    // OpenIDEA.app/Contents/Frameworks/OpenIDEADockTile.framework
+    // Bashko.app/Contents/Frameworks/BashkoDockTile.framework
     NSURL *url = [[NSBundle bundleForClass:[self class]] bundleURL];
     NSString *identifier = [NSBundle bundleWithURL:url.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent
                                                        .URLByDeletingLastPathComponent]

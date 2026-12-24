@@ -201,8 +201,8 @@ mod tests {
 
     #[test]
     fn socket_names_separate_identifiers_and_stay_short() {
-        let release = socket_path("ai.l0ng.openidea").unwrap();
-        let dev = socket_path("ai.l0ng.openidea.dev.w158e9c5954b7bf64").unwrap();
+        let release = socket_path("io.github.kashari.bashko").unwrap();
+        let dev = socket_path("io.github.kashari.bashko.dev.w158e9c5954b7bf64").unwrap();
         assert_ne!(release, dev);
         assert!(dev.as_os_str().len() < 100 || cfg!(unix));
     }
