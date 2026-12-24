@@ -210,8 +210,8 @@ pub fn create_host(app: &AppHandle, data_dir: &Path, project_host: &Arc<ide_host
         },
         // Secret Service / Windows Credential Manager elsewhere, like saved SSH and agent values.
         use_credential_store: !cfg!(target_os = "macos"),
-        // The official plugins (published with each release) are listed until the user picks another index.
-        default_market_url: Some(ide_host::plugins::OFFICIAL_MARKET_INDEX.into()),
+        // Bashko has no plugin store, so nothing is downloaded from OpenIDEA.
+        default_market_url: None,
         downloads: Some(project_host.global_settings.effective().tool_downloads),
         project_policy: Some(Arc::new(move |root| {
             weak.upgrade().is_some_and(|host| host.trust.trusted(root).unwrap_or(false))
