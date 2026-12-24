@@ -55,7 +55,7 @@ describe("Markdown <-> TipTap JSON codec", () => {
       "",
       "## Heading 2",
       "",
-      "Edit **bold**, *italic*, ~~strike~~, `inline code`, [OpenIDEA](https://example.com), ![alt](img.png), and $E = mc^2$.",
+      "Edit **bold**, *italic*, ~~strike~~, `inline code`, [Bashko](https://example.com), ![alt](img.png), and $E = mc^2$.",
     ].join("\n");
 
     const doc = markdownToTipTapDoc(md);
@@ -166,7 +166,7 @@ describe("Markdown <-> TipTap JSON codec", () => {
     const md = [
       "| Name | Expression | Notes |",
       "| :--- | :---: | ---: |",
-      "| **OpenIDEA** | `a \\| b` | $5 |",
+      "| **Bashko** | `a \\| b` | $5 |",
       "| TipTap | WYSIWYG | Clean |",
     ].join("\n");
 
@@ -245,8 +245,8 @@ describe("Markdown <-> TipTap JSON codec", () => {
 
   it("computes minimal UTF-16 diffs between previous and updated Markdown", () => {
     expect(minimalTextDiff("same", "same")).toBeNull();
-    const diff = minimalTextDiff("Hello **world**!\n", "Hello **OpenIDEA**!\n");
-    expect(diff).toEqual({ from: 8, to: 13, insert: "OpenIDEA" });
+    const diff = minimalTextDiff("Hello **world**!\n", "Hello **Bashko**!\n");
+    expect(diff).toEqual({ from: 8, to: 13, insert: "Bashko" });
   });
 });
 

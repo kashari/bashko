@@ -1106,7 +1106,7 @@ export const TOOLS_PAGES: PageSpec[] = [
             ...AGENT_IDLE_RELEASE_LIMITS,
             integer: true,
             unit: "min",
-            hint: "Resumable agents restart automatically on your next message. 0 keeps them running until archived, the window closes, or OpenIDEA quits.",
+            hint: "Resumable agents restart automatically on your next message. 0 keeps them running until archived, the window closes, or Bashko quits.",
           },
           {
             kind: "toggle",

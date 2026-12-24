@@ -454,7 +454,7 @@ fn restore_selected(
     let commit = |tree: &str, parents: &[&str]| -> IdeResult<String> {
         let mut args = vec![
             "-c",
-            "user.name=OpenIDEA",
+            "user.name=Bashko",
             "-c",
             "user.email=openidea@localhost",
             "commit-tree",

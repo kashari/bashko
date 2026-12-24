@@ -463,7 +463,7 @@ export async function planJetBrainsImport(
       "languages.java.gradle.runUsing",
       delegated ? "gradle" : "ide",
       tx("Build and run using"),
-      delegated ? "Gradle" : "OpenIDEA",
+      delegated ? "Gradle" : "Bashko",
     );
   // A JDK by name; `#USE_PROJECT_JDK`, `#JAVA_HOME` and the like are what each build resolves.
   const gradleJvm = jdks.find((jdk) => jdk.name === gradle.get("gradleJvm"));
@@ -517,7 +517,7 @@ export async function planJetBrainsImport(
     const plugins = planJetBrainsPlugins(bundle.files["installed.txt"], bundle.files["disabled_plugins.txt"]);
     plan.plugins = plugins;
     if (plugins.vim) plan.rows.push({ label: tx("Enable Vim emulation"), value: onOff(true) });
-    if (plugins.builtIn.length) plan.rows.push({ label: tx("Built into OpenIDEA"), value: plugins.builtIn.join(", ") });
+    if (plugins.builtIn.length) plan.rows.push({ label: tx("Built into Bashko"), value: plugins.builtIn.join(", ") });
     for (const name of plugins.disabled) plan.skipped.push(tx`${name} (disabled)`);
   }
   return plan;
@@ -558,12 +558,12 @@ function Summary({ plan, pending }: { plan: JetBrainsImportPlan; pending?: Promi
           {tx("Not imported:")} {left.join(", ")}
         </div>
       )}
-      {unknown.length > 0 && <div>{tx`Not available in OpenIDEA (${unknown.length}): ${unknown.join(", ")}.`}</div>}
+      {unknown.length > 0 && <div>{tx`Not available in Bashko (${unknown.length}): ${unknown.join(", ")}.`}</div>}
       {unmapped.length > 0 && (
-        <div>{tx`Inspections without an equivalent in OpenIDEA (${unmapped.length}): ${unmapped.join(", ")}.`}</div>
+        <div>{tx`Inspections without an equivalent in Bashko (${unmapped.length}): ${unmapped.join(", ")}.`}</div>
       )}
       {plugins.length > 0 && (
-        <div>{tx`Plugins without a counterpart in OpenIDEA (${plugins.length}): ${plugins.join(", ")}.`}</div>
+        <div>{tx`Plugins without a counterpart in Bashko (${plugins.length}): ${plugins.join(", ")}.`}</div>
       )}
       {pending && (
         <div>
@@ -610,7 +610,7 @@ export async function importJetBrainsSettings(path: string) {
     const details = [...plan.invalid].join(", ");
     notifications().notify({
       level: "warning",
-      title: "No settings OpenIDEA can import were found",
+      title: "No settings Bashko can import were found",
       body: details || undefined,
       key: "app.settingsImport",
     });

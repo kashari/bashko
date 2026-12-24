@@ -37,7 +37,7 @@ function explanation(kind: string) {
     case "sshBackend":
       return tx("Add a compatible openidea-server to the SSH account’s PATH on Linux or macOS, or use P2P.");
     case "sshNotRunning":
-      return tx("The server is stopped. Start the installed OpenIDEA server for this user?");
+      return tx("The server is stopped. Start the installed Bashko server for this user?");
     case "io":
       return tx("Cannot read or save SSH connections on this phone.");
     default:
@@ -324,7 +324,7 @@ export function SshSetup({ onCancel, onConnected, onPair }: Props) {
         </div>
       )}
       {!changed && !problem && (
-        <p>{t("OpenIDEA will ask before starting a server. Nothing is installed automatically.")}</p>
+        <p>{t("Bashko will ask before starting a server. Nothing is installed automatically.")}</p>
       )}
       {problem && !changed && (
         <Button variant="ghost" className={styles.link} icon="p2p" onClick={onPair}>

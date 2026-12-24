@@ -30,7 +30,7 @@ test("a missing netcoredbg with no build opens the settings and does not retry",
     h.run_apply_settings = (args) => args.configs;
     h.debug_set_breakpoints = () => [];
     h.debug_start = () => {
-      const message = `debug adapter \`netcoredbg\` not found (\`netcoredbg\` is neither installed by OpenIDEA nor on PATH). ${why}`;
+      const message = `debug adapter \`netcoredbg\` not found (\`netcoredbg\` is neither installed by Bashko nor on PATH). ${why}`;
       throw { kind: "unavailable", message, detail: null };
     };
     h.tools_list = () => [

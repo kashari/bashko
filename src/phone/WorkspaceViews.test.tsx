@@ -78,7 +78,7 @@ it("mirrors Desktop ProjectPopup with Open… host chooser and disambiguates sam
       })}
     />,
   );
-  expect(screen.queryByRole("navigation", { name: "OpenIDEA" })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Bashko" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Open…" }));
   const chooser = within(screen.getByRole("dialog", { name: "Open Project" }));
   fireEvent.click(chooser.getByRole("button", { name: /Studio · 87654321/ }));

@@ -89,7 +89,7 @@ impl Native {
             Native::Paste => "Paste",
             Native::SelectAll => "Select All",
             Native::Services => "Services",
-            Native::Hide => "Hide OpenIDEA",
+            Native::Hide => "Hide Bashko",
             Native::HideOthers => "Hide Others",
             Native::ShowAll => "Show All",
             Native::Minimize => "Minimize",
@@ -209,12 +209,12 @@ pub fn spec(os: Os) -> Vec<Entry> {
     if mac {
         menus.push(sub(
             "app",
-            "OpenIDEA",
+            "Bashko",
             vec![
-                act("app.about", "About OpenIDEA"),
+                act("app.about", "About Bashko"),
                 SEP,
-                act("app.installCli", "Install 'openidea' Command"),
-                act("app.uninstallCli", "Uninstall 'openidea' Command"),
+                act("app.installCli", "Install 'bashko' Command"),
+                act("app.uninstallCli", "Uninstall 'bashko' Command"),
                 SEP,
                 act("file.settings", "Settings…"),
                 SEP,
@@ -224,7 +224,7 @@ pub fn spec(os: Os) -> Vec<Entry> {
                 Entry::Native(Native::HideOthers),
                 Entry::Native(Native::ShowAll),
                 SEP,
-                accel("app.quit", "Quit OpenIDEA", "CmdOrCtrl+Q"),
+                accel("app.quit", "Quit Bashko", "CmdOrCtrl+Q"),
             ],
         ));
     }
@@ -883,8 +883,8 @@ pub fn spec(os: Os) -> Vec<Entry> {
     if !mac {
         tools.extend([
             SEP,
-            act("app.installCli", "Install 'openidea' Command"),
-            act("app.uninstallCli", "Uninstall 'openidea' Command"),
+            act("app.installCli", "Install 'bashko' Command"),
+            act("app.uninstallCli", "Uninstall 'bashko' Command"),
         ]);
     }
     menus.push(sub("tools", "Tools", tools));

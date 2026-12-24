@@ -147,7 +147,7 @@ pub fn start_if_paired(app: &AppHandle) {
 }
 
 fn desktop_name() -> String {
-    whoami::devicename().ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "OpenIDEA".into())
+    whoami::devicename().ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Bashko".into())
 }
 
 /// Serves one connected phone until it disconnects, then detaches its live views.

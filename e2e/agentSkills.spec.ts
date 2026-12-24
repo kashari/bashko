@@ -66,7 +66,7 @@ const initialSkills: AgentSkillState[] = [
   {
     skill: {
       name: "verify",
-      description: "Build, launch and drive OpenIDEA through the Tauri MCP bridge",
+      description: "Build, launch and drive Bashko through the Tauri MCP bridge",
       hint: "[flow]",
       path: "/dev/openidea/.agents/skills/verify",
       source: "workspace",
@@ -177,7 +177,7 @@ test("manages multi-level skills in Settings and per-session overrides via Compo
       const { docBackend } = await import(/* @vite-ignore */ backendModule);
       (docBackend() as { files: Map<string, string> }).files.set(
         "/dev/openidea/.agents/skills/verify/SKILL.md",
-        "---\nname: verify\ndescription: Build, launch and drive OpenIDEA through the Tauri MCP bridge\n---\n\n# verify\n",
+        "---\nname: verify\ndescription: Build, launch and drive Bashko through the Tauri MCP bridge\n---\n\n# verify\n",
       );
 
       let skills = structuredClone(initialSkills);
@@ -504,7 +504,7 @@ test("opens SKILL.md in an editor tab from Settings and via the native Settings 
       const { docBackend } = await import(/* @vite-ignore */ backendModule);
       (docBackend() as { files: Map<string, string> }).files.set(
         verifySkillFile,
-        "---\nname: verify\ndescription: Build and verify OpenIDEA\n---\n\n# verify\n",
+        "---\nname: verify\ndescription: Build and verify Bashko\n---\n\n# verify\n",
       );
       const bridgeModule = "/src/features/settings/window/bridge.ts";
       const { installSettingsHost } = await import(/* @vite-ignore */ bridgeModule);

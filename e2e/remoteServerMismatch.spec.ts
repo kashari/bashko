@@ -42,7 +42,7 @@ test("warns when a P2P server is outdated and reconnects over linked SSH without
   const banner = page.locator("[data-remote-server-mismatch]");
   await expect(banner).toBeVisible();
   await expect(banner).toContainText(
-    "openidea-server on build-box is a different build than this OpenIDEA app. Some features may not work until the server is updated.",
+    "openidea-server on build-box is a different build than this Bashko app. Some features may not work until the server is updated.",
   );
   await expect(banner.getByRole("button", { name: "Reconnect via SSH" })).toBeVisible();
 

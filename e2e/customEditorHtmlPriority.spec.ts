@@ -29,7 +29,7 @@ test("split customEditors for *.html take default priority over web.html and swi
       "<!doctype html>",
       "<html>",
       "  <body>",
-      "    <h1>Hello OpenIDEA</h1>",
+      "    <h1>Hello Bashko</h1>",
       "    <p>Live HTML preview test.</p>",
       "  </body>",
       "</html>",

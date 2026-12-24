@@ -238,7 +238,7 @@ test("manages multi-level MCP servers in Settings and per-session overrides via 
       handlers.agent_mcp_test = () => probeResult;
       handlers.mcp_server_tools = () => ({
         ok: true,
-        serverName: "OpenIDEA",
+        serverName: "Bashko",
         serverVersion: "0.1.55",
         protocolVersion: "2025-06-18",
         durationMs: 1,

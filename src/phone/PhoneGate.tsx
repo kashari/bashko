@@ -209,7 +209,7 @@ export function PhoneGate({
       if (id !== attempt.current || !host?.host || host.transport !== "ssh" || !serverStopped(error)) throw error;
       const start = await confirm({
         title: host.name,
-        message: tx("The server is stopped. Start the installed OpenIDEA server for this user?"),
+        message: tx("The server is stopped. Start the installed Bashko server for this user?"),
         ok: tx("Start Server and Connect"),
       });
       if (id !== attempt.current) return;
@@ -244,7 +244,7 @@ export function PhoneGate({
       const target = hostFor(session.id);
       if (!target) throw new Error(tx("This connection is no longer saved."));
       if (kind === "folder" && !session.commands.includes("host_list_dir"))
-        throw new Error(tx("Update OpenIDEA on this host to browse folders."));
+        throw new Error(tx("Update Bashko on this host to browse folders."));
       let projects: Workspace[] | undefined;
       let rid = 0;
       if (kind !== "folder") {
@@ -512,7 +512,7 @@ export function PhoneGate({
           ) : (
             <span>
               {tx(
-                "OpenIDEA will unpair this phone and clear the connection’s history and pins. Files on the host won’t change.",
+                "Bashko will unpair this phone and clear the connection’s history and pins. Files on the host won’t change.",
               )}
             </span>
           )}

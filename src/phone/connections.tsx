@@ -15,7 +15,7 @@ export function PhoneBrand({ loading = false }: { loading?: boolean }) {
   return (
     <header className={clsx(styles.brand, styles.wordmark)}>
       <Icon name="openidea-mark" size={24} />
-      OpenIDEA
+      Bashko
       {loading && <Spinner label={tx("Loading…")} />}
     </header>
   );
@@ -120,10 +120,10 @@ function PairingHelp({ onDismiss }: { onDismiss: () => void }) {
             <T>Desktop</T>
           </h3>
           <p>
-            <T>On your computer, open OpenIDEA and choose Tools › Pair Mobile Device…</T>
+            <T>On your computer, open Bashko and choose Tools › Pair Mobile Device…</T>
           </p>
           <Tip>
-            <T>Keep OpenIDEA running. P2P shares the desktop’s open projects and unsaved edits.</T>
+            <T>Keep Bashko running. P2P shares the desktop’s open projects and unsaved edits.</T>
           </Tip>
         </section>
         <section className={styles.helpSection}>
@@ -131,7 +131,7 @@ function PairingHelp({ onDismiss }: { onDismiss: () => void }) {
             <T>Remote Server</T>
           </h3>
           <p>
-            <T>Use a code from the remote host menu in OpenIDEA, or run these commands on the server.</T>
+            <T>Use a code from the remote host menu in Bashko, or run these commands on the server.</T>
           </p>
           <div className={styles.step}>
             <strong>
@@ -220,7 +220,7 @@ export function AddConnection({ onCancel, onConnected }: ConnectProps) {
         setManual(true);
         setError(
           e && typeof e === "object" && "kind" in e && e.kind === "invalidInput"
-            ? t("This isn’t an OpenIDEA pairing code. Scan or paste a new code.")
+            ? t("This isn’t a Bashko pairing code. Scan or paste a new code.")
             : phoneError(e),
         );
       }
@@ -244,7 +244,7 @@ export function AddConnection({ onCancel, onConnected }: ConnectProps) {
         setManual(true);
         setError(
           e instanceof CameraDenied
-            ? t("OpenIDEA can't use the camera. Allow it in Settings, or paste the pairing code.")
+            ? t("Bashko can't use the camera. Allow it in Settings, or paste the pairing code.")
             : phoneError(e),
         );
       }
@@ -388,7 +388,7 @@ export function AddConnection({ onCancel, onConnected }: ConnectProps) {
                     <T>Pair a computer or server</T>
                   </h2>
                   <p>
-                    <T>Scan a QR code from OpenIDEA on your computer or server. No account required.</T>
+                    <T>Scan a QR code from Bashko on your computer or server. No account required.</T>
                   </p>
                 </div>
                 <div className={styles.pairPrimary}>

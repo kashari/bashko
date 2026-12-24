@@ -42,7 +42,7 @@ it("tells users to open a new terminal after installation", async () => {
 it("reports an absent command on repeated uninstall", async () => {
   uninstall.mockResolvedValue([]);
   await run("app.uninstallCli");
-  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "The openidea command is not installed" }));
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "The bashko command is not installed" }));
 });
 
 it("reports an install failure and stays quiet when an administrator prompt is cancelled", async () => {

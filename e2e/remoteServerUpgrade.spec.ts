@@ -70,7 +70,7 @@ test("updates openidea-server from the P2P status menu and reconnects over P2P",
 
   const dialog = page.getByRole("dialog", { name: "Update Remote Server" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Update openidea-server on build-box to match this OpenIDEA build?");
+  await expect(dialog).toContainText("Update openidea-server on build-box to match this Bashko build?");
   await dialog.getByRole("button", { name: "Update and Restart" }).click();
 
   await expect.poll(() => ipcCalls(page, "remote_upgrade_server")).toHaveLength(1);

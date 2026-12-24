@@ -86,7 +86,7 @@ test("opt-in local System Resources widget shows micro-meter, low-disk badge, an
 
   const pill = statusBar.getByRole("button", { name: /^System resources:/ });
   await expect(pill).toBeVisible();
-  await expect(pill).toContainText("OpenIDEA 380M");
+  await expect(pill).toContainText("Bashko 380M");
   await expect(pill).not.toContainText("Disk");
 
   await pill.click();

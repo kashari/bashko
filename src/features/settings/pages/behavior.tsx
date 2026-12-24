@@ -734,7 +734,7 @@ function AppIconRow() {
     error ??
     (wayland
       ? "Also changes the launcher's icon, which Wayland desktops show for the window. AppImage and Flatpak installs keep the installed icon"
-      : "Shown in the Dock or taskbar instead of the installed icon, also while OpenIDEA is closed");
+      : "Shown in the Dock or taskbar instead of the installed icon, also while Bashko is closed");
   return (
     <div className={styles.appIconGroup}>
       <Row label="App icon" hint={hint}>

@@ -58,7 +58,7 @@ export function registerNativeFolderMenu(): () => void {
       const path = single(paths, dirs);
       if (!path || native !== path) return [];
       // Asks how to open it (this window, a new one, a tab), as File › Open does.
-      return [{ kind: "action", action: "file.openProjectPath", arg: path, label: "OpenIDEA", icon: "openidea" }];
+      return [{ kind: "action", action: "file.openProjectPath", arg: path, label: "Bashko", icon: "openidea" }];
     },
   });
 }

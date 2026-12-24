@@ -626,7 +626,7 @@ export function GradlePage() {
       <Section title="Build and Run" stackFields>
         <FieldRow
           label="Build and run using"
-          hint="Gradle runs a main class as a JavaExec task on its source set's runtime classpath (Gradle's resource processing included). OpenIDEA launches it on the Java language server's classpath."
+          hint="Gradle runs a main class as a JavaExec task on its source set's runtime classpath (Gradle's resource processing included). Bashko launches it on the Java language server's classpath."
         >
           <Select
             value={runUsing || "gradle"}
@@ -634,7 +634,7 @@ export function GradlePage() {
             aria-label="Build and run using"
             options={[
               { value: "gradle", label: "Gradle" },
-              { value: "ide", label: "OpenIDEA" },
+              { value: "ide", label: "Bashko" },
             ]}
           />
         </FieldRow>
@@ -768,14 +768,14 @@ export function MavenPage() {
         />
         <FieldRow
           label="Run tests using"
-          hint="OpenIDEA runs a JUnit 4 or JUnit 5 test from the gutter on the Java language server's test classpath, without starting Maven, with the POM's Surefire configuration (argLine, system properties, environment variables, working directory). Maven runs it through Surefire, with filtered test resources."
+          hint="Bashko runs a JUnit 4 or JUnit 5 test from the gutter on the Java language server's test classpath, without starting Maven, with the POM's Surefire configuration (argLine, system properties, environment variables, working directory). Maven runs it through Surefire, with filtered test resources."
         >
           <Select
             value={runTestsUsing || "ide"}
             onChange={setRunTestsUsing}
             aria-label="Run tests using"
             options={[
-              { value: "ide", label: "OpenIDEA" },
+              { value: "ide", label: "Bashko" },
               { value: "maven", label: "Maven" },
             ]}
           />

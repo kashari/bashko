@@ -370,7 +370,7 @@ export async function initWebRuntime(): Promise<boolean> {
     const encoded = encodeWebArgs(args, callChannels);
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       for (const cid of callChannels) endChannel(cid);
-      return Promise.reject({ kind: "io", message: "Not connected to OpenIDEA server" });
+      return Promise.reject({ kind: "io", message: "Not connected to Bashko server" });
     }
     const id = nextInvokeId++;
     for (const cid of callChannels) activeChannels.add(cid);
@@ -432,7 +432,7 @@ export async function initWebRuntime(): Promise<boolean> {
             if (!settled) {
               settled = true;
               socket.close();
-              rejectInitial(new Error(`Timed out connecting to OpenIDEA server at ${wsUrl}`));
+              rejectInitial(new Error(`Timed out connecting to Bashko server at ${wsUrl}`));
             }
           }, 15_000)
         : null;
@@ -528,12 +528,12 @@ export async function initWebRuntime(): Promise<boolean> {
           }
           return;
         }
-        rejectAllPending("Connection to OpenIDEA server closed");
+        rejectAllPending("Connection to Bashko server closed");
         endAllActiveChannels();
         if (!settled) {
           settled = true;
           if (initialTimer !== null) window.clearTimeout(initialTimer);
-          rejectInitial(new Error(`Could not connect to OpenIDEA server at ${wsUrl}`));
+          rejectInitial(new Error(`Could not connect to Bashko server at ${wsUrl}`));
           return;
         }
         useWebConnection.setState({ status: "reconnecting" });

@@ -117,7 +117,7 @@ pub fn run() {
     if std::env::args().skip(1).any(|a| a == "--scheduler") {
         std::process::exit(run_headless_scheduler(&context.config().identifier));
     }
-    // The `openidea` command: answer and exit, no UI.
+    // The `bashko` command: answer and exit, no UI.
     if let Some(code) = cli::run(&context.config().identifier) {
         std::process::exit(code);
     }
@@ -244,7 +244,7 @@ pub fn run() {
                 let handle = app.handle().clone();
                 app.dialog()
                     .message(error)
-                    .title("OpenIDEA")
+                    .title("Bashko")
                     .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                     .show(move |_| handle.exit(1));
                 return Ok(());
@@ -392,7 +392,7 @@ pub fn run() {
         _ => {}
     })
     .build(context)
-    .expect("error while running OpenIDEA")
+    .expect("error while running Bashko")
     .run(move |app, event| {
         match &event {
             tauri::RunEvent::ExitRequested { code: None, api, .. }

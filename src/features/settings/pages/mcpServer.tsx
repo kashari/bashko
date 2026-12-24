@@ -123,7 +123,7 @@ function McpServerEndpoint() {
       <Row
         label="Client configuration"
         stacked
-        hint="HTTP survives restarts only with a fixed port and a kept token. Stdio relays through OpenIDEA's executable."
+        hint="HTTP survives restarts only with a fixed port and a kept token. Stdio relays through Bashko's executable."
       >
         <div className={styles.buttons}>
           <Button size="small" disabled={!http} onClick={() => copy("http", http)}>
@@ -322,7 +322,7 @@ export const MCP_SERVER_PAGE: PageSpec = {
           kind: "toggle",
           key: "mcpServer.enabled",
           label: "Enable MCP server",
-          hint: "Agents can read, edit and run the projects open in OpenIDEA.",
+          hint: "Agents can read, edit and run the projects open in Bashko.",
         },
         {
           kind: "toggle",

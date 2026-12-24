@@ -28,7 +28,7 @@ test("App icon previews the user's own SVG and resets to the installed icon", as
   await input.setInputFiles(file('<circle cx="5" cy="5" r="4"/>'));
   await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
   await expect(
-    dialog.getByText("Shown in the Dock or taskbar instead of the installed icon, also while OpenIDEA is closed"),
+    dialog.getByText("Shown in the Dock or taskbar instead of the installed icon, also while Bashko is closed"),
   ).toBeVisible();
 
   await page.setViewportSize({ width: 520, height: 800 });
@@ -60,6 +60,6 @@ test("About shows the user's own icon", async ({ workbench: page }) => {
     const actions = "/src/platform/actions.ts";
     await (await import(/* @vite-ignore */ actions)).executeAction("app.about");
   });
-  const about = page.getByRole("dialog", { name: "About OpenIDEA" });
+  const about = page.getByRole("dialog", { name: "About Bashko" });
   await expect(about.locator("img").first()).toHaveAttribute("src", /^data:image\/png;base64,/);
 });

@@ -92,7 +92,7 @@ fn relaunch() {
         .exec();
     // `exec` returns only on failure. Continue on the system engine so the
     // startup failure page can tell the user to install the Safari update.
-    eprintln!("OpenIDEA: could not relaunch with Safari's WebKit: {error}");
+    eprintln!("Bashko: could not relaunch with Safari's WebKit: {error}");
 }
 
 fn bundle_version(plist: &str) -> Option<(u32, u32)> {

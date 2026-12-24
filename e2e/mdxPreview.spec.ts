@@ -103,7 +103,7 @@ test("previews MDX safely on open, opts into sandboxed JSX execution, and config
   await expect(settings).toBeHidden();
 });
 
-test("renders OpenIDEA docs/en/introduction.mdx with Run JSX and docs/plugins.mdx with ambient React hooks", async ({
+test("renders Bashko docs/en/introduction.mdx with Run JSX and docs/plugins.mdx with ambient React hooks", async ({
   workbench: page,
 }) => {
   const repoRoot = path.resolve(import.meta.dirname, "..");
@@ -153,7 +153,7 @@ test("renders OpenIDEA docs/en/introduction.mdx with Run JSX and docs/plugins.md
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   const marketFrame = page.frameLocator('iframe[data-mdx-path="/dev/acme-api/docs/plugins.mdx"]');
-  await expect(marketFrame.getByRole("heading", { name: "Make OpenIDEA yours." })).toBeVisible();
+  await expect(marketFrame.getByRole("heading", { name: "Make Bashko yours." })).toBeVisible();
   const searchInput = marketFrame.getByRole("searchbox", { name: "Search plugins" });
   await expect(searchInput).toBeVisible();
   await searchInput.fill("GitLab");
@@ -188,7 +188,7 @@ test("renders Mermaid diagrams and docs-root <video> elements in both Safe Mode 
         "",
         "```mermaid",
         "flowchart LR",
-        '  Host["OpenIDEA Host"] --> MCP["Built-in MCP Server"]',
+        '  Host["Bashko Host"] --> MCP["Built-in MCP Server"]',
         "```",
         "",
         "<Steps>",

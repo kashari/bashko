@@ -59,14 +59,14 @@ test("Welcome lists local and remote projects at the same level", async ({ workb
       groups: [],
       projects: [
         { name: "tty7", path: "ssh://macmini/Users/thomas/repo/tty7", branch: null, openedAtMs: 100 },
-        { name: "OpenIDEA", path: "/Users/dev/dev/openidea", branch: null, openedAtMs: 90 },
+        { name: "Bashko", path: "/Users/dev/dev/openidea", branch: null, openedAtMs: 90 },
         { name: "tty7", path: "/Users/dev/dev/tty7", branch: null, openedAtMs: 80 },
       ],
     });
   });
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("macmini:/Users/thomas/repo/tty7");
-  await expect(rows.nth(1)).toContainText("OpenIDEA");
+  await expect(rows.nth(1)).toContainText("Bashko");
   await expect(rows.nth(2)).toContainText("~/dev/tty7");
   await expect(list.locator("[aria-expanded]")).toHaveCount(0);
   await expect(list.locator("[data-remote-badge]")).toHaveCount(1);

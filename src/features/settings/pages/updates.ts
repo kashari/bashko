@@ -8,13 +8,13 @@ const LANGUAGE_SERVER_UPDATES: SectionSpec = {
       kind: "toggle",
       key: "toolDownloads.autoCheckUpdates",
       label: "Check for language server updates",
-      hint: "Once a day, for the language servers and debuggers OpenIDEA installed. Each new version is announced once.",
+      hint: "Once a day, for the language servers and debuggers Bashko installed. Each new version is announced once.",
       children: [
         {
           kind: "toggle",
           key: "toolDownloads.autoDownloadUpdates",
           label: "Download updates automatically",
-          hint: "OpenIDEA downloads release archives and installs them at the next startup. Update npm packages manually.",
+          hint: "Bashko downloads release archives and installs them at the next startup. Update npm packages manually.",
         },
       ],
     },

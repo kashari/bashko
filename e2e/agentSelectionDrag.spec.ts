@@ -46,7 +46,7 @@ test("dragging a selection across tool calls keeps off-screen rows untouched and
       description: "Run rg · List README files",
       status: "completed",
       locations: [],
-      output: "README.md:1:OpenIDEA",
+      output: "README.md:1:Bashko",
       diffs: [],
     },
     {
