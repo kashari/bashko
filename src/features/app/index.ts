@@ -1,16 +1,14 @@
 /**
  * Desktop shell integration: native menu bridge, multi-window, window title,
- * close / quit guards, About, Keymap Reference, logs, update check and i18n wiring.
+ * close / quit guards, About, Keymap Reference, logs and i18n wiring.
  */
 import { registerMenuGroup, registerOverlay, registerStatusItem } from "@/workbench/contributions";
 import { AboutOverlay } from "./AboutDialog";
-import { appActions, updateActions } from "./appActions";
-import { installUpdateChecks } from "./updates";
+import { appActions } from "./appActions";
 import { cliActions } from "./cliCommand";
 import { installCloseGuard } from "./closeGuard";
 import { TerminationOverlay } from "./termination";
 import { InvalidateCachesOverlay, registerInvalidateCachesActions } from "./InvalidateCaches";
-import { buildInfo } from "./host";
 import { KeymapReferenceOverlay } from "./KeymapReference";
 import { LightEditStatus } from "./LightEditStatus";
 import { installAppearanceSync } from "./appearance";
@@ -69,14 +67,5 @@ export function activate(): () => void {
     registerOverlay({ id: "app.workspace", component: WorkspaceDialogHost }),
     installLightEditAutoClose(),
   ];
-  let disposed = false;
-  void buildInfo().then((b) => {
-    if (!b?.updates || disposed) return;
-    disposers.push(registerLocalizedActions(updateActions));
-    disposers.push(installUpdateChecks());
-  });
-  return () => {
-    disposed = true;
-    disposers.reverse().forEach((d) => d());
-  };
+  return () => disposers.reverse().forEach((d) => d());
 }

@@ -1,7 +1,6 @@
 /** Registers the built-in pages as ordinary settings-page contributions and indexes their labels. */
-import { commands } from "@/platform/ipc";
 import { onLanguageListChanged } from "@/platform/languageList";
-import { registerSettingsPage, registerSettingsPages, type SettingsPageContribution } from "@/workbench/contributions";
+import { registerSettingsPages, type SettingsPageContribution } from "@/workbench/contributions";
 import { BEHAVIOR_PAGES } from "./behavior";
 import { BUILTIN_PAGES as CORE_PAGES } from "./builtins";
 import { DEPLOYMENT_PAGES } from "./deployment";
@@ -20,7 +19,7 @@ import { SETTINGS_SYNC_PAGE } from "./settingsSync";
 import { flattenOptions, specLabels, type PageSpec } from "./spec";
 import { SSH_PAGES } from "./ssh";
 import { TOOLS_PAGES } from "./tools";
-import { UPDATES_PAGE, updatesPage } from "./updates";
+import { UPDATES_PAGE } from "./updates";
 import { VCS_PAGES } from "./vcs";
 
 export { preloadBuiltinPage };
@@ -73,26 +72,10 @@ function toContribution(spec: PageSpec): SettingsPageContribution {
   return { id: spec.id, title: spec.title, group: spec.group, order: spec.order, keywords: spec.keywords, component };
 }
 
-export function registerBuiltinPages(opts: { updates?: boolean } = {}): () => void {
-  const disposeBuiltins = registerSettingsPages(
-    BUILTIN_PAGES.filter((spec) => spec !== UPDATES_PAGE).map(toContribution),
-  );
+export function registerBuiltinPages(): () => void {
+  const disposeBuiltins = registerSettingsPages(BUILTIN_PAGES.map(toContribution));
   // Code Style › <Language> pages come from the backend's language list, which plugins change.
   let live = true;
-  let disposeUpdates = () => {};
-  // Builds without an update endpoint keep the page for the language servers' updates.
-  const registerUpdates = (ide: boolean) => {
-    if (!live) return;
-    const spec = updatesPage(ide);
-    specs.set(spec.id, spec);
-    disposeUpdates = registerSettingsPage(toContribution(spec));
-  };
-  if (opts.updates !== undefined) registerUpdates(opts.updates);
-  else
-    void commands
-      .appBuildInfo()
-      .then((info) => registerUpdates(info.updates))
-      .catch(() => registerUpdates(false));
   let disposeLanguagePages = () => {};
   let generation = 0;
   const loadLanguagePages = () => {
@@ -112,7 +95,6 @@ export function registerBuiltinPages(opts: { updates?: boolean } = {}): () => vo
     live = false;
     unsubscribe();
     disposeLanguagePages();
-    disposeUpdates();
     disposeBuiltins();
   };
 }

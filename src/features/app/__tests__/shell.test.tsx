@@ -141,7 +141,6 @@ describe("about", () => {
         os: "macos",
         arch: "aarch64",
         tauri: "2.12.4",
-        updates: false,
       },
       "/cfg",
     );

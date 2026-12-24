@@ -167,9 +167,7 @@ export function activateSettingsWindow(parent: string): () => void {
       };
       const targetPage =
         launch?.page ?? (launch?.newProjects ? NEW_PROJECTS_PAGE : useSettingsDialog.getState().pageId);
-      await loadBuiltinPages({ pageId: targetPage, updates: init.updates }).catch((e) =>
-        logError("cannot register settings pages", e),
-      );
+      await loadBuiltinPages({ pageId: targetPage }).catch((e) => logError("cannot register settings pages", e));
       relaunchSettings(launch);
       rebaseSettings(globalBase);
       if (init.remote) {

@@ -1424,13 +1424,6 @@ pub struct GeneralSettings {
     pub project_name: String,
     /// Keep at most this many recent projects (grouped ones stay); 0 uses the default of 30.
     pub recent_projects_limit: u32,
-    /// Where updates come from: `auto` (the CNB mirror for the Chinese UI, else GitHub) | `github` | `cnb`.
-    pub update_source: String,
-    /// `stable` | `nightly`; defaults to the running build's channel.
-    pub update_channel: String,
-    pub auto_check_updates: bool,
-    /// System Settings › Updates: open the What's New page after the app starts a new version.
-    pub show_whats_new_after_update: bool,
     /// The version the app last started with, so the first start after an update is recognisable.
     pub last_run_version: String,
 }
@@ -1454,10 +1447,6 @@ impl Default for GeneralSettings {
             power_save_mode: false,
             project_name: String::new(),
             recent_projects_limit: 0,
-            update_source: "auto".into(),
-            update_channel: crate::updates::UpdateChannel::of_version(env!("CARGO_PKG_VERSION")).as_str().into(),
-            auto_check_updates: true,
-            show_whats_new_after_update: true,
             last_run_version: String::new(),
         }
     }

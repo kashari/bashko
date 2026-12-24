@@ -7,7 +7,6 @@ const defaultInit = () => ({
   remote: null,
   project: null,
   globalSettings: {},
-  updates: false,
 });
 const windowTakeSettingsInit = vi.hoisted(() => vi.fn<() => Promise<unknown>>(() => Promise.resolve(defaultInit())));
 const windowTakeLaunch = vi.hoisted(() => vi.fn<() => Promise<unknown>>(() => Promise.resolve(null)));
@@ -93,7 +92,6 @@ describe("the native Settings window", () => {
       },
       project: null,
       globalSettings: { appearance: { theme: "dark" }, editor: { tabSize: 4 } },
-      updates: true,
     });
 
     const dispose = activateSettingsWindow("main");
@@ -101,7 +99,7 @@ describe("the native Settings window", () => {
     await vi.waitFor(() => expect(useSettingsDialog.getState().pagesLoading).toBe(false));
     await vi.waitFor(() => expect(windowTakeLaunch).toHaveBeenCalledTimes(1));
     expect(loadBuiltinPages).toHaveBeenCalledTimes(1);
-    expect(loadBuiltinPages).toHaveBeenCalledWith({ pageId: "keymap", updates: true });
+    expect(loadBuiltinPages).toHaveBeenCalledWith({ pageId: "keymap" });
     expect(useSettingsDialog.getState().pageId).toBe("keymap");
     expect(useSettingsDialog.getState().base.appearance.theme).toBe("dark");
     expect(useSettingsDialog.getState().globalBase.editor.tabSize).toBe(4);
@@ -134,7 +132,6 @@ describe("the native Settings window", () => {
       remote: null,
       project: null,
       globalSettings: {},
-      updates: false,
     });
 
     const dispose = activateSettingsWindow("main");
@@ -172,7 +169,6 @@ describe("the native Settings window", () => {
       },
       project: null,
       globalSettings: { appearance: { theme: "dark" }, mcpServer: { enabled: true } },
-      updates: true,
     });
 
     const dispose = activateSettingsWindow("main");

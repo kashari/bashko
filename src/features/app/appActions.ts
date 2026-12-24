@@ -11,7 +11,6 @@ import { canDictate, startDictation } from "./dictation";
 import { quitApp } from "./closeGuard";
 import { guessOs } from "./host";
 import { showKeymapReference } from "./KeymapReference";
-import { checkForUpdates } from "./updates";
 import { readClipboardPlainText } from "@/platform/clipboard";
 
 function errorText(e: unknown) {
@@ -106,19 +105,6 @@ export function editCommand(command: "undo" | "redo" | "cut" | "copy" | "paste" 
     }
     document.execCommand(command);
   };
-}
-
-/** Registered only when the build has an update endpoint (`BuildInfo.updates`). */
-export function updateActions(): Action[] {
-  return [
-    {
-      id: "app.checkForUpdates",
-      title: t("app.action.checkForUpdates"),
-      category: t("app.category.help"),
-      keywords: ["update", "upgrade", "version"],
-      run: checkForUpdates,
-    },
-  ];
 }
 
 export function appActions(): Action[] {

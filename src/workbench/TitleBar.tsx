@@ -235,8 +235,6 @@ export function gearMenuItems(
     { id: "gear.viewMode", label: "View Mode", onActive: restore, submenu: VIEW_MODE_ITEMS },
     { kind: "separator" },
     { id: "gear.customizeToolbar", label: "Customize Main Toolbar", onActive: restore, submenu: customize },
-    { kind: "separator" },
-    { kind: "action", action: "app.checkForUpdates" },
   ];
 }
 

@@ -147,7 +147,9 @@ async function installAutomationDesktopHarness(page: import("@playwright/test").
             nextRunMs,
             bootServiceKind: "LaunchAgent",
             bootServiceRegistered: bootRegistered,
-            bootServicePath: bootRegistered ? "/Users/dev/Library/LaunchAgents/ai.l0ng.openidea.scheduler.plist" : null,
+            bootServicePath: bootRegistered
+              ? "/Users/dev/Library/LaunchAgents/io.github.kashari.bashko.scheduler.plist"
+              : null,
             bootServiceError: null,
             linuxLingerEnabled: null,
           },

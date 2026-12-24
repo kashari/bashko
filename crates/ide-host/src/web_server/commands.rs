@@ -99,7 +99,6 @@ struct BuildInfo {
     os: String,
     arch: String,
     tauri: String,
-    updates: bool,
 }
 
 #[derive(Serialize)]
@@ -134,10 +133,9 @@ struct LogLocation {
     file: Option<IpcPath>,
 }
 
-/// The menu bar the browser draws: the desktop spec as on Windows and Linux, without the
-/// update check (updates are managed with the server).
+/// The menu bar the browser draws: the desktop spec as on Windows and Linux.
 fn web_menu_model(recent: &[RecentProject]) -> Vec<menu::MenuNode> {
-    let spec = menu::without_action(menu::spec(menu::Os::Linux), "app.checkForUpdates");
+    let spec = menu::spec(menu::Os::Linux);
     menu::model(&spec, &menu::recent_items(recent, &[], dirs::home_dir().as_deref()), &menu::MenuConfig::default())
 }
 
@@ -187,7 +185,6 @@ pub fn register(dispatcher: &mut Dispatcher, shell: Arc<WebShellState>) {
             os: std::env::consts::OS.into(),
             arch: std::env::consts::ARCH.into(),
             tauri: "web".into(),
-            updates: false,
         })
     });
 
@@ -195,15 +192,6 @@ pub fn register(dispatcher: &mut Dispatcher, shell: Arc<WebShellState>) {
         Ok(LogLocation { dir: c.host.local_data_dir.join("logs").into(), file: None })
     });
 
-    dispatcher.add("app_update_status", TrustClass::Always, |_| async move {
-        Ok(json!({ "lastChecked": null, "checking": false }))
-    });
-    dispatcher.add("app_update_announcement", TrustClass::Always, |_| async move { Ok(false) });
-    dispatcher.add("app_update_window_ready", TrustClass::Always, |_| async move { Ok(Value::Null) });
-    dispatcher.add("app_check_update", TrustClass::Always, |_| async move {
-        Err::<Value, _>(IdeError::unavailable("Software updates are managed externally in web server mode"))
-    });
-    dispatcher.add("app_release_notes", TrustClass::Always, |_| async move { Ok(Value::Null) });
     dispatcher.add("app_quit", TrustClass::Always, |_| async move { Ok(Value::Null) });
     dispatcher.add("app_cancel_quit", TrustClass::Always, |_| async move { Ok(Value::Null) });
     dispatcher.add("app_restart", TrustClass::Always, |_| async move { Ok(Value::Null) });

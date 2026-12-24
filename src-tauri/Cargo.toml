@@ -21,7 +21,6 @@ tauri-plugin-dialog = { version = "2", default-features = false, features = ["xd
 tauri-plugin-mcp-bridge = "0.13"
 tauri-plugin-window-state = "2"
 tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-updater = "2"
 tracing-appender = "0.2"
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 specta-typescript.workspace = true
@@ -73,14 +72,12 @@ ide-extension = { path = "../crates/ide-extension" }
 ide-docker = { path = "../crates/ide-docker" }
 ide-android = { path = "../crates/ide-android" }
 
-# The RPM update package is written to a private temporary folder before `pkexec rpm` installs it.
+# The app icon is written to a temporary file before it replaces the current one.
 tempfile.workspace = true
 # Unpacks the embedded (Brotli-compressed) frontend for the web IDE server.
 brotli-decompressor = "6"
 
 [dev-dependencies]
-# The updater's version order (tauri-plugin-updater compares with semver).
-semver = "1"
 ide-pair = { workspace = true, features = ["testing"] }
 brotli = "9"
 

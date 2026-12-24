@@ -81,8 +81,8 @@ function ServerControl() {
       {running && (
         <p role="note" className={styles.note}>
           <T>
-            Changes below take effect the next time the server starts. While the server runs, OpenIDEA keeps running
-            after its last window closes.
+            Changes below take effect the next time the server starts. While the server runs, Bashko keeps running after
+            its last window closes.
           </T>
         </p>
       )}

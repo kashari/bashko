@@ -31,7 +31,6 @@ export const GEAR_MENU: MenuItem[] = [
   { kind: "separator" },
   { kind: "action", action: "help.keymapReference" },
   { kind: "action", action: "help.showLog" },
-  { kind: "action", action: "app.checkForUpdates" },
   { kind: "separator" },
   { kind: "action", action: "app.about" },
 ];

@@ -9,7 +9,6 @@ import type { FileIconThemeOptions, ThemeBackgroundImage, ThemeGlass } from "@/b
 import { usePlatform } from "@/platform/platformInfo";
 import { ZOOM_LIMITS } from "@/platform/zoom";
 import { validateIconThemeOptionsMap } from "@/platform/iconThemeOptions";
-import { version as appVersion } from "../../../../package.json";
 
 export type Antialiasing = "subpixel" | "greyscale" | "none";
 
@@ -161,24 +160,12 @@ export interface DateFormatValid {
   pretty: boolean;
 }
 
-export type UpdateSourceSetting = "auto" | "github" | "cnb";
-export type UpdateChannelSetting = "stable" | "nightly";
-
-/** The channel this build updates from by default, as the backend's `UpdateChannel::of_version`. */
-export const BUILD_UPDATE_CHANNEL: UpdateChannelSetting = appVersion.includes("-nightly.") ? "nightly" : "stable";
-
 export interface GeneralExtras {
   openProjectIn: OpenProjectIn;
   /** macOS: Next / Previous Window skip windows on other desktops (Spaces). */
   cycleWindowsOnCurrentDesktop: boolean;
   /** Remote Development › When closing a remote window: ask, or always keep / stop the backend. */
   closeRemoteWindow: CloseRemoteWindow;
-  updateSource: UpdateSourceSetting;
-  /** System Settings › Updates › Update channel; defaults to the running build's channel. */
-  updateChannel: UpdateChannelSetting;
-  autoCheckUpdates: boolean;
-  /** System Settings › Updates: show the What's New page after the app starts a new version. */
-  showWhatsNewAfterUpdate: boolean;
   /** Version the app last started with; empty on the first run. */
   lastRunVersion: string;
   defaultProjectDirectory: string;
@@ -302,10 +289,6 @@ export const DEFAULT_GENERAL_EXTRAS: GeneralExtras = {
   openProjectIn: "ask",
   cycleWindowsOnCurrentDesktop: false,
   closeRemoteWindow: "ask",
-  updateSource: "auto",
-  updateChannel: BUILD_UPDATE_CHANNEL,
-  autoCheckUpdates: true,
-  showWhatsNewAfterUpdate: true,
   lastRunVersion: "",
   defaultProjectDirectory: "",
   saveOnIdle: false,
@@ -463,10 +446,6 @@ export function validateGeneralExtras(raw: unknown): GeneralExtras {
     openProjectIn: oneOf(g.openProjectIn, ["ask", "new", "same", "tab"] as const, d.openProjectIn),
     cycleWindowsOnCurrentDesktop: bool(g.cycleWindowsOnCurrentDesktop, d.cycleWindowsOnCurrentDesktop),
     closeRemoteWindow: oneOf(g.closeRemoteWindow, ["ask", "keep", "stop"] as const, d.closeRemoteWindow),
-    updateSource: oneOf(g.updateSource, ["auto", "github", "cnb"] as const, d.updateSource),
-    updateChannel: oneOf(g.updateChannel, ["stable", "nightly"] as const, d.updateChannel),
-    autoCheckUpdates: bool(g.autoCheckUpdates, d.autoCheckUpdates),
-    showWhatsNewAfterUpdate: bool(g.showWhatsNewAfterUpdate, d.showWhatsNewAfterUpdate),
     lastRunVersion: typeof g.lastRunVersion === "string" ? g.lastRunVersion : d.lastRunVersion,
     defaultProjectDirectory: typeof g.defaultProjectDirectory === "string" ? g.defaultProjectDirectory : "",
     saveOnIdle: bool(g.saveOnIdle, d.saveOnIdle),

@@ -212,7 +212,6 @@ pub fn spec(os: Os) -> Vec<Entry> {
             "OpenIDEA",
             vec![
                 act("app.about", "About OpenIDEA"),
-                act("app.checkForUpdates", "Check for Updates…"),
                 SEP,
                 act("app.installCli", "Install 'openidea' Command"),
                 act("app.uninstallCli", "Uninstall 'openidea' Command"),
@@ -982,11 +981,10 @@ pub fn spec(os: Os) -> Vec<Entry> {
         act("navigate.findAction", "Find Action…"),
         act("help.keymapReference", "Keymap Reference"),
         SEP,
-        act("app.whatsNew", "What's New"),
         act("help.showLog", show_log),
     ];
     if !mac {
-        help.extend([act("app.checkForUpdates", "Check for Updates…"), SEP, act("app.about", "About OpenIDEA")]);
+        help.extend([SEP, act("app.about", "About Bashko")]);
     }
     menus.push(sub("help", "Help", help));
     menus
@@ -1014,11 +1012,6 @@ pub fn route(spec: &[Entry], id: &str) -> Option<MenuRoute> {
         return (!action.is_empty()).then(|| MenuRoute { action: action.into(), arg });
     }
     action_ids(spec).into_iter().any(|a| a == id).then(|| MenuRoute { action: id.into(), arg: None })
-}
-
-/// `entries` without the action `id` (and a separator it leaves doubled or trailing).
-pub fn without_action(entries: Vec<Entry>, id: &str) -> Vec<Entry> {
-    without(entries, &|e| e == id)
 }
 
 /// `entries` without the submenus and actions [`MenuConfig::hidden`] lists.

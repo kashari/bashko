@@ -39,8 +39,6 @@ describe("title bar gear menu", () => {
       "View Mode",
       "separator",
       "Customize Main Toolbar",
-      "separator",
-      "app.checkForUpdates",
     ]);
     type Sub = { submenu: Array<{ label?: string; checked?: boolean; action?: string }> };
     const theme = (items[7] as Sub).submenu;

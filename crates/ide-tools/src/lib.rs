@@ -24,8 +24,6 @@ pub mod mirror;
 mod moved_venv;
 mod pending;
 pub mod platform;
-#[cfg(any(windows, test))]
-pub mod portable_update;
 mod process;
 pub mod registry;
 pub mod server;

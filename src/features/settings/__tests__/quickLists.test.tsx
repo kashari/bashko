@@ -52,7 +52,7 @@ function renderInPage(ctx: typeof QUICK_LISTS_CTX | typeof KEYMAP_CTX, node: Rea
 
 describe("Settings › Appearance & Behavior › Quick Lists", () => {
   it("registers under Appearance & Behavior and is indexed by Search Everywhere", async () => {
-    const dispose = registerBuiltinPages({ updates: false });
+    const dispose = registerBuiltinPages();
     try {
       const tree = buildPageTree(useSettingsPages.getState().pages.values());
       expect(breadcrumb(tree, "quickLists")).toEqual(["Appearance & Behavior", "Quick Lists"]);

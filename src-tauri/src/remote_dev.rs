@@ -854,51 +854,9 @@ fn mentions_version(path: &std::path::Path, version: &str) -> bool {
     std::fs::read(path).is_ok_and(|bytes| bytes.windows(version.len()).any(|w| w == version.as_bytes()))
 }
 
-/// Where release servers download from: the app's update source first (CNB or GitHub), and
-/// the updater key that signs them.
-fn server_release_source(state: &AppState) -> ide_tools::server::ReleaseSource {
-    ide_tools::server::ReleaseSource {
-        prefer_mirror: crate::updates::configured_source(state) == ide_core::updates::UpdateSource::Cnb,
-        updater_pubkey: updater_pubkey(),
-    }
-}
-
-/// `plugins.updater.pubkey` from tauri.conf.json.
-fn updater_pubkey() -> Option<String> {
-    static KEY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    KEY.get_or_init(|| {
-        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).ok()?;
-        config.pointer("/plugins/updater/pubkey")?.as_str().map(str::to_owned).filter(|k| !k.is_empty())
-    })
-    .clone()
-}
-
-/// The release build of the server for `os`/`arch`, downloaded once into the data dir.
-async fn download_server(
-    state: &AppState,
-    version: &str,
-    os: &str,
-    arch: &str,
-    progress: Arc<Progress>,
-) -> IdeResult<std::path::PathBuf> {
-    let (data, version, os, arch) = (state.local_data_dir.clone(), version.to_owned(), os.to_owned(), arch.to_owned());
-    let source = server_release_source(state);
-    tokio::task::spawn_blocking(move || {
-        ide_tools::server::fetch(
-            &data,
-            &version,
-            &os,
-            &arch,
-            &source,
-            &ide_core::CancellationToken::new(),
-            &|e| match e {
-                ide_tools::InstallEvent::Line { text } => tracing::info!("openidea-server download: {text}"),
-                ide_tools::InstallEvent::Progress { fraction, .. } => progress(RemoteStage::Downloading, fraction),
-            },
-        )
-    })
-    .await
-    .map_err(|e| IdeError::internal(e.to_string()))?
+/// Bashko publishes no `openidea-server`, and OpenIDEA's builds must never be fetched in its place.
+fn no_server_download() -> IdeError {
+    IdeError::unavailable("no openidea-server build is available for this host")
 }
 
 /// `uname -sm` → (`linux` | `macos`, `x86_64` | `aarch64`), as Rust names them.
@@ -937,51 +895,47 @@ pub(crate) async fn local_server(
     os: &str,
     arch: &str,
     installed: &[String],
-    progress: Arc<Progress>,
+    _progress: Arc<Progress>,
 ) -> IdeResult<LocalServer> {
-    // This version's server: this build, or the release download (kept per version, so an
-    // upgraded app never reuses an older one).
-    let (local, release) = match local_server_binary(os, arch) {
-        Some(local) => (local, false),
-        None => match download_server(state, version, os, arch, progress).await {
-            Ok(local) => (local, true),
-            // Offline: any build of this version already on the host will do, then a server put
+    let local = match local_server_binary(os, arch) {
+        Some(local) => local,
+        None => {
+            let e = no_server_download();
+            // Any build of this version already on the host will do, then a server put
             // in the old unversioned place by hand.
-            Err(e) => {
-                if let Some(bin) = installed.first() {
-                    return Ok(LocalServer::Installed(bin.clone()));
-                }
-                match unversioned_server_binary(&state.local_data_dir, os, arch) {
-                    // A server of another version fails the handshake with a bare EOF (#5742).
-                    Some(local) if !mentions_version(&local, version) => {
-                        return Err(IdeError::unavailable(format!(
-                            "no openidea-server {version} for {os}-{arch} ({}), and {} is another version. Delete it, \
+            if let Some(bin) = installed.first() {
+                return Ok(LocalServer::Installed(bin.clone()));
+            }
+            match unversioned_server_binary(&state.local_data_dir, os, arch) {
+                // A server of another version fails the handshake with a bare EOF (#5742).
+                Some(local) if !mentions_version(&local, version) => {
+                    return Err(IdeError::unavailable(format!(
+                        "no openidea-server {version} for {os}-{arch} ({}), and {} is another version. Delete it, \
                              or replace it with openidea-server-{os}-{arch}.gz from the {version} release, unpacked",
-                            e.message,
-                            local.display()
-                        )));
-                    }
-                    Some(local) => {
-                        tracing::warn!(
-                            "no openidea-server {version} for {os}-{arch} ({}); using {}, which may be another version",
-                            e.message,
-                            local.display()
-                        );
-                        (local, false)
-                    }
-                    None => {
-                        return Err(IdeError::unavailable(format!(
-                            "no openidea-server {version} for {os}-{arch} ({}). Download \
+                        e.message,
+                        local.display()
+                    )));
+                }
+                Some(local) => {
+                    tracing::warn!(
+                        "no openidea-server {version} for {os}-{arch} ({}); using {}, which may be another version",
+                        e.message,
+                        local.display()
+                    );
+                    local
+                }
+                None => {
+                    return Err(IdeError::unavailable(format!(
+                        "no openidea-server {version} for {os}-{arch} ({}). Download \
                              openidea-server-{os}-{arch}.gz from the {version} release, unpack it and put it at {} \
                              (or build it with `cargo build --release -p ide-host --bin openidea-server` for that \
                              platform and set OPENIDEA_SERVER_BINARY)",
-                            e.message,
-                            ide_tools::server::cached_path(&state.local_data_dir, version, os, arch).display()
-                        )));
-                    }
+                        e.message,
+                        ide_tools::server::cached_path(&state.local_data_dir, version, os, arch).display()
+                    )));
                 }
             }
-        },
+        }
     };
     // One folder per build, so a rebuilt server of the same version is installed again.
     let hash = tokio::task::spawn_blocking({
@@ -991,7 +945,7 @@ pub(crate) async fn local_server(
     .await
     .map_err(|e| IdeError::internal(e.to_string()))??;
     let build = hash.to_hex()[..16].to_owned();
-    Ok(LocalServer::Binary { path: local, build, release_hash: release.then_some(hash) })
+    Ok(LocalServer::Binary { path: local, build, release_hash: None })
 }
 
 /// Parts untouched for this long are safe to drop: another window's in-progress upload keeps a recent mtime.
@@ -2147,15 +2101,6 @@ pub struct RemoteUpgradeResult {
 
 const P2P_UPGRADE_CHUNK_BYTES: usize = 256 * 1024;
 const P2P_UPGRADE_RECONNECT_TIMEOUT: Duration = Duration::from_secs(25);
-const DOGFOOD_MARKER_FILE: &str = ".dogfood-build-id";
-
-fn has_local_server_override(local_data_dir: &std::path::Path, version: &str, os: &str, arch: &str) -> bool {
-    if local_server_binary(os, arch).is_some() {
-        return true;
-    }
-    let cached = ide_tools::server::cached_path(local_data_dir, version, os, arch);
-    cached.is_file() && cached.parent().is_some_and(|dir| dir.join(DOGFOOD_MARKER_FILE).is_file())
-}
 
 fn is_missing_remote_command(e: &IdeError) -> bool {
     e.message.contains("is not available remotely")
@@ -2181,34 +2126,6 @@ async fn open_iroh_upgrade_peer(c: &Connection) -> IdeResult<Peer> {
         return Err(ide_host::rpc::error_from_reply(e));
     }
     Ok(peer)
-}
-
-async fn upgrade_over_p2p_release(state: &AppState, c: &Connection, app_version: &str) -> IdeResult<(String, String)> {
-    let source = server_release_source(state);
-    let peer = open_iroh_upgrade_peer(c).await?;
-    let call = Invoke {
-        window: SERVER_WINDOW.into(),
-        cmd: "host_upgrade_release".into(),
-        args: serde_json::json!({
-            "version": app_version,
-            "preferMirror": source.prefer_mirror,
-            "updaterPubkey": source.updater_pubkey,
-        }),
-    };
-    let reply = tokio::time::timeout(Duration::from_secs(300), peer.request::<_, Value>("invoke", call, None))
-        .await
-        .map_err(|_| {
-            IdeError::new(
-                ide_core::error::ErrorKind::TimedOut,
-                format!("Timed out downloading openidea-server on {}", c.host),
-            )
-        })
-        .and_then(|r| r.map_err(ide_host::rpc::error_from_reply));
-    peer.kill();
-    let value = reply?;
-    let version = value.get("version").and_then(Value::as_str).unwrap_or(app_version).to_owned();
-    let build = value.get("build").and_then(Value::as_str).unwrap_or_default().to_owned();
-    Ok((version, build))
 }
 
 async fn upgrade_over_p2p_upload(
@@ -2439,26 +2356,12 @@ pub async fn remote_upgrade_server(
     });
     let app_version = env!("CARGO_PKG_VERSION");
     let old_instance = host_instance(&c.peer).await.ok();
-    let local_override = has_local_server_override(&state.local_data_dir, app_version, &c.os, &c.server_arch);
 
     let outcome: IdeResult<(String, String, RemoteUpgradeMethod)> = async {
-        let mut predates_p2p = false;
-        if !local_override {
-            progress(RemoteStage::Downloading, None);
-            match upgrade_over_p2p_release(&state, &c, app_version).await {
-                Ok((version, build)) => return Ok((version, build, RemoteUpgradeMethod::Release)),
-                Err(e) if is_missing_remote_command(&e) => predates_p2p = true,
-                Err(e) => {
-                    tracing::warn!(host = %c.host, error = %e.message, "host-side release download failed; falling back to P2P binary upload");
-                }
-            }
-        }
-        if !predates_p2p {
-            match upgrade_over_p2p_upload(&state, &c, app_version, progress.clone()).await {
-                Ok((version, build)) => return Ok((version, build, RemoteUpgradeMethod::Upload)),
-                Err(e) if is_missing_remote_command(&e) => {}
-                Err(e) => return Err(e),
-            }
+        match upgrade_over_p2p_upload(&state, &c, app_version, progress.clone()).await {
+            Ok((version, build)) => return Ok((version, build, RemoteUpgradeMethod::Upload)),
+            Err(e) if is_missing_remote_command(&e) => {}
+            Err(e) => return Err(e),
         }
         // Older remote daemon predating `host_upgrade_*`: use linked SSH if configured.
         let linked_ssh = state.iroh.hosts().into_iter().find(|h| h.id == host_id).and_then(|h| h.ssh_config);
@@ -2778,14 +2681,6 @@ mod tests {
         drop(inner);
         assert!(!routes.accepts(&reply));
         assert!(!routes.accepts(&reveal("notes", "password")));
-    }
-
-    #[test]
-    fn servers_verify_against_the_updater_key_from_the_app_config() {
-        use base64::Engine as _;
-        let key = updater_pubkey().expect("tauri.conf.json has plugins.updater.pubkey");
-        let text = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(key).unwrap()).unwrap();
-        assert!(text.starts_with("untrusted comment: minisign public key"), "{text}");
     }
 
     #[test]
@@ -3206,17 +3101,6 @@ mod tests {
         assert_eq!(platform("Linux x86_64"), ("linux".into(), "x86_64".into()));
         assert_eq!(platform("Darwin arm64"), ("macos".into(), "aarch64".into()));
         assert_eq!(platform("Linux aarch64"), ("linux".into(), "aarch64".into()));
-    }
-
-    #[test]
-    fn dogfood_marker_switches_p2p_upgrade_to_local_upload() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin = ide_tools::server::cached_path(dir.path(), "0.1.60", "linux", "aarch64");
-        std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-        std::fs::write(&bin, b"release").unwrap();
-        assert!(!has_local_server_override(dir.path(), "0.1.60", "linux", "aarch64"));
-        std::fs::write(bin.parent().unwrap().join(DOGFOOD_MARKER_FILE), b"0123456789abcdef\n").unwrap();
-        assert!(has_local_server_override(dir.path(), "0.1.60", "linux", "aarch64"));
     }
 
     #[test]

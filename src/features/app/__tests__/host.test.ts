@@ -11,7 +11,6 @@ const build: BuildInfo = {
   os: "windows",
   arch: "x86_64",
   tauri: "2.11.3",
-  updates: false,
 };
 
 beforeEach(() => {

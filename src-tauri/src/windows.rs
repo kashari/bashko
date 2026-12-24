@@ -956,9 +956,8 @@ const PARENT_ACTIONS: [&str; 6] = [
 
 /// Application actions no auxiliary window's page registers. Chosen there they run in the project
 /// window, brought to the front to show what they open (About, a file chooser, a popup).
-const APP_ACTIONS: [&str; 30] = [
+const APP_ACTIONS: [&str; 29] = [
     "app.about",
-    "app.checkForUpdates",
     "app.installCli",
     "app.uninstallCli",
     "file.newProject",
@@ -4870,7 +4869,6 @@ mod tests {
             ("main", "app.about", Own),
             ("main", "editor.closeTab", Own),
             // #3625: Settings has no actions of its own; the rest of the menu runs in the project window.
-            ("settings-main", "app.checkForUpdates", Parent { label: "main", raise: true }),
             ("settings-project-2", "file.newFile", Parent { label: "project-2", raise: true }),
             ("settings-main", "editor.closeTab", Parent { label: "main", raise: true }),
             ("new-project-main", "file.newFile", Parent { label: "main", raise: true }),

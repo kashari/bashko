@@ -295,9 +295,6 @@ fn settings_set_now(
             }
         });
     }
-    if !applied.project_scope {
-        state.updates.wake.notify_one();
-    }
     // A project value concerns only that project's window (and its settings window).
     let event = ide_core::IdeEvent::SettingsChanged { key: key.to_owned() };
     if applied.project_scope {
@@ -365,7 +362,6 @@ async fn global_settings_replaced(window: &Window, state: &AppState) -> Settings
     state.host.apply_proxy();
     state.host.apply_git_executable();
     state.host.notify_agent_idle_release_changed();
-    state.updates.wake.notify_one();
     state.sink.emit(ide_core::IdeEvent::SettingsChanged { key: String::new() });
     ide_host::ops::project::settings_get(&state.host, window.label()).await
 }

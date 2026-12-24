@@ -179,14 +179,6 @@ pub(crate) enum RenderedItem {
     Separator,
 }
 
-fn prepared_spec<R: Runtime>(app: &AppHandle<R>, os: Os) -> Vec<Entry> {
-    let mut entries = spec(os);
-    if !crate::commands::window::updates_configured(app) {
-        entries = without_action(entries, "app.checkForUpdates");
-    }
-    entries
-}
-
 /// Visible items for `entries`. Accelerators that no item displays do not affect the result.
 fn render_bar(entries: &[Entry], config: &MenuConfig, recent: &[RecentItem]) -> Vec<RenderedMenu> {
     entries
@@ -354,7 +346,7 @@ pub fn build<R: Runtime>(
     recent: &[RecentItem],
     disabled: &HashSet<String>,
 ) -> tauri::Result<Menu<R>> {
-    build_rendered(app, &render_bar(&without_hidden(prepared_spec(app, os), config), config, recent), disabled)
+    build_rendered(app, &render_bar(&without_hidden(spec(os), config), config, recent), disabled)
 }
 
 fn build_rendered<R: Runtime>(
@@ -642,7 +634,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, menu_state: &MenuState, recent: &
     let items = recent_items(recent, &menu_state.remote_recent.lock(), home.as_deref());
     let config = menu_state.config.lock().clone();
     let disabled = menu_state.disabled.lock().clone();
-    let rendered = render_bar(&without_hidden(prepared_spec(app, Os::current()), &config), &config, &items);
+    let rendered = render_bar(&without_hidden(spec(Os::current()), &config), &config, &items);
     let mut slot = menu_state.rendered.lock();
     if slot.as_ref() == Some(&rendered) {
         return;
@@ -1129,11 +1121,11 @@ mod tests {
     }
 
     #[test]
-    fn without_action_drops_item_and_dangling_separators() {
+    fn hiding_an_action_drops_dangling_separators() {
         for os in ALL_OS {
-            let spec = without_action(spec(os), "app.checkForUpdates");
-            assert!(!action_ids(&spec).contains(&"app.checkForUpdates"));
-            assert!(action_ids(&spec).contains(&"app.about"));
+            let config = MenuConfig { hidden: vec!["app.about".into()], ..MenuConfig::default() };
+            let spec = without_hidden(spec(os), &config);
+            assert!(!action_ids(&spec).contains(&"app.about"));
             fn check(entries: &[Entry]) {
                 assert!(!matches!(entries.first(), Some(Entry::Separator)));
                 assert!(!matches!(entries.last(), Some(Entry::Separator)));

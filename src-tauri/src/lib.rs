@@ -44,7 +44,6 @@ mod theme_frame;
 #[cfg(target_os = "macos")]
 mod titlebar;
 mod tray;
-mod updates;
 mod web_server;
 #[cfg(any(windows, test))]
 mod window_display;
@@ -186,9 +185,6 @@ pub fn run() {
     let window_state = window_state.with_filter(windows::keeps_window_state);
     #[cfg(not(target_os = "linux"))]
     let app = app.plugin(window_state.build());
-    let app = app
-        // Inert until an endpoint is configured (see `commands::window::app_check_update`).
-        .plugin(tauri_plugin_updater::Builder::new().build());
     // Files of plugins' web views, for their sandboxed frames.
     let app = app.register_asynchronous_uri_scheme_protocol(plugin_web::SCHEME, plugin_web::handle);
     // E2E automation bridge (Tauri MCP), debug builds only, localhost only.
@@ -234,12 +230,6 @@ pub fn run() {
     })
     .setup(move |app| {
         builder.mount_events(app);
-        #[cfg(windows)]
-        tauri::async_runtime::spawn_blocking(|| {
-            if let Ok(exe) = tauri::utils::platform::current_exe() {
-                ide_tools::portable_update::cleanup(&exe);
-            }
-        });
         // An unusable directory variable stops the start with a message, never a silent fallback.
         let identifier = app.config().identifier.clone();
         let local_data_dir = local_data_dir.and_then(|dir| {
@@ -369,7 +359,6 @@ pub fn run() {
                     if let Some(w) = window.try_state::<WindowsState>() {
                         let keep_for_automations = state.host.automations.keeps_local_host_alive(&state.host);
                         let keep_for_web = state.web_server.is_running();
-                        let keep_for_update = state.updates.is_installing();
                         // Only macOS apps live on without windows by `closeWithoutWelcome` (the Dock).
                         // Read that flag alone: `settings_get` would also query the credential store.
                         let keep_for_dock = cfg!(target_os = "macos")
@@ -380,7 +369,7 @@ pub fn run() {
                                 }
                             };
                         w.keep_alive.store(
-                            keep_for_dock || keep_for_automations || keep_for_web || keep_for_update,
+                            keep_for_dock || keep_for_automations || keep_for_web,
                             std::sync::atomic::Ordering::SeqCst,
                         );
                     }
@@ -389,7 +378,6 @@ pub fn run() {
                         Some(w) if w.quitting() => ide_agent::AgentShutdownReason::Quit,
                         _ => ide_agent::AgentShutdownReason::WindowClose,
                     };
-                    crate::updates::forget_window(window.app_handle(), window.label());
                     state.close_project_with(window.label(), reason);
                 }
                 tray::sync(window.app_handle());

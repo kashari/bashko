@@ -1,16 +1,14 @@
-//! Desktop shell: project windows, native menu, quit flow, logs, updates.
+//! Desktop shell: project windows, native menu, quit flow, logs.
 
 use crate::menu::{self, MenuConfig, MenuState};
 use crate::state::AppState;
 use crate::windows::{self, Launch, OpenOutcome, WindowsState};
 use ide_command::desktop_command;
-use ide_core::{IdeError, IdeResult, RequestId};
+use ide_core::{IdeError, IdeResult};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, State, WebviewWindow, Window};
+use std::path::PathBuf;
+use tauri::{AppHandle, State, WebviewWindow, Window};
 
 /// Opens `path` in a new window (`new_window`) or tells the caller to open it
 /// itself (`current`). A project already open in some window is focused instead.
@@ -309,7 +307,6 @@ pub struct SettingsWindowInit {
     pub remote: Option<crate::remote_dev::RemoteSession>,
     pub project: Option<ide_host::ops::project::ProjectInfo>,
     pub global_settings: ide_core::settings::Settings,
-    pub updates: bool,
 }
 
 /// Local bootstrap snapshot for a `settings-<parent>` window, avoiding a sequential
@@ -318,7 +315,6 @@ pub struct SettingsWindowInit {
 #[tauri::command]
 #[specta::specta]
 pub fn window_take_settings_init(
-    app: AppHandle,
     window: WebviewWindow,
     windows: State<'_, WindowsState>,
     state: State<'_, AppState>,
@@ -341,7 +337,6 @@ pub fn window_take_settings_init(
         global_settings: state
             .host
             .with_settings_sync_password(state.host.with_proxy_password(state.global_settings.effective())),
-        updates: updates_configured(&app),
     }
 }
 
@@ -538,14 +533,10 @@ pub fn menu_refresh(app: AppHandle, menu_state: State<'_, MenuState>, state: Sta
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn menu_model(app: AppHandle, state: State<'_, AppState>, menu_state: State<'_, MenuState>) -> Vec<menu::MenuNode> {
-    let mut spec = menu::spec(menu::Os::current());
-    if !updates_configured(&app) {
-        spec = menu::without_action(spec, "app.checkForUpdates");
-    }
+pub fn menu_model(state: State<'_, AppState>, menu_state: State<'_, MenuState>) -> Vec<menu::MenuNode> {
     let home = dirs::home_dir();
     let config = menu_state.config.lock().clone();
-    let spec = menu::without_hidden(spec, &config);
+    let spec = menu::without_hidden(menu::spec(menu::Os::current()), &config);
     let remote = menu_state.remote_recent.lock().clone();
     menu::model(&spec, &menu::recent_items(&state.recent.list(), &remote, home.as_deref()), &config)
 }
@@ -637,14 +628,12 @@ pub struct BuildInfo {
     pub os: String,
     pub arch: String,
     pub tauri: String,
-    /// An update endpoint is configured ("Check for Updates…" is offered).
-    pub updates: bool,
 }
 
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
-pub fn app_build_info(app: AppHandle) -> BuildInfo {
+pub fn app_build_info() -> BuildInfo {
     BuildInfo {
         version: env!("CARGO_PKG_VERSION").into(),
         build: option_env!("OPENIDEA_BUILD").unwrap_or("dev").into(),
@@ -652,342 +641,11 @@ pub fn app_build_info(app: AppHandle) -> BuildInfo {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         tauri: tauri::VERSION.into(),
-        updates: updates_configured(&app),
     }
-}
-
-use ide_core::updates::UpdateInfo;
-pub use ide_core::updates::{UpdateChannel, UpdateCheck, UpdateSource, UpdateStatus};
-
-pub(crate) fn update_endpoint_env() -> Option<String> {
-    std::env::var("OPENIDEA_UPDATE_ENDPOINT").ok().filter(|s| !s.trim().is_empty())
-}
-
-/// Whether an update endpoint is configured: `plugins.updater.endpoints` in
-/// tauri.conf.json, or the `OPENIDEA_UPDATE_ENDPOINT` environment variable. Empty by
-/// default, and "Check for Updates…" is hidden then.
-pub fn updates_configured<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
-    !config_endpoints(app).is_empty() || update_endpoint_env().is_some()
-}
-
-const CNB_ENDPOINT: &str = "https://cnb.cool/l0ng-ai/openidea/-/releases/latest/download/latest.json";
-
-fn config_endpoints<R: tauri::Runtime>(app: &AppHandle<R>) -> Vec<String> {
-    app.config()
-        .plugins
-        .0
-        .get("updater")
-        .and_then(|u| u.get("endpoints"))
-        .and_then(|e| e.as_array())
-        .map(|e| e.iter().filter_map(|u| u.as_str().map(String::from)).collect())
-        .unwrap_or_default()
-}
-
-/// The Stable channel's GitHub manifest, `plugins.updater.endpoints` of a stable build.
-const STABLE_ENDPOINT: &str = "https://github.com/l0ng-ai/openidea/releases/latest/download/latest.json";
-/// The Nightly channel's manifest, which `scripts/nightly-prepare.ts` writes into a nightly build.
-const NIGHTLY_ENDPOINT: &str = "https://github.com/l0ng-ai/openidea/releases/download/nightly/latest.json";
-
-/// The endpoints tried in order. The build's configured endpoint serves its own channel and
-/// the other channel's manifest is the official one. Stable tries `source` first and the other
-/// source when it fails or has no manifest; Nightly is on GitHub only, as the CNB mirror carries
-/// stable releases. Bundles of both channels are signed with one key, so any of them verifies.
-/// No configured endpoint (a build without updates) means no endpoint at all.
-fn source_endpoints(official: Vec<String>, channel: UpdateChannel, source: UpdateSource, version: &str) -> Vec<String> {
-    if official.is_empty() {
-        return official;
-    }
-    let github = if channel == UpdateChannel::of_version(version) {
-        official
-    } else {
-        vec![
-            match channel {
-                UpdateChannel::Stable => STABLE_ENDPOINT,
-                UpdateChannel::Nightly => NIGHTLY_ENDPOINT,
-            }
-            .to_string(),
-        ]
-    };
-    let mirror = vec![CNB_ENDPOINT.to_string()];
-    match (channel, source) {
-        (UpdateChannel::Nightly, _) => github,
-        (UpdateChannel::Stable, UpdateSource::Github) => [github, mirror].concat(),
-        (UpdateChannel::Stable, UpdateSource::Cnb) => [mirror, github].concat(),
-    }
-}
-
-/// `OPENIDEA_UPDATE_ENDPOINT` when set, which overrides both channels; else the endpoints of
-/// the configured channel and `source`.
-fn update_endpoints(app: &AppHandle, source: UpdateSource) -> Vec<String> {
-    use tauri::Manager;
-    match update_endpoint_env() {
-        Some(url) => vec![url],
-        None => source_endpoints(
-            config_endpoints(app),
-            crate::updates::configured_channel(&app.state::<AppState>()),
-            source,
-            env!("CARGO_PKG_VERSION"),
-        ),
-    }
-}
-
-/// Bounds connection establishment (TCP and TLS) for the updater. reqwest divides this
-/// across a host's resolved addresses, so a CDN hostname with four A records gets about
-/// 3.75s each — enough for a slow link, while still leaving the 60s check budget intact.
-const UPDATER_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
-
-fn configure_updater_client(
-    builder: reqwest::ClientBuilder,
-    proxy: &ide_core::proxy_settings::ProxySettings,
-) -> reqwest::ClientBuilder {
-    ide_http::client::with_proxy(builder, proxy).connect_timeout(UPDATER_CONNECT_TIMEOUT)
-}
-
-pub(crate) fn updater(app: &AppHandle, source: UpdateSource) -> IdeResult<Option<tauri_plugin_updater::Updater>> {
-    use tauri_plugin_updater::UpdaterExt;
-    if !updates_configured(app) {
-        return Ok(None);
-    }
-    let endpoints = update_endpoints(app, source)
-        .iter()
-        .map(|u| u.parse().map_err(|e| IdeError::invalid(format!("update endpoint {u}: {e}"))))
-        .collect::<IdeResult<Vec<_>>>()?;
-    let proxy = ide_core::proxy_settings::proxy();
-    let mut builder = app.updater_builder();
-    if let Some(target) = crate::updates::portable_target(
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        tauri::utils::platform::bundle_type(),
-    ) {
-        builder = builder.target(target);
-    }
-    builder
-        .configure_client(move |b| configure_updater_client(b, &proxy))
-        .endpoints(endpoints)
-        .map_err(|e| IdeError::invalid(e.to_string()))?
-        .build()
-        .map(Some)
-        .map_err(|e| IdeError::unavailable(e.to_string()))
-}
-
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn app_check_update(app: AppHandle, source: UpdateSource) -> IdeResult<UpdateCheck> {
-    crate::updates::check(&app, Some(source)).await
-}
-
-pub(crate) async fn check_update(app: &AppHandle, source: UpdateSource) -> IdeResult<UpdateCheck> {
-    let Some(updater) = updater(app, source)? else {
-        return Ok(UpdateCheck { enabled: false, update: None });
-    };
-    let update = tokio::time::timeout(std::time::Duration::from_secs(60), updater.check())
-        .await
-        .map_err(|e| IdeError::unavailable(e.to_string()))?
-        .map_err(|e| IdeError::unavailable(ide_http::client::describe(&e)))?;
-    Ok(UpdateCheck {
-        enabled: true,
-        update: update.map(|u| UpdateInfo {
-            version: u.version.clone(),
-            current_version: u.current_version.clone(),
-            notes: u.body.clone(),
-            date: u.date.map(|d| d.to_string()),
-        }),
-    })
-}
-
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub fn app_update_window_ready(
-    app: AppHandle,
-    window: WebviewWindow,
-    ready: bool,
-    system_locale: String,
-) -> IdeResult<()> {
-    crate::updates::window_ready(&app, window.label(), ready, system_locale);
-    Ok(())
-}
-
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub fn app_update_status(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>) -> IdeResult<UpdateStatus> {
-    if let Some(snapshot) = state.updates.replay_install_snapshot() {
-        let _ = app.emit_to(window.label(), crate::updates::UPDATE_INSTALL_EVENT, &snapshot);
-    }
-    Ok(state.updates.state.lock().policy.status.clone())
-}
-
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub fn app_update_announcement(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    version: String,
-    automatic: bool,
-) -> IdeResult<bool> {
-    Ok(state.updates.claim_announcement(window.label(), &version, automatic))
-}
-
-/// Progress of [`app_install_update`], streamed to the UI's background task.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum UpdateProgress {
-    /// Bytes received so far; `total` when the server sends a length.
-    Downloading { downloaded: f64, total: Option<f64> },
-    /// Download done; the new version is being written over this one.
-    Installing,
-}
-
-/// Limits download events to one per whole percent (or per 256 KiB without a length).
-#[derive(Default)]
-pub(crate) struct ProgressThrottle {
-    last_step: Option<u64>,
-}
-
-impl ProgressThrottle {
-    const UNKNOWN_STEP: u64 = 256 * 1024;
-
-    /// Converts the downloader's absolute byte count into a throttled event.
-    pub(crate) fn report(&mut self, downloaded: u64, total: Option<u64>) -> Option<UpdateProgress> {
-        let step = match total {
-            Some(t) if t > 0 => downloaded.min(t) * 100 / t,
-            _ => downloaded / Self::UNKNOWN_STEP,
-        };
-        if self.last_step == Some(step) {
-            return None;
-        }
-        self.last_step = Some(step);
-        Some(UpdateProgress::Downloading { downloaded: downloaded as f64, total: total.map(|t| t as f64) })
-    }
-}
-
-/// Runs the platform installer on a verified package, dropping its download checkpoint
-/// first. On Windows the NSIS installer replaces this process and ends it, so the code
-/// after `install` — including a later `remove_file` — never runs there, and the package
-/// (about 64 MB) would stay in the update cache for good.
-pub(crate) fn install_verified(
-    path: &Path,
-    bytes: Vec<u8>,
-    install: impl FnOnce(Vec<u8>) -> IdeResult<()>,
-) -> IdeResult<()> {
-    let _ = std::fs::remove_file(path);
-    install(bytes)
-}
-
-/// Downloads and installs the available update, streaming progress to `on_progress` and
-/// broadcasting app-wide status to every open window. Cancellable through `request` until
-/// the download completes; a waiting window then restarts with `app_restart`, the others
-/// offer it. One install runs at a time; concurrent callers join it.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn app_install_update(
-    app: AppHandle,
-    window: WebviewWindow,
-    source: UpdateSource,
-    request: RequestId,
-    on_progress: Channel<UpdateProgress>,
-) -> IdeResult<()> {
-    crate::updates::install_update(&app, window.label(), source, request, on_progress).await
-}
-
-/// Release notes of `version` from the update manifest (`latest.json`), read
-/// through the configured source: the `notes` text under `"en"` plus any
-/// `notes.<lang>` translations keyed by their base language code, so the page
-/// can show the UI's language and fall back to English. An install records the
-/// notes it saw, so this is only for an update installed outside the app.
-/// `Ok(None)` when the manifest covers another version or carries no notes.
-/// Reads only the public manifest, like the update check: the page usually opens
-/// in a window without a project.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn app_release_notes(
-    app: AppHandle,
-    version: String,
-    source: UpdateSource,
-) -> IdeResult<Option<BTreeMap<String, String>>> {
-    let endpoints = update_endpoints(&app, source);
-    let client = ide_http::client::shared()?;
-    for endpoint in endpoints {
-        // A hanging endpoint must not leave the page on "Fetching release notes…".
-        let fetched = tokio::time::timeout(std::time::Duration::from_secs(15), async {
-            let Ok(response) = client.get(&endpoint).send().await else {
-                return None;
-            };
-            if !response.status().is_success() {
-                return None;
-            }
-            response.text().await.ok()
-        })
-        .await;
-        let Ok(Some(text)) = fetched else { continue };
-        if let Some(notes) = notes_for(&text, &version) {
-            return Ok(Some(notes));
-        }
-    }
-    Ok(None)
-}
-
-/// The notes of `version` in a manifest, when that is the entry it lists: the
-/// `notes` text as English and each `notes.<lang>` entry under its base language
-/// code (`notes.zh-CN` → `zh`), the way the UI's locales are keyed.
-fn notes_for(manifest: &str, version: &str) -> Option<BTreeMap<String, String>> {
-    let value: serde_json::Value = serde_json::from_str(manifest).ok()?;
-    if value.get("version")?.as_str()? != version {
-        return None;
-    }
-    let mut notes = BTreeMap::new();
-    let entry =
-        |text: &serde_json::Value| text.as_str().map(str::trim).filter(|text| !text.is_empty()).map(str::to_string);
-    if let Some(text) = value.get("notes").and_then(entry) {
-        notes.insert("en".to_owned(), text);
-    }
-    for (key, text) in value.as_object().into_iter().flatten() {
-        let Some(tag) = key.strip_prefix("notes.").and_then(|tag| tag.split(['-', '_']).next()) else {
-            continue;
-        };
-        if tag.is_empty() {
-            continue;
-        }
-        if let Some(text) = entry(text) {
-            notes.insert(tag.to_ascii_lowercase(), text);
-        }
-    }
-    (!notes.is_empty()).then_some(notes)
 }
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn release_notes_come_from_the_manifest_of_that_version() {
-        let manifest = serde_json::json!({
-            "version": "0.1.40",
-            "notes": "## What's new\n\n- dev containers",
-            "notes.zh": "## 新变化\n\n- 开发容器",
-            "notes.ko-KR": "## 새 소식",
-            "notes.pl": "  ",
-            "pub_date": "2026-11-01T00:00:00Z",
-        })
-        .to_string();
-        assert_eq!(
-            notes_for(&manifest, "0.1.40"),
-            Some(BTreeMap::from([
-                ("en".to_owned(), "## What's new\n\n- dev containers".to_owned()),
-                ("zh".to_owned(), "## 新变化\n\n- 开发容器".to_owned()),
-                ("ko".to_owned(), "## 새 소식".to_owned()),
-            ]))
-        );
-        // Another version, empty notes, or not JSON: nothing to show.
-        assert_eq!(notes_for(&manifest, "0.1.41"), None);
-        assert_eq!(notes_for(r#"{ "version": "0.1.40", "notes": "  " }"#, "0.1.40"), None);
-        assert_eq!(notes_for(r#"{ "version": "0.1.40" }"#, "0.1.40"), None);
-        assert_eq!(notes_for("not json", "0.1.40"), None);
-    }
-
     #[test]
     fn menu_configuration_follows_the_active_window_or_its_settings_parent() {
         for (source, target, allowed) in [
@@ -1002,188 +660,15 @@ mod tests {
             assert_eq!(super::owns_menu_config(source, target), allowed, "{source} → {target}");
         }
     }
-
-    use super::*;
-
-    fn downloading(p: Option<UpdateProgress>) -> Option<(f64, Option<f64>)> {
-        match p? {
-            UpdateProgress::Downloading { downloaded, total } => Some((downloaded, total)),
-            UpdateProgress::Installing => None,
-        }
-    }
-
-    #[test]
-    fn throttle_reports_each_whole_percent_once() {
-        let mut t = ProgressThrottle::default();
-        assert_eq!(downloading(t.report(1, Some(1000))), Some((1.0, Some(1000.0))));
-        assert_eq!(downloading(t.report(9, Some(1000))), None);
-        assert_eq!(downloading(t.report(10, Some(1000))), Some((10.0, Some(1000.0))));
-        let reported = (11..=100).filter(|percent| t.report(percent * 10, Some(1000)).is_some()).count();
-        assert_eq!(reported, 90);
-    }
-
-    #[test]
-    fn the_update_package_is_dropped_before_the_installer_runs() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("0.1.59-windows.part");
-        std::fs::write(&path, b"MZ").unwrap();
-        let installed = install_verified(&path, b"MZ".to_vec(), |bytes| {
-            // The NSIS installer ends this process, so the checkpoint cannot wait for it.
-            assert!(!path.exists(), "the package must be gone before the installer starts");
-            assert_eq!(bytes, b"MZ");
-            Ok(())
-        });
-        assert!(installed.is_ok());
-        assert!(!path.exists());
-
-        // A failed install leaves no package either: the next attempt downloads it again.
-        std::fs::write(&path, b"MZ").unwrap();
-        let failed = install_verified(&path, b"MZ".to_vec(), |_| Err(IdeError::internal("installer failed")));
-        assert!(failed.is_err());
-        assert!(!path.exists());
-    }
-
-    #[test]
-    fn throttle_without_length_reports_per_step() {
-        let mut t = ProgressThrottle::default();
-        assert!(t.report(10, None).is_some());
-        assert!(t.report(1024, None).is_none());
-        assert_eq!(downloading(t.report(256 * 1024 + 1034, None)), Some(((256 * 1024 + 1034) as f64, None)));
-        // A zero length is treated as unknown, not divided by.
-        assert!(ProgressThrottle::default().report(1, Some(0)).is_some());
-    }
-
-    #[test]
-    fn throttle_uses_absolute_bytes_after_a_full_download_restart() {
-        let mut t = ProgressThrottle::default();
-        let total = 100 * 1024 * 1024;
-        assert_eq!(downloading(t.report(40 * 1024 * 1024, None)), Some(((40 * 1024 * 1024) as f64, None)));
-        assert_eq!(downloading(t.report(1024, Some(total))), Some((1024.0, Some(total as f64))));
-        assert_eq!(
-            downloading(t.report(50 * 1024 * 1024, Some(total))),
-            Some(((50 * 1024 * 1024) as f64, Some(total as f64)))
-        );
-    }
-
-    /// Channel × source × build: a build's configured endpoint serves its own channel, the
-    /// other channel uses the official manifest, and only Stable has the CNB mirror.
-    #[test]
-    fn endpoints_follow_the_channel_and_source() {
-        use UpdateChannel::{Nightly, Stable};
-        use UpdateSource::{Cnb, Github};
-        let stable_build = "0.1.57";
-        let nightly_build = "0.1.58-nightly.20261203";
-        let stable = || vec![STABLE_ENDPOINT.to_string()];
-        let nightly = || vec![NIGHTLY_ENDPOINT.to_string()];
-        let cnb = CNB_ENDPOINT.to_string();
-        for (official, version, channel, source, expected) in [
-            (stable(), stable_build, Stable, Github, vec![STABLE_ENDPOINT.into(), cnb.clone()]),
-            (stable(), stable_build, Stable, Cnb, vec![cnb.clone(), STABLE_ENDPOINT.into()]),
-            (stable(), stable_build, Nightly, Github, nightly()),
-            (stable(), stable_build, Nightly, Cnb, nightly()),
-            (nightly(), nightly_build, Nightly, Github, nightly()),
-            (nightly(), nightly_build, Nightly, Cnb, nightly()),
-            (nightly(), nightly_build, Stable, Github, vec![STABLE_ENDPOINT.into(), cnb.clone()]),
-            (nightly(), nightly_build, Stable, Cnb, vec![cnb.clone(), STABLE_ENDPOINT.into()]),
-        ] {
-            assert_eq!(
-                source_endpoints(official, channel, source, version),
-                expected,
-                "{version} on {channel:?} via {source:?}"
-            );
-        }
-    }
-
-    /// A fork's own endpoint keeps serving its own channel.
-    #[test]
-    fn a_custom_endpoint_serves_the_builds_own_channel() {
-        let custom = vec!["https://updates.example.test/latest.json".to_string()];
-        assert_eq!(
-            source_endpoints(custom.clone(), UpdateChannel::Stable, UpdateSource::Github, "0.1.57")[0],
-            custom[0]
-        );
-        assert_eq!(
-            source_endpoints(custom.clone(), UpdateChannel::Nightly, UpdateSource::Github, "0.1.58-nightly.1"),
-            custom
-        );
-    }
-
-    /// A build without an update endpoint stays without one on either channel.
-    #[test]
-    fn builds_without_updates_get_no_endpoint() {
-        for channel in [UpdateChannel::Stable, UpdateChannel::Nightly] {
-            for source in [UpdateSource::Github, UpdateSource::Cnb] {
-                for version in ["0.1.57", "0.1.58-nightly.20261203"] {
-                    assert!(source_endpoints(Vec::new(), channel, source, version).is_empty());
-                }
-            }
-        }
-    }
-
-    /// The constants are the URLs the release and nightly scripts publish to.
-    #[test]
-    fn channel_endpoints_match_the_build_configuration() {
-        assert!(include_str!("../../tauri.conf.json").contains(STABLE_ENDPOINT));
-        assert!(include_str!("../../../scripts/nightly-prepare.ts").contains(NIGHTLY_ENDPOINT));
-    }
-
-    /// Switching a nightly back to Stable does not downgrade it: the updater installs only a
-    /// higher SemVer, and a release sorts after all of its own nightlies.
-    #[test]
-    fn stable_does_not_downgrade_a_nightly() {
-        use semver::Version;
-        let nightly = Version::parse("0.1.57-nightly.20261130").unwrap();
-        assert!(Version::parse("0.1.56").unwrap() < nightly);
-        assert!(Version::parse("0.1.57").unwrap() > nightly);
-        assert!(Version::parse("0.1.57-nightly.20261130.2").unwrap() > nightly);
-        assert!(Version::parse("0.1.58-nightly.20261201").unwrap() > Version::parse("0.1.57").unwrap());
-    }
-
-    #[test]
-    fn updater_client_bounds_connection_setup() {
-        let proxy = ide_core::proxy_settings::ProxySettings::default();
-        let builder = configure_updater_client(reqwest::ClientBuilder::new(), &proxy);
-        // reqwest has no getter for this; its ClientBuilder Debug prints non-default settings.
-        let debug = format!("{builder:?}");
-        assert!(
-            debug.contains(&format!("connect_timeout: {:?}", UPDATER_CONNECT_TIMEOUT)),
-            "the updater must not wait forever on an unreachable CDN address: {debug}"
-        );
-    }
-
-    #[test]
-    fn only_one_install_starts_while_second_window_joins() {
-        let mut coord = crate::updates::InstallCoordinator::default();
-        let first = coord.begin_or_join("main", Some("0.1.56".into()), UpdateSource::Cnb, RequestId(1));
-        let first_id = match first {
-            crate::updates::InstallHandle::Started { id, .. } => id,
-            _ => panic!("expected first install to start"),
-        };
-        assert!(matches!(
-            coord.begin_or_join("project-2", Some("0.1.56".into()), UpdateSource::Cnb, RequestId(2)),
-            crate::updates::InstallHandle::Joined { id, .. } if id == first_id
-        ));
-        let _ = coord.finish(first_id, Err(IdeError::cancelled()));
-        assert!(matches!(
-            coord.begin_or_join("project-2", Some("0.1.56".into()), UpdateSource::Cnb, RequestId(3)),
-            crate::updates::InstallHandle::Started { .. }
-        ));
-    }
 }
 
 ide_command::desktop_domain!(
     app_build_info,
     app_cancel_quit,
-    app_check_update,
     app_cli_install,
     app_cli_uninstall,
-    app_install_update,
     app_log_location,
     app_quit,
-    app_release_notes,
-    app_update_announcement,
-    app_update_status,
-    app_update_window_ready,
     menu_configure,
     menu_model,
     menu_refresh,
