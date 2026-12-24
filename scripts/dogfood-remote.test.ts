@@ -108,8 +108,8 @@ describe("dogfood:remote", () => {
     try {
       const cfgRoot = join(temp, "cfg");
       const customLocalRoot = join(temp, "custom-caches");
-      mkdirSync(join(cfgRoot, "ai.l0ng.openidea"), { recursive: true });
-      writeFileSync(join(cfgRoot, "ai.l0ng.openidea", "local-data-dir.txt"), `${customLocalRoot}\n`);
+      mkdirSync(join(cfgRoot, "io.github.kashari.bashko"), { recursive: true });
+      writeFileSync(join(cfgRoot, "io.github.kashari.bashko", "local-data-dir.txt"), `${customLocalRoot}\n`);
 
       expect(
         resolveAppDirs({
@@ -118,8 +118,8 @@ describe("dogfood:remote", () => {
           home: "/Users/alice",
         }),
       ).toEqual({
-        configDir: join(cfgRoot, "ai.l0ng.openidea"),
-        localDataDir: join(customLocalRoot, "ai.l0ng.openidea"),
+        configDir: join(cfgRoot, "io.github.kashari.bashko"),
+        localDataDir: join(customLocalRoot, "io.github.kashari.bashko"),
       });
     } finally {
       rmSync(temp, { recursive: true, force: true });
