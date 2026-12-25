@@ -103,7 +103,7 @@ Setup already deleted 50 unused feature folders (about 563,000 lines) and 28 pac
 - [x] Delete `src/phone/`, `src/connectWindowBoot.ts`, `src/deploymentWindowBoot.ts`, `mobile/`, the unused half of `viewers`, `scripts/theme/import-intellij-theme.ts`, and all locale files except English.
 - [x] Delete the files listed under `exclude` in `tsconfig.json` (also in `scripts`, `smoke` and `e2e`) and `vite.config.ts`, then remove those lists.
 - [x] Delete unused editor parts: `src/editor/refactor/`, and what is no longer imported in `src/editor/lsp/` and `src/editor/navigation/`.
-- [ ] Delete the outdated tests: those marked `.skip`, those for removed languages or settings pages, and the `e2e/` files for removed features.
+- [x] Delete the outdated tests: those marked `.skip`, those for removed languages or settings pages, and the `e2e/` files for removed features.
 - [x] In `crates/ide-language` and `crates/ide-syntax`, delete the code and tests for removed languages, such as `php_align.rs`, `python_*.rs` and `cfml.rs`. About 158 of their tests fail because the grammars are gone.
 - [ ] Let CI run every unit test. (Set up; not run on GitHub yet.)
 - [x] Delete npm packages nothing imports.
@@ -184,30 +184,30 @@ The merge model (`mergeModel.ts`, `mergeDiff3.ts`), word-level merge, undo, sync
 
 ### 4A. Make every decision obvious
 
-- [ ] **Undecided state**: hatched, faded base text with an "Undecided" label in the Result pane.
-- [ ] **Decision bar** under the active conflict, with words and shortcuts. Number keys work only when the text editor does not have focus; add `Alt+number` for when it does, and keep them out of Vim's way.
-- [ ] **Take both** in either order as one action.
-- [ ] **Decided state**: a small label such as "Yours" or "Edited", with a button to reopen.
-- [ ] Use shape and text as well as colour, for red-green colour blindness.
-- [ ] Soft-wrap side panes by default when they are narrow.
-- [ ] Replace **Apply** with **Save and next file**, disabled until every conflict is decided. "Save with undecided changes" moves to a menu.
+- [x] **Undecided state**: hatched, faded base text with an "Undecided" label in the Result pane.
+- [x] **Decision bar** under the active conflict, with words and shortcuts. Number keys work only when the text editor does not have focus; add `Alt+number` for when it does, and keep them out of Vim's way.
+- [x] **Take both** in either order as one action.
+- [x] **Decided state**: a small label such as "Yours" or "Edited", with a button to reopen.
+- [x] Use shape and text as well as colour, for red-green colour blindness.
+- [x] Soft-wrap side panes by default when they are narrow.
+- [x] Replace **Apply** with **Save and next file**, disabled until every conflict is decided. "Save with undecided changes" moves to a menu.
 
 ### 4B. One workspace for the whole merge
 
-- [ ] Replace the Conflicts dialog with a tab: file list, progress and editor together.
-- [ ] Per-file counts and filters for undecided, resolved and auto-merged.
-- [ ] Dedicated screens for delete/modify, rename, binary and submodule conflicts, saying what happened in plain words.
-- [ ] After the last file: a **review step** with the final diff, leftover-marker check and language errors, then Continue.
-- [ ] Save unfinished decisions under `.git/bashko/merge/`. Discard a draft if the conflict's three versions changed.
-- [ ] During a rebase, name the sides by commit and branch. Git swaps "ours" and "theirs" there, which causes wrong choices.
+- [x] Replace the Conflicts dialog with a tab: file list, progress and editor together.
+- [x] Per-file counts and filters for undecided, resolved and auto-merged.
+- [x] Dedicated screens for delete/modify, rename, binary and submodule conflicts, saying what happened in plain words. (Submodules are covered by tests on temporary repositories, not tried in the app.)
+- [x] After the last file: a **review step** with the final diff, leftover-marker check and language errors, then Continue.
+- [x] Save unfinished decisions under `.git/bashko/merge/`. Discard a draft if the conflict's three versions changed.
+- [x] During a rebase, name the sides by commit and branch. Git swaps "ours" and "theirs" there, which causes wrong choices.
 
 ### 4C. Explain and assist
 
-- [ ] **Why panel**: the commits on each side that touched these lines, from the merge base (`git log -L`).
-- [ ] **Three-way or inline**: a compact single-column view for small windows.
-- [ ] **Base on demand**: show the original text of one conflict without opening another window.
-- [ ] **Preview before merging**: list files that would conflict, using `git merge-tree --write-tree`, without touching the work tree. Needs Git 2.38 or later.
-- [ ] **Remember resolutions** with Git's `rerere`. Mark reused resolutions clearly and require a review before staging them.
+- [x] **Why panel**: the commits on each side that touched these lines, from the merge base (`git log -L`).
+- [x] **Three-way or inline**: a compact single-column view for small windows.
+- [x] **Base on demand**: show the original text of one conflict without opening another window.
+- [x] **Preview before merging**: list files that would conflict, using `git merge-tree --write-tree`, without touching the work tree. Needs Git 2.38 or later.
+- [x] **Remember resolutions** with Git's `rerere`. Mark reused resolutions clearly and require a review before staging them.
 
 ### Tests
 
