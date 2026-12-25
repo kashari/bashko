@@ -5,7 +5,7 @@ export async function confirmDiscard(text: string) {
   return !text.trim() || confirmDiscardComments();
 }
 
-export async function confirmDiscardComments() {
+async function confirmDiscardComments() {
   // `MessageDialogBuilder.yesNo`.
   const r = await ask({
     title: "Discard Comment",

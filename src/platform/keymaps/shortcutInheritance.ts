@@ -2,17 +2,7 @@ import type { Keymap } from "../keymap";
 
 /** The parent owns the shared shortcuts. Only the focused child handles the event. */
 export const shortcutFamilies: ReadonlyMap<string, readonly string[]> = new Map([
-  [
-    "view.jumpToSource",
-    [
-      "project.open",
-      "debug.jumpToSource",
-      "debug.memory.jumpToSource",
-      "diff.jumpToSource",
-      "docker.jumpToSource",
-      "find.popup.openResult",
-    ],
-  ],
+  ["view.jumpToSource", ["project.open", "diff.jumpToSource", "find.popup.openResult"]],
 ]);
 
 const parents = new Map<string, string>();

@@ -63,7 +63,6 @@ beforeEach(() => {
     root: "/p",
     repo: "/p",
     roots: ["/p"],
-    kinds: { "/p": "git" },
     status: [file("a.ts"), file("b.ts")],
     branch: null,
     operations: {},
@@ -97,7 +96,7 @@ afterEach(() => {
   for (const cancel of screen.queryAllByRole("button", { name: "Cancel" })) fireEvent.click(cancel);
   dispose();
   cleanup();
-  useVcs.setState({ roots: [], root: null, status: [], kinds: {} });
+  useVcs.setState({ roots: [], root: null, status: [] });
 });
 
 /** Presses Commit, and does `change` while the open files are still being saved. */

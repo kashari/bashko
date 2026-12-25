@@ -15,12 +15,10 @@ import { EDIT_SCOPES_ACTION } from "@/platform/search";
 import { isVirtualUri } from "@/platform/virtualDocs";
 import {
   maybeEditorService,
-  onSearchCategoriesChanged,
   provideFindResults,
   registerMenuGroup,
   registerOverlay,
   registerToolWindow,
-  searchCategories,
 } from "@/workbench/contributions";
 import { BookmarkPopupsOverlay } from "./bookmarks/BookmarkPopups";
 import { bookmarkGutter } from "./bookmarks/gutter";
@@ -62,7 +60,7 @@ import {
 } from "./find/windowStore";
 import { cycleSwitcher, hideRecentPopup, showRecentPopup, useRecentPopup } from "./recent/store";
 import { useFileStructurePopup } from "./structure/popupStore";
-import { useOutline, useStructureHeaderMenu, useStructureOptions } from "./structure/store";
+import { useStructureHeaderMenu } from "./structure/store";
 import { tx } from "@/platform/i18n";
 
 /** Single-line editor selection, used to prefill search fields. */
@@ -167,30 +165,7 @@ export function activate(): void | (() => void) {
     showSearchEverywhere(tab, { query: editorSelectionText() ?? undefined });
   };
 
-  // Each plugin's Search Everywhere category gets its own action: tabs follow the enabled
-  // plugins' order, so Tab-cycling to one is unreliable, while a keymap can name it directly.
-  // No default shortcut: the user binds one in Settings › Keymap.
-  let disposeCategoryActions: () => void = () => {};
-  const registerCategoryActions = () => {
-    disposeCategoryActions();
-    const categories = searchCategories();
-    disposeCategoryActions = categories.length
-      ? registerActions(
-          categories.map((category) => ({
-            id: `navigate.searchEverywhere.${category.id.replace(/[^A-Za-z0-9_.-]/g, ".")}`,
-            title: tx`Search Everywhere: ${category.title}`,
-            category: "Navigate" as const,
-            keywords: ["search everywhere", category.title],
-            when: "projectOpen",
-            run: se(category.id),
-          })),
-        )
-      : () => {};
-  };
-  registerCategoryActions();
-
   const disposers: Array<() => void> = [
-    onSearchCategoriesChanged(registerCategoryActions),
     installTracking(),
     provideFindResults(openEditorResults),
 
@@ -502,12 +477,7 @@ export function activate(): void | (() => void) {
         icon: "structure",
         keywords: ["outline", "members"],
         run: () => {
-          // Pressed again, IDEA toggles "Show inherited members" (when the server knows supertypes).
-          if (useFileStructurePopup.getState().open) {
-            if (useOutline.getState().inheritedSupported)
-              useStructureOptions.setState((s) => ({ showInherited: !s.showInherited }));
-            return;
-          }
+          if (useFileStructurePopup.getState().open) return;
           closeAllPopups("fileStructure");
           useFileStructurePopup.setState({ open: true });
         },
@@ -678,7 +648,6 @@ export function activate(): void | (() => void) {
   return () => {
     closeAllPopups();
     disposeFindWindow();
-    disposeCategoryActions();
     disposers.reverse().forEach((d) => d());
   };
 }

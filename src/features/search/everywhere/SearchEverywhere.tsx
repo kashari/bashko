@@ -1,5 +1,4 @@
 import { writeClipboardText } from "@/platform/clipboard";
-import { onSearchCategoriesChanged } from "@/workbench/contributions";
 import { useFilePresentation } from "@/ui/filePresentation";
 import { useRowHeight } from "@/ui/density";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
@@ -41,7 +40,6 @@ import {
 } from "@/ui";
 import { useFileDecoration } from "@/workbench/contributions";
 import { onLibraryRootsChanged } from "@/editor/api";
-import { isClassFile } from "@/platform/classFiles";
 import { highlightTokens, languageForPath, type CodeToken } from "@/editor/lsp/markdown";
 import { badgeKind, basename, openInListOrder, openLocation, projectRoot, relDir, relPath } from "../common/open";
 import { parseLocationQuery } from "../common/query";
@@ -56,8 +54,7 @@ import {
   MORE_STEP_ALL,
   MORE_STEP_TAB,
   sectionTitle,
-  searchTabs,
-  isCustomTab,
+  TABS,
   buildRows,
   groupJump,
   isSectionRow,
@@ -87,13 +84,6 @@ import {
 import styles from "./SearchEverywhere.module.css";
 import { isImeKey } from "@/platform/ime";
 import { nativePath } from "@/platform/paths";
-import {
-  materializedLibraryContainer,
-  sourceOriginArchiveName,
-  sourceOriginContainer,
-  useLibrarySourceOrigin,
-  useLibrarySourceOrigins,
-} from "@/platform/libraryOrigin";
 import { isVirtualUri, virtualContainer } from "@/platform/virtualDocs";
 
 type SeScope = "allPlaces" | ProjectFileSet;
@@ -152,8 +142,6 @@ function SearchEverywhereDialog() {
   const [initialSize] = useState(loadSearchEverywhereSize);
   const tab = useSearchEverywhere((s) => s.tab);
   const hint = hintFor(tab, tx);
-  const [tabs, setTabs] = useState(searchTabs);
-  const custom = isCustomTab(tab);
   const query = useSearchEverywhere((s) => s.query);
   const includeNonProject = useSearchEverywhere((s) => s.includeNonProject);
   const fileSet = useSearchEverywhere((s) => s.fileSet);
@@ -214,17 +202,6 @@ function SearchEverywhereDialog() {
   const bumpToggles = () => setToggleTick((t) => t + 1);
 
   useEffect(() => () => controller.dispose(), [controller]);
-  useEffect(
-    () =>
-      onSearchCategoriesChanged(() => {
-        controller.invalidateCategories();
-        setTabs(searchTabs());
-      }),
-    [controller],
-  );
-  useEffect(() => {
-    if (custom && !tabs.some((t) => t.id === tab)) selectSearchEverywhereTab("all");
-  }, [custom, tab, tabs]);
   const [filesVersion, setFilesVersion] = useState(0);
   useEffect(
     () =>
@@ -269,16 +246,12 @@ function SearchEverywhereDialog() {
 
   // "/fi" lists scope commands instead of searching.
   const listing = useMemo(() => {
-    const c = custom ? null : parseCommand(query);
+    const c = parseCommand(query);
     return c?.kind === "list" ? c.rows : null;
-  }, [query, custom]);
-  const searchQuery = !custom && parseCommand(debounced)?.kind === "list" ? "" : debounced;
+  }, [query]);
+  const searchQuery = parseCommand(debounced)?.kind === "list" ? "" : debounced;
 
   useEffect(() => {
-    if (custom && query !== debounced) {
-      controller.dispose();
-      return;
-    }
     // A language filter waits for the language list (nothing would be filtered yet).
     if (filter?.excludedLanguages?.length && !filter.languageOf) return;
     controller.run({
@@ -291,20 +264,7 @@ function SearchEverywhereDialog() {
       includeDisabled: tab === "actions" ? includeNonProject : undefined,
       extra,
     });
-  }, [
-    controller,
-    query,
-    debounced,
-    custom,
-    searchQuery,
-    tab,
-    includeNonProject,
-    fileSet,
-    filter,
-    extra,
-    filesVersion,
-    tabs,
-  ]);
+  }, [controller, query, searchQuery, tab, includeNonProject, fileSet, filter, extra, filesVersion]);
 
   useEffect(() => {
     inputRef.current?.select();
@@ -312,19 +272,12 @@ function SearchEverywhereDialog() {
 
   useEffect(() => onSearchEverywhereQuery(query), [query]);
 
-  const parsed = useMemo(
-    () => (custom ? { text: searchQuery, line: null, col: null } : parseLocationQuery(searchQuery)),
-    [searchQuery, custom],
-  );
+  const parsed = useMemo(() => parseLocationQuery(searchQuery), [searchQuery]);
   // The All tab interleaves its sources by relevance once there is a query.
   const mix = tab === "all" ? parsed.text : undefined;
   const rows = useMemo(
-    () =>
-      listing ??
-      (snap && (!custom || (snap.tab === tab && snap.query === query))
-        ? buildRows(snap.sections, { headers: !parsed.text.trim() && !custom, mix })
-        : []),
-    [listing, snap, parsed.text, mix, custom, tab, query],
+    () => listing ?? (snap ? buildRows(snap.sections, { headers: !parsed.text.trim(), mix }) : []),
+    [listing, snap, parsed.text, mix, tab, query],
   );
   const active = stableIndex(rows, sel.key, sel.lead, sel.moved);
   const activeRow = active >= 0 ? rows[active] : undefined;
@@ -351,7 +304,7 @@ function SearchEverywhereDialog() {
   /** Typed or picked query; "/files foo" switches to Files with "foo". */
   const setQuery = (value: string) => {
     history.current.pos = -1;
-    const c = custom ? null : parseCommand(value);
+    const c = parseCommand(value);
     if (c?.kind === "run") selectSearchEverywhereTab(c.tab, { query: c.rest });
     else useSearchEverywhere.setState({ query: value });
   };
@@ -380,8 +333,8 @@ function SearchEverywhereDialog() {
     inputRef.current?.focus();
   };
   const cycleTab = (dir: 1 | -1) => {
-    const i = tabs.findIndex((t) => t.id === tab);
-    setTab(tabs[(i + dir + tabs.length) % tabs.length]!.id);
+    const i = TABS.findIndex((t) => t.id === tab);
+    setTab(TABS[(i + dir + TABS.length) % TABS.length]!.id);
   };
 
   const close = () => hideSearchEverywhere();
@@ -582,7 +535,6 @@ function SearchEverywhereDialog() {
   const showEmpty = !rows.length && snap && !snap.loading && (!emptyQuery || tab !== "all");
   // Nothing in the project: retry everywhere (IDEA), unless the user picked the scope.
   const nothingInProject =
-    !custom &&
     !!showEmpty &&
     tab !== "actions" &&
     !emptyQuery &&
@@ -616,11 +568,7 @@ function SearchEverywhereDialog() {
           items={rows}
           getKey={(r) => r.key}
           isSection={isSectionRow}
-          renderSection={(r) => (
-            <span className={styles.section}>
-              {r.kind === "section" ? isCustomTab(r.section) ? r.title : <T>{r.title}</T> : ""}
-            </span>
-          )}
+          renderSection={(r) => <span className={styles.section}>{r.kind === "section" ? <T>{r.title}</T> : ""}</span>}
           activeIndex={active}
           onSelect={select}
           isSelected={(r) => !!sel.keys?.has(r.key)}
@@ -651,7 +599,7 @@ function SearchEverywhereDialog() {
           {tx(
             emptyQuery
               ? "Type to search"
-              : custom || includeNonProject || tab === "actions"
+              : includeNonProject || tab === "actions"
                 ? "Nothing found"
                 : "Nothing found in project files",
           )}
@@ -677,7 +625,7 @@ function SearchEverywhereDialog() {
     >
       <div className={styles.header} data-dialog-drag="">
         <div ref={tabsRef} role="tablist" aria-label={tx("Search scope")} className={styles.tabs} onKeyDown={onTabKey}>
-          {tabs.map((t) => (
+          {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -688,7 +636,7 @@ function SearchEverywhereDialog() {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setTab(t.id)}
             >
-              {isCustomTab(t.id) ? t.label : <T>{t.label}</T>}
+              {<T>{t.label}</T>}
             </button>
           ))}
         </div>
@@ -704,21 +652,19 @@ function SearchEverywhereDialog() {
               label={tab === "actions" ? "Include disabled actions" : "Include non-project items"}
             />
           ) : (
-            !custom && (
-              // IDEA's scope chooser of the Classes / Files / Symbols / Text tabs.
-              <Select<SeScope>
-                variant="ghost"
-                className={clsx(styles.include, styles.scope)}
-                value={includeNonProject ? "allPlaces" : fileSet}
-                options={SE_SCOPES}
-                onChange={(v) => {
-                  if (v === "allPlaces") setIncludeNonProject(true);
-                  else setIncludeNonProject(false, { fileSet: v });
-                  inputRef.current?.focus();
-                }}
-                aria-label="Search scope"
-              />
-            )
+            // IDEA's scope chooser of the Classes / Files / Symbols / Text tabs.
+            <Select<SeScope>
+              variant="ghost"
+              className={clsx(styles.include, styles.scope)}
+              value={includeNonProject ? "allPlaces" : fileSet}
+              options={SE_SCOPES}
+              onChange={(v) => {
+                if (v === "allPlaces") setIncludeNonProject(true);
+                else setIncludeNonProject(false, { fileSet: v });
+                inputRef.current?.focus();
+              }}
+              aria-label="Search scope"
+            />
           )}
           {!phone && (
             <IconButton
@@ -893,7 +839,6 @@ function SearchEverywhereDialog() {
 }
 
 function FooterDescription({ row }: { row: SeRow | undefined }) {
-  useLibrarySourceOrigins((s) => s.version);
   return <span className={styles.footerInfo}>{describe(row)}</span>;
 }
 
@@ -905,7 +850,7 @@ function describe(row: SeRow | undefined): string {
     case "command":
       return "";
     case "action": {
-      if (row.run || isCustomTab(row.section)) return row.description ?? row.title;
+      if (row.run) return row.description ?? row.title;
       const a = getAction(row.id);
       const text = a?.description ?? (row.category ? `${row.category} | ${row.title}` : row.title);
       return `${text}  ·  ${translate`${formatBinding("Alt+Enter")} to assign a shortcut`}`;
@@ -913,10 +858,10 @@ function describe(row: SeRow | undefined): string {
     case "setting":
       return [...row.path, row.title].map((p) => translate(p)).join(" | ");
     case "file":
-      return materializedLibraryContainer(row.path) ?? row.rel;
+      return row.rel;
     case "symbol": {
       // A library class: its archive and package, not the server's document URI or cache path.
-      const container = isVirtualUri(row.path) ? virtualContainer(row.path) : materializedLibraryContainer(row.path);
+      const container = isVirtualUri(row.path) ? virtualContainer(row.path) : null;
       return container ?? `${row.rel}:${row.line + 1}`;
     }
     case "text":
@@ -928,9 +873,7 @@ function previewOf(row: SeRow | undefined): { path: string; line: number; highli
   switch (row?.kind) {
     case "file":
       // A library `.class` is binary until its source is resolved, which opening it does.
-      return row.folder || (row.archive && isClassFile(row.path))
-        ? null
-        : { path: row.path, line: row.line ?? 0, highlights: [] };
+      return row.folder ? null : { path: row.path, line: row.line ?? 0, highlights: [] };
     case "symbol":
       return {
         path: row.path,
@@ -998,8 +941,7 @@ function ResultRow({
     case "more":
       return (
         <span className={clsx(styles.name, styles.more)}>
-          … {tx("more")}{" "}
-          {isCustomTab(row.section) ? sectionTitle(row.section) : tx(sectionTitle(row.section)).toLowerCase()}
+          … {tx("more")} {tx(sectionTitle(row.section)).toLowerCase()}
         </span>
       );
     case "file":
@@ -1150,8 +1092,7 @@ function ResultPath({ path, className }: { path: string; className?: string }) {
 }
 
 function SymbolRow({ row, tone }: { row: Extract<SeRow, { kind: "symbol" }>; tone: "strong" }) {
-  const origin = useLibrarySourceOrigin(row.path, !!row.lsp);
-  const rel = origin ? sourceOriginArchiveName(origin) : row.rel;
+  const rel = row.rel;
   return (
     <>
       <SymbolBadge kind={badgeKind(row.symbolKind, row.path, row.symbolFlavor)} className={styles.icon} />
@@ -1187,8 +1128,7 @@ function FileRow({
 }) {
   const deco = useFileDecoration(path);
   const { icon } = useFilePresentation(path);
-  const origin = useLibrarySourceOrigin(path, !folder && !archive);
-  const displayDir = origin ? sourceOriginContainer(origin) : dir;
+  const displayDir = dir;
   return (
     <>
       <Icon name={folder ? "folder" : icon} size={16} className={styles.icon} />

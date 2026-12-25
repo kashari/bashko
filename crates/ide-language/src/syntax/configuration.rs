@@ -116,7 +116,7 @@ impl ParsedTree<'_> {
     /// only reference a property file (`<context:property-placeholder>`,
     /// `<util:properties location="...">`) declare no key of their own; the
     /// configuration scan finds the keys inside the referenced files.
-    pub fn spring_xml_keys(&self, cancelled: &dyn Fn() -> bool) -> Vec<ConfigurationKey> {
+    pub(crate) fn spring_xml_keys(&self, cancelled: &dyn Fn() -> bool) -> Vec<ConfigurationKey> {
         let mut out = Vec::new();
         spring_xml(self.tree.root_node(), self.text, &LineIndex::new(self.text), &mut out, cancelled, 0, false);
         out

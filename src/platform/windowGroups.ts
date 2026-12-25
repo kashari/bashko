@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { call, commands, isTauri, onIdeEvent, type WindowTab } from "./ipc";
-import { hasMachineRoute } from "./tauriCore";
 import { startupLaunchHandled, startupLaunchedProject, useProject } from "./project";
 import { setContext } from "./context";
 
@@ -17,7 +16,7 @@ export function reorderedTabs(tabs: readonly WindowTab[], source: string, target
 }
 
 export async function refreshWindowGroup() {
-  if (!isTauri() || hasMachineRoute()) return;
+  if (!isTauri()) return;
   useWindowGroup.setState({ tabs: await call(commands.windowGroupCurrent()) });
   setContext("windowGrouped", useWindowGroup.getState().tabs.length > 1);
 }
@@ -34,7 +33,7 @@ export async function cycleWindowTab(forward: boolean) {
 }
 
 export function installWindowGroups(): () => void {
-  if (!isTauri() || hasMachineRoute()) return () => {};
+  if (!isTauri()) return () => {};
   let disposed = false;
   const refresh = () => void refreshWindowGroup().catch(console.warn);
   const restore = async () => {

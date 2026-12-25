@@ -96,7 +96,7 @@ export interface LanguageSemantics {
 }
 
 /** A row of the Generate popup contributed by a language. */
-export interface GenerateEntry {
+interface GenerateEntry {
   id: string;
   label: string;
   icon: string;
@@ -110,40 +110,22 @@ const listeners = new Set<() => void>();
 
 /**
  * Semantics modules load the first time a document of their language asks for
- * them, so PHP/Python/etc. rules never download in a Java-only session.
+ * them, so Rust or Go rules never download in a Java-only session.
  */
 const modules = {
-  cpp: () => import("./cpp"),
-  csharp: () => import("./csharp"),
   go: () => import("./go"),
   java: () => import("./java"),
   javascript: () => import("./javascript"),
-  kotlin: () => import("./kotlin"),
-  php: () => import("./php"),
-  python: () => import("./python"),
-  razor: () => import("./razor"),
   rust: () => import("./rust"),
-  scala: () => import("./scala"),
 };
 const loaders: Record<string, keyof typeof modules> = {
-  c: "cpp",
-  cpp: "cpp",
-  "objective-c": "cpp",
-  "objective-cpp": "cpp",
-  csharp: "csharp",
   go: "go",
   java: "java",
   javascript: "javascript",
   javascriptreact: "javascript",
   typescript: "javascript",
   typescriptreact: "javascript",
-  svelte: "javascript",
-  kotlin: "kotlin",
-  php: "php",
-  python: "python",
-  razor: "razor",
   rust: "rust",
-  scala: "scala",
 };
 const loading = new Map<string, Promise<void>>();
 const attempted = new Set<string>();

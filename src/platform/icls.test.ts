@@ -16,7 +16,6 @@ import { validateSettings } from "@/features/settings/model/schema";
 import { colorSchemeItems } from "@/workbench/quickSwitch";
 import { useProject } from "./project";
 import type { Settings } from "./ipc";
-import { isClientSetting } from "./clientSettings";
 import { languageDefaultsCss } from "@/test/colorScheme";
 
 const fixture = (name: string, ext = "icls") =>
@@ -821,7 +820,6 @@ describe(".icls schemes", () => {
     expect(settings.editor.colorScheme).toBe(id);
     expect(listSchemes(customs).at(-1)?.name).toBe("Forest & Moss");
     expect(listSchemes(customs)).toHaveLength(SCHEMES.length + 1);
-    expect(isClientSetting("editor.customSchemes")).toBe(true);
     const previous = useProject.getState().settings;
     try {
       useProject.setState({ settings: settings as Settings });

@@ -33,13 +33,12 @@ beforeEach(() => {
   hunks.bases = [];
   useVcs.setState({
     roots: ["/p"],
-    kinds: { "/p": "git" },
     byPath: new Map([[path, { path, relPath: "a.ts", staged: null, unstaged: "modified", renamedFrom: null }]]),
   });
 });
 
 afterEach(() => {
-  useVcs.setState({ roots: [], kinds: {}, byPath: new Map() });
+  useVcs.setState({ roots: [], byPath: new Map() });
   vi.useRealTimers();
   document.body.textContent = "";
 });

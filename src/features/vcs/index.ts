@@ -7,11 +7,9 @@ import { auxiliaryWindow } from "@/platform/auxWindow";
 import { installDraftRevision } from "./commitSelection";
 import { installInclusionSync } from "./inclusionSync";
 import { onWorkflowSettingsChange, workflowSettings } from "@/platform/workflowSettings";
-import { installBackendChangelists } from "./backendChangelists";
-import { gateByVcsKind } from "./vcsKind";
 import { registerVcsToolWindow } from "./vcsToolWindow";
 import { installVcsArgContext } from "./vcsArgContext";
-import { installGitEnabledContext, whileVcsEnabled } from "@/platform/gitEnabled";
+import { installGitEnabledContext, whileGitEnabled } from "@/platform/gitEnabled";
 import { useTodoSettings } from "@/platform/todo";
 import { editorsFor, registerEditorContribution } from "@/editor/api";
 import {
@@ -38,7 +36,6 @@ import {
   comparisonPaneIds,
   type BranchComparisonData,
 } from "./CompareBranches";
-import { registerPerforce } from "./perforce";
 import {
   controlLabel,
   controlOperation,
@@ -85,13 +82,10 @@ import { installFileConfirmations } from "./confirmations";
 import { installIgnoredAdditions } from "./ignoredAdditions";
 import { installIncomingCheck } from "./incoming";
 import { closeLogTab, installGitLog, selectGitTab, useGitLog } from "./logStore";
-import { installSvnToolWindow } from "./svnWorkingCopies";
 import {
   currentRepoRoot,
-  annotateLabel,
   existsOnDisk,
   installVcsStore,
-  trackOtherVcsRoots,
   onConflictsChanged,
   onConflictsCleared,
   refreshNow,
@@ -220,7 +214,7 @@ function conflictsBody(names: string[]): string {
 function registerGitContributions(): () => void {
   const disposers = [
     installIncomingCheck(),
-    registerActions(gateByVcsKind(openOnRemoteActions)),
+    registerActions(openOnRemoteActions),
     registerOpenOnRemote(),
     registerActions(copyRepositoryPathActions),
     registerActions(copyBranchNameActions),
@@ -255,7 +249,7 @@ function registerGitContributions(): () => void {
         const shown = editors.some((h) => annotationsShown(h.view));
         const label = editors.some(({ view }) => hasLinkedHistory(view.state))
           ? "Annotate with Git Blame"
-          : annotateLabel(path);
+          : "Annotate with Git Blame";
         return [
           {
             label: shown ? "Close Annotations" : label,
@@ -417,7 +411,6 @@ export function activate(): () => void {
   const disposers = [
     installGitEnabledContext(),
     installVcsStore(),
-    trackOtherVcsRoots(),
     installLfsNotice(),
     installSubmoduleNotice(),
     installUnavailableReposNotice(),
@@ -427,7 +420,6 @@ export function activate(): () => void {
     installMergeTabSync(),
     installRootSync(),
     installGitLog(),
-    installSvnToolWindow(),
     installDiagnosticsTracking(),
     installCommitChecks(),
     useTodoSettings.subscribe(() => {
@@ -461,11 +453,9 @@ export function activate(): () => void {
       (signOff) => useCommit.setState({ signOff }),
     ),
     registerVcsActions(),
-    registerPerforce(),
     activateSettingsPages(),
     registerLocalHistoryActions(),
     installChangelists(),
-    installBackendChangelists(),
     trackOperationContext(),
     registerCompareActions(),
     registerMergeActions(),
@@ -550,8 +540,8 @@ export function activate(): () => void {
       icon: () => "history",
     }),
     // Everything that shows or runs Git: registered only while Settings › Git › Enable Git integration
-    // is on, or while the project has a working copy of another system (Git's own parts hidden by `vcsKind`).
-    whileVcsEnabled(registerGitContributions),
+    // is on.
+    whileGitEnabled(registerGitContributions),
   ];
   return () => {
     onConflictsChanged(() => undefined);

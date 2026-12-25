@@ -16,12 +16,7 @@ export function isNavigationGesture(e: ModifierEvent): boolean {
 }
 
 /** Left-click actions that navigate: their modifiers carry the link affordance too. */
-const NAVIGATION_MOUSE_ACTIONS = [
-  "navigate.declaration",
-  "navigate.implementation",
-  "navigate.typeDeclaration",
-  "navigate.superMethod",
-];
+const NAVIGATION_MOUSE_ACTIONS = ["navigate.declaration"];
 
 function isBoundNavigationClick(e: ModifierEvent): boolean {
   const stroke = mouseStrokeOf({

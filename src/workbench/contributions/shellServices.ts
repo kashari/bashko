@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { FileMatches, RunConfig, RunId, SearchQuery } from "@/bindings";
+import type { FileMatches, SearchQuery } from "@/bindings";
 import type { MenuItem } from "@/ui/Menu";
 import type { EditorService } from "./editor";
 
@@ -57,91 +57,10 @@ export interface NotificationService {
   expire?(key: string): void;
 }
 
-/** A terminal widget (xterm) embedded in another view, e.g. a Run console emulating a terminal. */
-export interface EmbeddedTerminal {
-  write(data: string): void;
-  clear(): void;
-  focus(): void;
-  /** Re-measures the host element (after it was shown or resized). */
-  fit(): void;
-  dispose(): void;
-}
-
-export interface EmbeddedTerminalOptions {
-  /** Keystrokes and pastes, as terminal input. */
-  onData(data: string): void;
-  onResize(cols: number, rows: number): void;
-  /** Directory relative file links resolve against. */
-  cwd?: string;
-  /**
-   * Allow clicked web links to be claimed by consented in-IDE URL handlers.
-   * Defaults to `false` so sign-in terminals (`CliSignInDialog`) always open links in the browser.
-   */
-  allowUrlHandlers?: boolean;
-  "aria-label"?: string;
-}
-
-type EmbeddedTerminalFactory = (host: HTMLElement, options: EmbeddedTerminalOptions) => Promise<EmbeddedTerminal>;
-
-/** An agent CLI (`claude`, `codex`, …) waiting for input in an open terminal tab. */
-interface TerminalAgentSession {
-  /** The terminal session; stays the same while the tab moves. */
-  key: string;
-  /** The CLI's command name (`claude`). */
-  agent: string;
-  /** The terminal tab's title. */
-  title: string;
-  /** The directory the agent works in, on the machine the terminal runs on. */
-  cwd: string;
-}
-
-/** The agent CLIs in the terminal's tabs. Provided by the terminal feature. */
-interface TerminalAgentService {
-  /** Those running now; null (without asking the backend) when no terminal is running. */
-  list(): Promise<TerminalAgentSession[]> | null;
-  /**
-   * Types `text` into the agent's input, without Enter, and focuses its terminal. False, with
-   * nothing typed, when that agent no longer runs there. Throws for text with control characters.
-   */
-  type(session: TerminalAgentSession, text: string): Promise<boolean>;
-}
-
-/**
- * The output of Run sessions, by process: lets the Debug console of a debugger
- * attached to a process the Run feature started (Maven, Gradle, Spring Boot…)
- * show that process's output. Provided by the run feature.
- */
-interface RunOutputService {
-  /**
-   * Calls `listener` with the output so far, then with each new chunk, until the
-   * returned function is called. A process no Run session owns gets nothing.
-   */
-  subscribe(process: RunId, listener: (kind: "stdout" | "stderr" | "system", text: string) => void): () => void;
-}
-
-interface RunConfigurationCheckResult {
-  name: string;
-  status: "notStarted" | "stopped" | "finished";
-  exitCode?: number | null;
-  failedTests?: number;
-  review?: () => void;
-}
-
-interface RunConfigurationCheckService {
-  configurations(): readonly RunConfig[];
-  subscribe(listener: () => void): () => void;
-  run(id: string, signal: AbortSignal): Promise<RunConfigurationCheckResult[]>;
-}
-
 const services: {
   editor?: EditorService;
   toolWindows?: ToolWindowService;
   notifications?: NotificationService;
-  embeddedTerminal?: EmbeddedTerminalFactory;
-  terminalAgents?: TerminalAgentService;
-  runOutput?: RunOutputService;
-  runConfigurationChecks?: RunConfigurationCheckService;
-  hasRunConfiguration?: (kind: string, directory: string) => boolean;
 } = {};
 
 function need<T>(s: T | undefined, name: string): T {
@@ -152,7 +71,6 @@ function need<T>(s: T | undefined, name: string): T {
 export const provideEditorService = (s: EditorService | undefined) => void (services.editor = s);
 export const provideToolWindowService = (s: ToolWindowService) => void (services.toolWindows = s);
 export const provideNotificationService = (s: NotificationService) => void (services.notifications = s);
-export const runConfigurationChecks = () => services.runConfigurationChecks;
 
 export const editorService = (): EditorService => need(services.editor, "editor");
 export const toolWindowService = (): ToolWindowService => need(services.toolWindows, "toolWindows");
@@ -160,16 +78,12 @@ export const notifications = (): NotificationService =>
   services.notifications ?? { notify: (n) => console.info(`[${n.level}] ${n.title}`) };
 /** The editor service if one has been provided (for optional integrations). */
 export const maybeEditorService = (): EditorService | undefined => services.editor;
-/** Creates terminal widgets; provided by the terminal feature. */
-export const embeddedTerminal = (): EmbeddedTerminalFactory | undefined => services.embeddedTerminal;
 /** The Project view's context menu for a file or folder at `at`; provided by the project view. */
 type ProjectItemMenu = (path: string, dir: boolean, at: { x: number; y: number }) => Promise<MenuItem[]>;
 let projectItemMenuImpl: ProjectItemMenu | undefined;
 export const provideProjectItemMenu = (f: ProjectItemMenu | undefined) => void (projectItemMenuImpl = f);
 /** The navigation bar's right-click: the same menu as the item in the Project view. */
 export const projectItemMenu = (): ProjectItemMenu | undefined => projectItemMenuImpl;
-/** Run output by process; provided by the run feature. */
-export const runOutput = (): RunOutputService | undefined => services.runOutput;
 
 /** Editor-backed results, recomputed on rerun without reading files from disk. */
 export interface FindResultsSource {
@@ -189,49 +103,6 @@ export function provideFindResults(opener: (source: FindResultsSource) => void):
 
 export function showFindResults(source: FindResultsSource) {
   findResultsOpener?.(source);
-}
-
-// ---------------------------------------------------------------------------
-// Console highlight rules: plugins supply them, the Run and Debug consoles apply
-// them to process output (`ui/consoleRules`).
-
-// ---------------------------------------------------------------------------
-// Processes a closing window or project would terminate. Features that own
-// child processes (Run/Debug sessions) publish them here, so the close guard can
-// ask first (IDEA's "Terminate processes?").
-
-interface RunningProcess {
-  /** Configuration or session name shown in the prompt. */
-  name: string;
-}
-
-interface RunningProcessesProvider {
-  id: string;
-  /** Processes this feature is running in the window right now. */
-  running(): RunningProcess[] | Promise<RunningProcess[]>;
-  /**
-   * Stops them before a close: graceful first (stop command / SIGINT, as IDEA does), the
-   * whole set again when `kill` asks for SIGKILL.
-   */
-  stop?(kill: boolean): Promise<void> | void;
-}
-
-const runningProcessesProviders = new Map<string, RunningProcessesProvider>();
-
-/** Asks every provider to stop its processes: graceful, or killed when `kill` is set. */
-export async function stopRunningProcesses(kill: boolean): Promise<void> {
-  await Promise.all([...runningProcessesProviders.values()].map((p) => p.stop?.(kill)));
-}
-
-/** Live processes of every provider, one entry per name. */
-export async function runningProcesses(): Promise<RunningProcess[]> {
-  const all = (await Promise.all([...runningProcessesProviders.values()].map((p) => p.running()))).flat();
-  const seen = new Set<string>();
-  return all.filter((p) => {
-    if (!p.name || seen.has(p.name)) return false;
-    seen.add(p.name);
-    return true;
-  });
 }
 
 interface FontZoomSurfaceOptions {
@@ -286,30 +157,4 @@ export function resetSurfaceFontZoom(): void {
   for (const entry of fontZoomSurfaces.values()) {
     if (!entry.isolated) entry.step(0);
   }
-}
-
-// ---------------------------------------------------------------------------
-// Search Everywhere categories. Custom categories are opt-in tabs, never All sources.
-export type SearchCategoryId = `plugin:${string}:${string}`;
-export interface SearchCategory {
-  id: SearchCategoryId;
-  title: string;
-  search(
-    request: import("@/bindings").RequestId,
-    query: string,
-    limit: number,
-  ): Promise<import("@/bindings").PluginSearchPage>;
-  /** Resolve within this provider, rather than looking up an ambiguous global action id. */
-  command(id: string): import("@/platform/actions").Action | undefined;
-}
-const searchCategoryProviders = new Map<SearchCategoryId, SearchCategory>();
-const searchCategoryListeners = new Set<() => void>();
-export function searchCategories(): readonly SearchCategory[] {
-  return [...searchCategoryProviders.values()];
-}
-export function onSearchCategoriesChanged(listener: () => void): () => void {
-  searchCategoryListeners.add(listener);
-  return () => {
-    searchCategoryListeners.delete(listener);
-  };
 }

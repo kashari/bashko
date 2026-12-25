@@ -22,8 +22,8 @@ pub use files::{ScopeFile, scope_files};
 pub use mask::FileMask;
 pub use pattern::ScopePattern;
 pub use replace::{
-    ReplaceEvent, ReplaceHost, ReplacePreview, ReplaceSummary, ReplaceTarget, apply_edits, preserve_case, preview,
-    replace_files, replace_files_in_context, replacement_edits,
+    ReplaceEvent, ReplaceHost, ReplacePreview, ReplaceTarget, apply_edits, preserve_case, preview, replace_files,
+    replace_files_in_context, replacement_edits,
 };
 pub use words::{WordFiles, WordQuery, files_with_word};
 
@@ -218,11 +218,11 @@ pub struct SearchSummary {
 }
 
 /// Text of unsaved open documents takes precedence over disk content.
-pub type Overlay<'a> = &'a (dyn Fn(&Path) -> Option<String> + Sync);
+pub(crate) type Overlay<'a> = &'a (dyn Fn(&Path) -> Option<String> + Sync);
 
 /// The encoding to read a file with when it is not UTF-8 and the encoding detected for it is not
 /// trusted to be right (GBK, UTF-16 …): its label, or `None` to go by what is detected.
-pub type FallbackEncoding<'a> = &'a (dyn Fn(&Path) -> Option<String> + Sync);
+pub(crate) type FallbackEncoding<'a> = &'a (dyn Fn(&Path) -> Option<String> + Sync);
 
 /// Where a search reads file text from: the open document when `overlay` has
 /// it, else the file on disk, decoded as the editor opens it when it is not UTF-8

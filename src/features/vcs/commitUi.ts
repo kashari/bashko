@@ -21,7 +21,7 @@ import { inspectPushTargets, selectedPushOperation } from "./pushInspection";
 import { runRemoteRound } from "./ops";
 import type { CommittedRepository } from "./changeOps";
 import { listOf, relOf, useChangelists } from "./changelists";
-import { repoName, useVcs, vcsKindOf } from "./store";
+import { repoName, useVcs } from "./store";
 
 export const isModalCommit = () => !workflowSettings().vcs.commit.nonModal;
 
@@ -129,7 +129,7 @@ export function pushDialogNeeded(
 /** Commit and Push checks the selected histories before skipping the Push dialog. */
 export async function pushAfterCommit(all: readonly CommittedRepository[]) {
   // A commit to another system is already on its server: only Git's commits are pushed.
-  const committed = all.filter(({ repo }) => vcsKindOf(repo) === "git");
+  const committed = all;
   if (!committed.length) return;
   const git = workflowSettings().vcs.git;
   const review = () => showPushDialog({ selected: committed.map(({ repo }) => repo) });

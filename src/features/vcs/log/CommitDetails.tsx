@@ -1,4 +1,4 @@
-import type { ChangedFile, Commit, LinkTarget, VcsKind } from "@/bindings";
+import type { ChangedFile, Commit, LinkTarget } from "@/bindings";
 import { executeAction } from "@/platform/actions";
 import { setContext } from "@/platform/context";
 import { tx } from "@/platform/i18n";
@@ -58,7 +58,7 @@ import { logOptions, useLogOptions, type DiffLocation } from "../logOptions";
 import { openLogTab, updateLogOptions, useGitLog } from "../logStore";
 import { KIND_COLOR, dirName, fileCount, renameFrom, type EffectiveKind } from "../model";
 import { commitKey, commitRepo, type RepoCommit } from "../multiRoot";
-import { currentRepo, repoName, useVcsKind } from "../store";
+import { currentRepo, repoName } from "../store";
 import { CommitMessage } from "./CommitMessage";
 import { useDropdownMenu, useReadOnlyLog } from "./logHooks";
 import { PANE_STYLE, toggle } from "./shared";
@@ -110,16 +110,15 @@ function keyPrefixed<F>(nodes: readonly FileTreeNode<F>[], prefix: string): File
 export async function loadLogChanges(
   chosen: readonly RepoCommit[],
   opts: {
-    kind: VcsKind;
     commitRoot: string | null | undefined;
     readOnly: boolean;
     fromParents: boolean;
     parentIndex: number;
   },
 ): Promise<LogChange[]> {
-  const { kind, commitRoot, readOnly, fromParents, parentIndex } = opts;
+  const { commitRoot, readOnly, fromParents, parentIndex } = opts;
   const many = chosen.length > 1;
-  if (many || kind === "subversion") {
+  if (many) {
     const roots = [...new Set(chosen.map(commitRepo))];
     return (
       await Promise.all(
@@ -210,7 +209,7 @@ export function CommitDetails({ commits, fileHistory = false }: { commits: Commi
   const many = chosen.length > 1;
   const idsKey = chosen.map(commitKey).join(" ");
   const commitRoot = commit ? commitRepo(commit) : null;
-  const kind = useVcsKind(commitRoot);
+  const kind = "git";
   const [result, setResult] = useState<{
     key: string;
     files: LogChange[] | null;
@@ -233,7 +232,7 @@ export function CommitDetails({ commits, fileHistory = false }: { commits: Commi
   useEffect(() => {
     if (!idsKey) return;
     let alive = true;
-    const load = loadLogChanges(chosen, { kind, commitRoot, readOnly, fromParents, parentIndex });
+    const load = loadLogChanges(chosen, { commitRoot, readOnly, fromParents, parentIndex });
     load
       .then((files) => (showLineStats ? withLineStats(files).catch(() => files) : files))
       .then((files) => alive && setResult({ key: filesKey, files, error: null }))

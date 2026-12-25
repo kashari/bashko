@@ -5,7 +5,6 @@
 import { installToolWindowAvailability } from "./toolwindows/availability";
 import { openPolicy } from "./projectWindow";
 import { setContext } from "@/platform/context";
-import { isRemoteWindow, projectLocation, useRemote } from "@/platform/remote";
 import { useProject } from "@/platform/project";
 import { featuresReady, featuresReadyNow } from "@/platform/startupReadiness";
 import {
@@ -14,7 +13,6 @@ import {
   registerOverlay,
   registerStatusItem,
   registerToolWindow,
-  registerWorkbenchBanner,
 } from "./contributions";
 import { installBrowserGuards } from "./browserGuards";
 import { installDistractionFree } from "./distractionFree";
@@ -35,8 +33,6 @@ import { installToolWindowActions } from "./toolwindows/actions";
 import { installToolWindowLayoutsSync, loadProjectToolWindowLayout } from "./toolwindows/layouts";
 import { installToolWindowLayoutSync, setFocusedToolWindow, toolWindowServiceImpl } from "./toolwindows/store";
 import { TabColorPicker } from "./TabColorPicker";
-import { WebConnectionBanner } from "./WebConnectionBanner";
-import { installWebSessionGuard } from "./webSessionGuard";
 
 export function activateWorkbench(): () => void {
   provideToolWindowService(toolWindowServiceImpl);
@@ -45,15 +41,14 @@ export function activateWorkbench(): () => void {
 
   const syncProjectContext = () => {
     const project = useProject.getState().project;
-    setContext("projectLocal", !!project && !isRemoteWindow() && !useProject.getState().lightEdit);
-    setContext("projectRemote", !!project && isRemoteWindow());
+    setContext("projectLocal", !!project && !useProject.getState().lightEdit);
     setContext("workspaceOpen", !!project?.workspace);
     setContext("projectAttached", !!project?.workspace && project.workspace.projects[0] === project.root);
     setContext("workspaceContainer", !!project?.workspace && project.workspace.projects[0] !== project.root);
     setContext("projectOpenAsk", openPolicy() === "ask");
   };
   // Synchronous so the frame's first render after opening already has the project's layout.
-  let prevLocation = projectLocation(useProject.getState().project?.root);
+  let prevLocation = useProject.getState().project?.root ?? null;
   let layoutRequest = 0;
   const onProject = (scope: string | null) => {
     setContext("projectOpen", scope !== null);
@@ -66,7 +61,7 @@ export function activateWorkbench(): () => void {
         const request = ++layoutRequest;
         void featuresReady().then(() => {
           if (request !== layoutRequest) return;
-          if (projectLocation(useProject.getState().project?.root) !== scope) return;
+          if ((useProject.getState().project?.root ?? null) !== scope) return;
           loadProjectToolWindowLayout(scope);
         });
       }
@@ -75,7 +70,7 @@ export function activateWorkbench(): () => void {
   onProject(prevLocation);
   const unsubProject = useProject.subscribe((s, prev) => {
     syncProjectContext();
-    const nextLocation = projectLocation(s.project?.root);
+    const nextLocation = s.project?.root ?? null;
     if (nextLocation === prevLocation && s.lightEdit === prev.lightEdit) return;
     prevLocation = nextLocation;
     // The previous project's notifications (and their actions) no longer apply.
@@ -85,7 +80,6 @@ export function activateWorkbench(): () => void {
 
   const disposers = [
     unsubProject,
-    useRemote.subscribe(syncProjectContext),
     registerShellActions(),
     installToolWindowActions(),
     installClearConsoleAction(),
@@ -100,9 +94,7 @@ export function activateWorkbench(): () => void {
     installTaskEvents(),
     installNotifyEvents(),
     installBrowserGuards(),
-    installWebSessionGuard(),
     installFileDrop(),
-    registerWorkbenchBanner({ id: "workbench.webConnection", component: WebConnectionBanner }),
     registerOverlay({ id: "workbench.customizeToolbar", component: MainToolbarDialogHost }),
     registerOverlay({ id: "workbench.backgroundTasks", component: BackgroundTasksHost }),
     registerOverlay({ id: "workbench.projectColor", component: TabColorPicker }),

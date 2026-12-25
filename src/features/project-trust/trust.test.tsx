@@ -4,8 +4,7 @@ import { confirmProjectTrust } from "@/platform/projectTrust";
 import { executeAction } from "@/platform/actions";
 import { emitLocalIdeEvent } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
-import { useRemote } from "@/platform/remote";
-import { invokeLocal } from "@/platform/tauriCore";
+import { invoke } from "@/platform/tauriCore";
 import { OverlayHost } from "@/workbench/OverlayHost";
 import { useContributions, useSettingsPages } from "@/workbench/contributions";
 import { activate } from "./index";
@@ -14,7 +13,7 @@ const status = vi.fn();
 const decide = vi.fn();
 vi.mock("@/platform/tauriCore", async (original) => ({
   ...(await original<typeof import("@/platform/tauriCore")>()),
-  invokeLocal: vi.fn(),
+  invoke: vi.fn(),
 }));
 const addLocation = vi.fn();
 const listDecisions = vi.fn();
@@ -44,7 +43,7 @@ const removeLocation = vi.fn();
 const remoteRemoveLocation = vi.fn();
 let dispose: () => void;
 beforeEach(() => {
-  vi.mocked(invokeLocal).mockReset();
+  vi.mocked(invoke).mockReset();
   status
     .mockReset()
     .mockImplementation(async (root: string) => ({ status: "ok", data: { root, trusted: false, decided: false } }));
@@ -63,116 +62,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   dispose();
-  useRemote.setState({ session: null, lost: null });
-});
-
-function remoteSession() {
-  useRemote.setState({
-    session: { target: { kind: "ssh", config: "box" }, root: "/srv/app", host: "box", os: "linux", commands: [] },
-  });
-}
-
-it("asks in a remote window when only the server has a trust decision, and records the answer on both", async () => {
-  remoteSession();
-  status.mockResolvedValue({ status: "ok", data: { root: "/srv/app", trusted: true, decided: true } });
-  render(<OverlayHost />);
-  const opening = confirmProjectTrust("/srv/app");
-  await screen.findByRole("dialog");
-  fireEvent.click(screen.getByRole("button", { name: "Preview in Restricted Mode" }));
-  await act(async () => opening);
-  expect(decide).toHaveBeenCalledWith("/srv/app", false, false);
-  expect(remoteDecide).toHaveBeenCalledWith(false, false);
-});
-
-it("returns a timed out trust decision to the remote open for retry", async () => {
-  remoteSession();
-  render(<OverlayHost />);
-  decide.mockResolvedValueOnce({ status: "error", error: { kind: "timedOut", message: "timeout" } });
-  const opening = confirmProjectTrust("/srv/app").catch((error: unknown) => error);
-  await screen.findByRole("dialog");
-  fireEvent.click(screen.getByRole("button", { name: "Trust Project" }));
-  await act(async () => {
-    expect(await opening).toMatchObject({ kind: "timedOut" });
-  });
-  expect(screen.queryByRole("dialog")).toBeNull();
-});
-
-it("answers a remote open's prompt while the window is already opening the project (#8302)", async () => {
-  remoteSession();
-  useProject.setState({ openingPath: "/srv/app" });
-  try {
-    render(<OverlayHost />);
-    const trusted = confirmProjectTrust("/srv/app");
-    await screen.findByRole("dialog");
-    fireEvent.click(screen.getByRole("button", { name: "Trust Project" }));
-    await act(async () => trusted);
-    expect(remoteDecide).toHaveBeenCalledWith(true, false);
-    const preview = confirmProjectTrust("/srv/app");
-    await screen.findByRole("dialog");
-    fireEvent.click(screen.getByRole("button", { name: "Preview in Restricted Mode" }));
-    await act(async () => preview);
-    expect(remoteDecide).toHaveBeenLastCalledWith(false, false);
-    const cancelled = confirmProjectTrust("/srv/app").catch(() => "cancelled");
-    await screen.findByRole("dialog");
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    expect(await cancelled).toBe("cancelled");
-  } finally {
-    useProject.setState({ openingPath: null });
-  }
-});
-
-it("discards a remote attachment trust decision after the connection is lost", async () => {
-  remoteSession();
-  render(<OverlayHost />);
-  const opening = confirmProjectTrust("/srv/new", "current", true, () => !useRemote.getState().lost).then(
-    () => "trusted",
-    () => "cancelled",
-  );
-  await screen.findByRole("dialog");
-  useRemote.setState({ lost: "box" });
-  fireEvent.click(screen.getByRole("button", { name: "Trust Project" }));
-  expect(await opening).toBe("cancelled");
-  expect(decide).not.toHaveBeenCalled();
-  expect(remoteDecide).not.toHaveBeenCalled();
-});
-
-it("trusts a remote project's folder on this machine too", async () => {
-  remoteSession();
-  render(<OverlayHost />);
-  const opening = confirmProjectTrust("/srv/app");
-  await screen.findByRole("dialog");
-  fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Trust Folder" }));
-  await act(async () => opening);
-  expect(decide).toHaveBeenCalledWith("/srv/app", true, true);
-  expect(remoteDecide).toHaveBeenCalledWith(true, true);
-});
-
-it("removes a remote window's trusted folder on this machine too", async () => {
-  await act(async () => executeAction("project.removeTrustedLocation", "/srv"));
-  expect(removeLocation).toHaveBeenCalledWith("/srv");
-  expect(remoteRemoveLocation).not.toHaveBeenCalled();
-  remoteSession();
-  await act(async () => executeAction("project.removeTrustedLocation", "/srv"));
-  expect(remoteRemoveLocation).toHaveBeenCalledWith("/srv");
-});
-
-it("reuses a remote project's decision once this machine has the same one", async () => {
-  remoteSession();
-  status.mockResolvedValue({ status: "ok", data: { root: "/srv/app", trusted: true, decided: true } });
-  remoteStatus.mockResolvedValue({ status: "ok", data: { root: "/srv/app", trusted: true, decided: true } });
-  render(<OverlayHost />);
-  await act(async () => confirmProjectTrust("/srv/app"));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(remoteDecide).not.toHaveBeenCalled();
-});
-
-it("revokes a remote project's trust on this machine too", async () => {
-  remoteSession();
-  useProject.setState({ project: { root: "/srv/app", name: "app", isGit: false, trusted: true, settings: {} } });
-  await act(async () => executeAction("project.revokeTrust"));
-  expect(decide).toHaveBeenCalledWith("/srv/app", false, false);
-  expect(remoteDecide).toHaveBeenCalledWith(false, false);
 });
 
 it("offers three choices, cancels without a trust decision, and supports restricted preview", async () => {
@@ -267,14 +156,14 @@ it.each(["Trust Project", "Preview in Restricted Mode"])(
   async (button) => {
     const project = { root: "/remote", name: "Remote", isGit: false, trusted: true, settings: {} };
     useProject.setState({ project });
-    vi.mocked(invokeLocal).mockResolvedValueOnce({ root: "/local", trusted: false, decided: false });
+    vi.mocked(invoke).mockResolvedValueOnce({ root: "/local", trusted: false, decided: false });
     render(<OverlayHost />);
     const opening = confirmProjectTrust("/local", "local");
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: button }));
     await act(async () => opening);
-    expect(invokeLocal).toHaveBeenCalledWith("project_trust_status", { path: "/local" });
-    expect(invokeLocal).toHaveBeenCalledWith("project_trust_set", {
+    expect(invoke).toHaveBeenCalledWith("project_trust_status", { path: "/local" });
+    expect(invoke).toHaveBeenCalledWith("project_trust_set", {
       path: "/local",
       trusted: button === "Trust Project",
       folder: false,
@@ -287,7 +176,7 @@ it.each(["Trust Project", "Preview in Restricted Mode"])(
 
 it("reports why a local opening's trust can't be read as an error message", async () => {
   // A recent project whose folder was deleted: the backend's error, not "[object Object]".
-  vi.mocked(invokeLocal).mockRejectedValueOnce({ kind: "notFound", message: "/gone: no such directory" });
+  vi.mocked(invoke).mockRejectedValueOnce({ kind: "notFound", message: "/gone: no such directory" });
   const opening = confirmProjectTrust("/gone", "local");
   await expect(opening).rejects.toBeInstanceOf(Error);
   await expect(opening).rejects.toThrow("/gone: no such directory");
@@ -336,7 +225,7 @@ it("asks over the splash of a window launched for an untrusted project, not over
   document.body.append(splash);
   try {
     render(<OverlayHost />);
-    vi.mocked(invokeLocal).mockResolvedValue({ root: "/launched", trusted: false, decided: false });
+    vi.mocked(invoke).mockResolvedValue({ root: "/launched", trusted: false, decided: false });
     const opening = confirmProjectTrust("/launched", "local").catch(() => "cancelled");
     await screen.findByRole("dialog");
     expect(splash.classList.contains("splash-under-dialogs")).toBe(true);

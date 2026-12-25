@@ -8,26 +8,19 @@ import { useProject } from "@/platform/project";
 import { MessagesHost } from "@/workbench/messages";
 import { WorkspaceDialogHost, showWorkspaceDialog } from "../WorkspaceDialog";
 import { openProjectWithPolicy } from "../windows";
-import { openRemoteProject } from "@/workbench/projectWindow";
 
 vi.mock("../windows", () => ({ openProjectWithPolicy: vi.fn(async () => {}) }));
-const remote = vi.hoisted(() => ({ session: null as null | { target: { kind: "ssh"; config: string } } }));
-vi.mock("@/platform/remote", () => ({ isRemoteWindow: () => !!remote.session, useRemote: { getState: () => remote } }));
-vi.mock("@/workbench/projectWindow", () => ({ openRemoteProject: vi.fn(async () => true) }));
-// The folder chooser of the host the window's commands run on (the remote machine in a remote window).
+// The folder chooser.
 vi.mock("@/platform/choosePath", () => ({ choosePaths: vi.fn(async () => []), choosePath: vi.fn(async () => null) }));
 
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.mocked(openProjectWithPolicy).mockClear();
-  vi.mocked(openRemoteProject).mockClear();
-  remote.session = null;
   vi.mocked(choosePaths).mockReset();
   vi.spyOn(commands, "projectTrustStatus").mockResolvedValue({
     status: "ok",
     data: { root: "/work", trusted: true, decided: true },
   });
-  vi.spyOn(commands, "scaffoldFreeName").mockImplementation(async (_location, base) => ({ status: "ok", data: base }));
   useProject.setState({ project: null, settings: null, lightEdit: false });
 });
 
@@ -182,22 +175,6 @@ it("uses the shared opening policy after creation from an already open project",
   fireEvent.click(screen.getByRole("button", { name: /^Create$/ }));
   await waitFor(() => expect(openProjectWithPolicy).toHaveBeenCalledWith("/work/full"));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-});
-
-it("opens a workspace created in a remote window on that window's host (#9085)", async () => {
-  remote.session = { target: { kind: "ssh", config: "box" } };
-  useProject.setState({
-    project: { root: "/srv/app", name: "app", trusted: true, isGit: false, settings: {} },
-    settings: {},
-  } as never);
-  vi.spyOn(commands, "workspaceCreate").mockResolvedValue(created("/srv/workspace"));
-  showWorkspaceDialog("create");
-  render(<WorkspaceDialogHost />);
-  expect(screen.getByLabelText("Workspace location")).toHaveValue("/srv/workspace");
-  fireEvent.click(screen.getByRole("button", { name: /^Create$/ }));
-  await waitFor(() => expect(openRemoteProject).toHaveBeenCalledWith({ kind: "ssh", config: "box" }, "/srv/workspace"));
-  expect(commands.workspaceCreate).toHaveBeenCalledWith("/srv/workspace", "Workspace", ["/srv/app"], false);
-  expect(openProjectWithPolicy).not.toHaveBeenCalled();
 });
 
 it("retains the form and linked folders when saving fails", async () => {
@@ -405,26 +382,4 @@ it("counts the projects of the existing workspace it does not name", async () =>
   const projects = ["a", "b", "c", "d", "e", "f", "g"].map((name) => `/work/${name}`);
   vi.spyOn(commands, "workspaceCreate").mockResolvedValue(existing(false, projects));
   expect(await createOverExisting()).toHaveTextContent("with these projects: a, b, c, d, e and 2 more.");
-});
-
-it("proposes a free folder next to the project and keeps a location typed meanwhile", async () => {
-  useProject.setState({
-    project: { root: "/work/frontend", name: "frontend", trusted: true, isGit: false, settings: {} },
-    settings: {},
-  } as never);
-  let answer!: (result: { status: "ok"; data: string }) => void;
-  const free = vi
-    .mocked(commands.scaffoldFreeName)
-    .mockResolvedValueOnce({ status: "ok", data: "workspace1" })
-    .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-  showWorkspaceDialog("create");
-  render(<WorkspaceDialogHost />);
-  await waitFor(() => expect(screen.getByLabelText("Workspace location")).toHaveValue("/work/workspace1"));
-  expect(free).toHaveBeenCalledWith("/work", "workspace");
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-  act(() => showWorkspaceDialog("create"));
-  fireEvent.change(screen.getByLabelText("Workspace location"), { target: { value: "/work/mine" } });
-  await act(async () => answer({ status: "ok", data: "workspace1" }));
-  expect(screen.getByLabelText("Workspace location")).toHaveValue("/work/mine");
 });

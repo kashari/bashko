@@ -3,8 +3,7 @@ import clsx from "clsx";
 import { executeAction } from "@/platform/actions";
 import { useTx } from "@/platform/i18n";
 import type { WindowTab } from "@/platform/ipc";
-import { basename, useProject } from "@/platform/project";
-import { parseRemoteLocation, targetName } from "@/platform/remote";
+import { useProject } from "@/platform/project";
 import { useWindowGroup } from "@/platform/windowGroups";
 import { showContextMenu, tooltipAttrs } from "@/ui";
 import { notifications } from "./contributions";
@@ -12,14 +11,9 @@ import { ProjectAvatar } from "./ProjectBadge";
 import { subscribeTabColors, tabColorOverride, tabColorVars, tabColorsVersion } from "./tabColors";
 import styles from "./ProjectWindowRail.module.css";
 
-const REMOTE_KIND_LABEL = { ssh: "SSH", wsl: "WSL", devContainer: "Dev Container", iroh: "P2P" } as const;
-
-/** The project window's tooltip: its path, or where a remote workspace points. */
+/** The project window's tooltip: its path. */
 function tabTooltip(tab: WindowTab, sleepingLabel: string): string {
-  const remote = tab.root ? parseRemoteLocation(tab.root) : null;
-  const base = !remote
-    ? (tab.root ?? tab.name)
-    : `${REMOTE_KIND_LABEL[remote.target.kind]}: ${tab.remoteHost || targetName(remote.target)} — ${remote.path}`;
+  const base = tab.root ?? tab.name;
   return tab.dormant ? `${base} (${sleepingLabel})` : base;
 }
 
@@ -47,8 +41,7 @@ export function ProjectWindowRail({ showNames }: { showNames: boolean }) {
   return (
     <div className={styles.rail} role="group" aria-label={tx("Project windows")}>
       {tabs.map((tab, index) => {
-        const remote = tab.root ? parseRemoteLocation(tab.root) : null;
-        const colorName = remote ? basename(remote.path) || tab.name : tab.name;
+        const colorName = tab.name;
         return (
           <button
             key={tab.label}
@@ -82,7 +75,7 @@ export function ProjectWindowRail({ showNames }: { showNames: boolean }) {
                   run: () => executeAction("window.setTabColor", tab.label),
                 },
                 { kind: "separator" },
-                ...(!tab.current && !tab.dormant && !remote
+                ...(!tab.current && !tab.dormant
                   ? [
                       {
                         label: tx("Hibernate Tab"),

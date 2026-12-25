@@ -33,57 +33,23 @@ const owners = (km: Record<string, string[]>, key: string) =>
 const shared = [
   ["navigate.gotoClass", "terminal.new"],
   ["navigate.gotoLine", "agents.focusInput", "vcs.log.focusTextFilter"],
-  [
-    "navigate.recentLocations",
-    "view.jumpToSource",
-    "project.open",
-    "debug.jumpToSource",
-    "diff.jumpToSource",
-    "find.popup.openResult",
-  ],
-  [
-    "navigate.declaration",
-    "db.goToDdl",
-    "view.jumpToSource",
-    "project.open",
-    "debug.jumpToSource",
-    "diff.jumpToSource",
-    "find.popup.openResult",
-  ],
-  ["navigate.typeHierarchy", "db.editData"],
+  ["navigate.recentLocations", "view.jumpToSource", "project.open", "diff.jumpToSource", "find.popup.openResult"],
+  ["navigate.declaration", "view.jumpToSource", "project.open", "diff.jumpToSource", "find.popup.openResult"],
   ["navigate.fileStructure", "db.goToColumn"],
   ["find.replaceInFile", "agents.findInConversation", "vcs.log.goToRef"],
   ["find.next", "find.popup.nextResult"],
   ["navigate.toggleBookmark", "vcs.log.toggleBookmark", "debug.markObject"],
   ["navigate.toggleBookmarkWithMnemonic", "vcs.log.toggleBookmarkWithMnemonic"],
   ["find.previous", "find.popup.previousResult"],
-  ["find.usages", "project.findUsages"],
-  ["code.quickDocumentation", "db.quickDoc", "debug.setValue", "vcs.changelist.edit", "vcs.shelf.rename"],
-  ["code.reformat", "project.reformatCode", "db.reformatValue", "vcs.reformatCommitMessage"],
-  ["code.optimizeImports", "project.optimizeImports"],
-  [
-    "code.deleteLine",
-    "db.duplicateSource",
-    "db.duplicateRows",
-    "project.compareWith",
-    "vcs.showDiff",
-    "vcs.log.changes.showDiff",
-    "diff.dirs.showDiff",
-    "analysis.duplicates.showDiff",
-  ],
+  ["code.quickDocumentation", "project.rename", "vcs.log.editMessage", "vcs.changelist.edit", "vcs.shelf.rename"],
+  ["code.deleteLine", "project.compareWith", "vcs.showDiff", "vcs.log.changes.showDiff", "diff.dirs.showDiff"],
   ["code.moveStatementDown", "find.field.recentSearches", "find.popup.recentSearches"],
   ["code.foldAll", "project.collapseAll", "run.collapseAllTests"],
   ["project.expandAll", "run.expandAllTests"],
-  ["refactor.rename", "project.rename", "db.rename", "vcs.changelist.edit", "vcs.log.editMessage", "vcs.shelf.rename"],
-  ["refactor.changeSignature", "db.modifyTable"],
-  ["refactor.move", "project.move"],
   ["editor.closeTab", "toolwindow.closeContent"],
   ["editor.nextTab", "db.nextResultTab"],
   ["editor.prevTab", "db.previousResultTab"],
-  ["run.rerun", "debug.rerun", "find.rerun", "usages.rerun"],
   [
-    "debug.smartStepInto",
-    "db.refresh",
     "github.refresh",
     "github.issue.refresh",
     "github.pullRequest.refresh",
@@ -91,8 +57,6 @@ const shared = [
     "vcs.log.refresh",
   ],
   [
-    "debug.runToCursor",
-    "db.refresh",
     "github.refresh",
     "github.issue.refresh",
     "github.pullRequest.refresh",
@@ -145,26 +109,9 @@ describe.each(presets)("%s", (preset, title, km, parent, mod) => {
     ["navigate.gotoClass", "Shift+T"],
     ["code.deleteLine", "D"],
     ["code.deleteToLineEnd", "Shift+Delete"],
-    ["code.showIntentions", "1"],
-    ["code.optimizeImports", "Shift+O"],
-    ["code.reformat", "Shift+F"],
     ["code.commentLine", "/"],
   ])("binds %s", (id, suffix) => {
     expect(normalized(km[id]!)).toContain(normalizeBinding(`${mod}+${suffix}`));
-  });
-
-  it("preserves official removals and platform-specific bindings", () => {
-    expect(km["navigate.declaration"]).toEqual(["F3"]);
-    expect(km["diff.nextDifference"]).toEqual(["Ctrl+F7"]);
-    expect(km["diff.prevDifference"]).toEqual(["Shift+F7"]);
-    expect(km["code.moveStatementUp"]).toEqual(["Alt+Up"]);
-    expect(km["code.moveStatementDown"]).toEqual(["Alt+Down"]);
-    for (const id of ["code.moveLineUp", "code.moveLineDown", "navigate.gotoTest", "find.replaceInPath"])
-      expect(km[id], id).toEqual([]);
-    expect(km["code.completion"]).toEqual(parent["code.completion"]);
-    expect(km["navigate.back"]).toContain("Button4");
-    expect(km["navigate.forward"]).toContain("Button5");
-    expect(km["vcs.push"]).toEqual([]);
   });
 
   it("leaves undo / redo to the focused component", () => {
@@ -202,22 +149,6 @@ describe.each(presets)("%s", (preset, title, km, parent, mod) => {
       disposers.forEach((dispose) => dispose());
     }
   });
-});
-
-it("uses the bundled Run / Debug choices rather than assuming Ctrl becomes Cmd", () => {
-  expect(normalized(eclipseWindows["run.debug"]!)).toEqual(normalized(["Alt+Shift+D", "Shift+F9"]));
-  expect(normalized(eclipseWindows["run.run"]!)).toEqual(normalized(["Alt+Shift+X", "Shift+F10"]));
-  expect(eclipseWindows["run.rerun"]).toEqual(["Ctrl+F11"]);
-  expect(owners(eclipseWindows, "F11")).toEqual([]);
-  expect(eclipseMacos["run.debug"]).toEqual(["Meta+F11"]);
-  expect(eclipseMacos["run.run"]).toEqual(["Meta+Shift+F11"]);
-  expect(eclipseMacos["run.rerun"]).toEqual([]);
-  expect(eclipseMacos["navigate.navigationBar"]).toEqual(["Alt+Meta+B"]);
-  expect(
-    Object.values(eclipseWindows)
-      .flat()
-      .some((key) => key.includes("Meta")),
-  ).toBe(false);
 });
 
 it("keeps numeric-keypad aliases working for existing presets", () => {

@@ -20,10 +20,3 @@ command = "gopls"
 initialization-options = { semanticTokens = true, vulncheck = "Imports", hints = { constantValues = true } }
 root-markers = ["go.work", "go.mod"]
 install-hint = "go install golang.org/x/tools/gopls@latest"
-
-[debugger]
-adapter = "delve"
-command = "dlv"
-args = ["dap", "--listen", "127.0.0.1:${port}"]
-transport = "tcp"
-install-hint = "go install github.com/go-delve/delve/cmd/dlv@latest"

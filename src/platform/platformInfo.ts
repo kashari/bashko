@@ -1,10 +1,9 @@
 import { create } from "zustand";
 import { commands, isTauri, type WindowButtonLayout } from "@/platform/ipc";
-import { isWebMode } from "@/platform/webBridge";
 import { guessOs } from "./osInfo";
 
 interface PlatformInfo {
-  /** `macos` | `windows` | `linux` | `web`. */
+  /** `macos` | `windows` | `linux`. */
   os: string;
   version: string | null;
   windowsBuildNumber: number | null;
@@ -33,7 +32,7 @@ export function webkitGtkAtLeast(version: string | null, major: number, minor: n
 
 export const usePlatform = create<PlatformInfo>(() => {
   const os = guessOs();
-  const desktop = isTauri() && !isWebMode();
+  const desktop = isTauri();
   return {
     os,
     version: null,
@@ -42,7 +41,7 @@ export const usePlatform = create<PlatformInfo>(() => {
     framelessTitleBar: desktop && (os === "windows" || os === "linux"),
     wayland: false,
     webkitVersion: null,
-    windowButtons: isWebMode() ? { left: [], right: [] } : DEFAULT_WINDOW_BUTTONS,
+    windowButtons: DEFAULT_WINDOW_BUTTONS,
   };
 });
 
@@ -50,16 +49,15 @@ export async function loadPlatformInfo() {
   if (!isTauri()) return;
   try {
     const info = await commands.appInfo();
-    const web = isWebMode();
     usePlatform.setState({
       os: info.platform,
       version: info.version,
       windowsBuildNumber: info.windowsBuildNumber,
-      overlayTitleBar: !web && info.platform === "macos",
-      framelessTitleBar: !web && (info.platform === "windows" || info.platform === "linux"),
-      wayland: !web && info.wayland,
-      webkitVersion: web ? null : (info.webkitVersion ?? null),
-      windowButtons: web ? { left: [], right: [] } : (info.windowButtons ?? DEFAULT_WINDOW_BUTTONS),
+      overlayTitleBar: info.platform === "macos",
+      framelessTitleBar: info.platform === "windows" || info.platform === "linux",
+      wayland: info.wayland,
+      webkitVersion: info.webkitVersion ?? null,
+      windowButtons: info.windowButtons ?? DEFAULT_WINDOW_BUTTONS,
     });
   } catch {
     /* keep the user-agent guess */

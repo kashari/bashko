@@ -189,7 +189,6 @@ describe("ideavimrc parsing", () => {
 describe(":action ids", () => {
   it("maps IdeaVim ids to Bashko ids and passes our own ids through", () => {
     expect(resolveActionId("GotoDeclaration")).toBe("navigate.declaration");
-    expect(resolveActionId("ReformatCode")).toBe("code.reformat");
     expect(resolveActionId("FindInPath")).toBe("find.inPath");
     expect(resolveActionId("SaveAs")).toBe("file.saveAs");
     expect(resolveActionId("EditorCutLineBackward")).toBe("code.cutLineBackward");
@@ -206,7 +205,6 @@ describe(":action ids", () => {
     expect(resolveActionId("MoveEditorToOppositeTabGroup")).toBe("editor.moveToOppositeGroup");
     expect(resolveActionId("OpenEditorInOppositeTabGroup")).toBe("editor.openInOppositeGroup");
     expect(resolveActionId("ManageRecentProjects")).toBe("welcome.recentProjects");
-    expect(resolveActionId("RefactoringMenu")).toBe("refactor.thisMenu");
     expect(resolveActionId("code.commentLine")).toBe("code.commentLine");
   });
 

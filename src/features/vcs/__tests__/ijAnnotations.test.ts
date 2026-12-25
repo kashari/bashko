@@ -72,7 +72,6 @@ beforeEach(() => {
     root: "/wc",
     repo: "/wc",
     roots: ["/wc"],
-    kinds: { "/wc": "subversion" },
     branch: svnRoot as never,
   });
   mocks.log.mockResolvedValue({ status: "ok", data: [] });
@@ -137,33 +136,11 @@ describe("annotations after the file changes in Subversion (SvnAnnotationIsClose
   });
 
   it("annotates again after a Git commit (the same scenario in a Git repository)", async () => {
-    useVcs.setState({ kinds: { "/wc": "git" }, branch: gitRoot("before") as never });
+    useVcs.setState({ branch: gitRoot("before") as never });
     mocks.blame.mockResolvedValue(answer("2", "-"));
     const v = await annotate("/wc/notes.txt", "alpha\nBETA");
     mocks.blame.mockResolvedValue(answer("2", "4"));
     await vcsRefreshed(gitRoot("after"));
     expect(gutter(v)).toEqual(["2", "4"]);
-  });
-
-  // A commit leaves the text as it is. BlameRefresher (blame.ts) re-annotates on a new Git
-  // `headCommit`; a Subversion root has none (`vcs_branch_info` gives only its line), so the
-  // refresh that drops the committed file from the status annotates it again.
-  it("annotates again after a commit from the IDE or a terminal (testClosedByCommitFromIdea, testClosedByExternalCommit)", async () => {
-    const modified = {
-      path: "/wc/notes.txt",
-      relPath: "notes.txt",
-      staged: null,
-      unstaged: "modified",
-      renamedFrom: null,
-    };
-    useVcs.setState({ byPath: new Map([["/wc/notes.txt", modified]]) as never });
-    mocks.blame.mockResolvedValue(answer("2", "2", "3", "-"));
-    const v = await annotate("/wc/notes.txt", "alpha\nbeta\nGAMMA\nDELTA");
-    expect(gutter(v)).toEqual(["2", "2", "3", "-"]);
-    mocks.blame.mockResolvedValue(answer("2", "2", "3", "4"));
-    // The commit: the file's change is gone from the status.
-    useVcs.setState({ byPath: new Map() });
-    await vcsRefreshed(svnRoot);
-    expect(gutter(v)).toEqual(["2", "2", "3", "4"]);
   });
 });

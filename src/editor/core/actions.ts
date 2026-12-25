@@ -193,6 +193,9 @@ import {
 import type { DocModel } from "./model/document";
 import { structure } from "@/editor/structure";
 import { tx } from "@/platform/i18n";
+import { gotoDiagnostic, showErrorDescription } from "@/editor/lsp/diagnostics";
+import { quickDocumentation } from "@/editor/lsp/hover";
+import { gotoTargets } from "@/editor/lsp/navigation";
 import { lspRequest } from "@/editor/lsp/lsp";
 import { readFileLines, withDocument } from "@/editor/lsp/files";
 import { pathToCopy } from "@/platform/copyPath";
@@ -1284,6 +1287,16 @@ export function registerEditorActions(): () => void {
       icon: "paste",
     }),
     // Copy once in the format Settings › Editor › General › Rich-Text Copy doesn't give.
+    caret("navigate.declaration", "Go to Declaration", (v) => gotoTargets(v, "definition"), {
+      category: "Navigate",
+      keywords: ["definition"],
+    }),
+    caret("navigate.nextError", "Next Highlighted Error", (v) => gotoDiagnostic(v, 1), { category: "Navigate" }),
+    caret("navigate.prevError", "Previous Highlighted Error", (v) => gotoDiagnostic(v, -1), { category: "Navigate" }),
+    caret("code.showErrorDescription", "Error Description", (v) => showErrorDescription(v), { category: "Navigate" }),
+    caret("code.quickDocumentation", "Quick Documentation", (v) => quickDocumentation(v), {
+      keywords: ["javadoc", "docs", "hover"],
+    }),
     caret("code.copyAsPlainText", "Copy as Plain Text", (v) => copyAs(v, "plain"), {
       category: "Edit",
       icon: "copy",

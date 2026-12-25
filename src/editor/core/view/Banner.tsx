@@ -3,12 +3,7 @@ import { Icon, T } from "@/ui";
 import { useEditorBanners, type EditorBanner, type EditorBannerContribution } from "@/workbench/contributions";
 import { useDocMeta } from "../model/document";
 import styles from "./EditorArea.module.css";
-import { classFileBreakpointReason } from "@/platform/classFiles";
-import { sourceOriginArchiveName, useLibrarySourceOrigin } from "@/platform/libraryOrigin";
 import { gitRevisionOf } from "@/platform/virtualDocs";
-import { tx } from "@/platform/i18n";
-import { executeAction } from "@/platform/actions";
-import { useLibrarySources } from "../librarySources";
 
 const TEXT = {
   binary: "This file appears to be binary and is shown read-only.",
@@ -41,8 +36,6 @@ export function VirtualBanner({
   description: string | null;
   path: string;
 }) {
-  const reason = classFileBreakpointReason(path);
-  const sources = useLibrarySources(path, decompiled);
   const message = decompiled
     ? path.startsWith("csharp:")
       ? "Decompiled assembly (read-only)."
@@ -50,37 +43,11 @@ export function VirtualBanner({
     : gitRevisionOf(path)
       ? "File at a Git revision (read-only)."
       : "Library source (read-only).";
-  const actions: NonNullable<EditorBanner["actions"]> = [];
-  if (sources.busy) {
-    actions.push({ label: "Cancel", run: () => void executeAction("editor.cancelSourceDownload", path) });
-  } else {
-    if (sources.download)
-      actions.push({ label: "Download Sources", run: () => void executeAction("editor.downloadSources", path) });
-    if (sources.choose)
-      actions.push({ label: "Choose Sources…", run: () => void executeAction("editor.chooseSources", path) });
-  }
-  const librarySource = !decompiled && !gitRevisionOf(path) && !path.startsWith("csharp:");
-  if (librarySource && !reason && !actions.length && !sources.message && !sources.busy) return null;
   return (
-    <Banner icon={decompiled ? "info" : "lock"} level="warning" actions={actions}>
+    <Banner icon={decompiled ? "info" : "lock"} level="warning">
       <span>
         <T>{message}</T>
-        {reason && ` ${tx(reason)}`}
       </span>
-      {sources.message && (
-        <>
-          {" "}
-          <span>{tx(sources.message)}</span>
-        </>
-      )}
-      {sources.busy && (
-        <>
-          {" "}
-          <span>
-            <T>Loading library sources…</T>
-          </span>
-        </>
-      )}
       {description && (
         <>
           {" "}
@@ -123,13 +90,6 @@ function ContributedBanner({ banner, path }: { banner: EditorBannerContribution;
   ) : null;
 }
 
-/** Decompiled-stub notice for a java-analyzer materialized cache file. */
-function MaterializedLibraryBanner({ path }: { path: string }) {
-  const origin = useLibrarySourceOrigin(path);
-  if (!origin?.decompiled) return null;
-  return <VirtualBanner path={path} decompiled={true} description={sourceOriginArchiveName(origin)} />;
-}
-
 /** Banners features contribute for `path` (`registerEditorBanner`), in order. */
 export function EditorBanners({ path }: { path: string }) {
   const map = useEditorBanners((s) => s.banners);
@@ -139,7 +99,6 @@ export function EditorBanners({ path }: { path: string }) {
   );
   return (
     <>
-      <MaterializedLibraryBanner path={path} />
       {banners.map((b) => (
         <ContributedBanner key={b.id} banner={b} path={path} />
       ))}

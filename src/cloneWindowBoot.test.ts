@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { bootCloneWindow } from "./cloneWindowBoot";
 import { useContributions } from "./workbench/contributions";
 
-vi.mock("./features/app/locale", () => ({ installLocaleSync: () => () => {} }));
 vi.mock("./features/settings/runtime", () => ({ trackRuntimeSettings: () => () => {} }));
 vi.mock("./workbench/dialogWindow", () => ({ activateDialogWindow: () => () => {} }));
 vi.mock("./features/github/clone/source", () => ({ githubCloneSource: { id: "github" } }));

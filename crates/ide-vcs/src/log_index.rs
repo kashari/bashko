@@ -80,7 +80,7 @@ impl LogIndex {
         self.db.as_ref()
     }
 
-    pub fn has_cached(&self, id: &ObjectId) -> bool {
+    pub(crate) fn has_cached(&self, id: &ObjectId) -> bool {
         self.memory.contains_key(id) || self.nodes.contains_key(id)
     }
 
@@ -160,7 +160,7 @@ impl LogIndex {
 
     /// A permanent DAG: refresh discovers only new objects, then joins arbitrary
     /// changed tips against known ancestry. Reachability is recomputed for resets/deleted refs.
-    pub fn graph(
+    pub(crate) fn graph(
         &mut self,
         repo: &gix::Repository,
         tips: &[ObjectId],
@@ -198,7 +198,7 @@ impl LogIndex {
     /// The branches whose own first-parent line reaches each commit: the spine a branch stands
     /// for, without the side branches merged into it. This is what colours the graph, so a small
     /// branch that was merged into `main` keeps its own colour instead of taking `main`'s.
-    pub fn mainline_branches_batch(
+    pub(crate) fn mainline_branches_batch(
         &mut self,
         repo: &gix::Repository,
         commits: &[ObjectId],
@@ -373,7 +373,7 @@ impl LogIndex {
         commit
     }
 
-    pub fn get_with_table(
+    pub(crate) fn get_with_table(
         &mut self,
         repo: &gix::Repository,
         id: ObjectId,

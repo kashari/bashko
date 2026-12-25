@@ -521,7 +521,7 @@ pub fn copy_merge(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive_entry_path;
+
     use ide_core::error::ErrorKind;
 
     fn put(root: &Path, path: &str, content: &[u8]) {
@@ -702,55 +702,6 @@ mod tests {
         assert_eq!(statuses(DirectoryCompareMode::SizeAndTimestamp), [D, D, D, D, E, L]);
         let mode: DirectoryCompareMode = serde_json::from_str("\"sizeAndTimestamp\"").unwrap();
         assert_eq!(mode, DirectoryCompareMode::SizeAndTimestamp);
-    }
-
-    #[test]
-    fn compares_archives_and_folders_inside_them_with_a_disk_folder() {
-        use crate::archive::tests::{write_tar_gz, write_zip};
-        let tmp = tempfile::tempdir().unwrap();
-        let (old, new) = (tmp.path().join("old.jar"), tmp.path().join("new.zip"));
-        write_zip(
-            &old,
-            &[("META-INF/MANIFEST.MF", "v1"), ("a/Same.java", "same"), ("a/Gone.java", "x"), ("crlf.txt", "a\r\n")],
-        );
-        write_zip(
-            &new,
-            &[("META-INF/MANIFEST.MF", "v2"), ("a/Same.java", "same"), ("b/New.java", "y"), ("crlf.txt", "a\n")],
-        );
-        let compare = |l: &Path, r: &Path, mode| {
-            let rows = compare_directories(l, r, mode, None, &[], &CancellationToken::new(), |_| {}).unwrap();
-            rows.into_iter().map(|r| (r.path, r.status)).collect::<BTreeMap<_, _>>()
-        };
-        use DirectoryCompareStatus::{Different as D, Equal as E, LeftOnly as L, RightOnly as R};
-        let rows = compare(&old, &new, DirectoryCompareMode::Content);
-        assert_eq!(rows["META-INF/MANIFEST.MF"], D);
-        assert_eq!(rows["META-INF"], D);
-        assert_eq!(rows["a/Same.java"], E);
-        assert_eq!(rows["a/Gone.java"], L);
-        assert_eq!(rows["b"], R);
-        assert_eq!(rows["crlf.txt"], D);
-        assert_eq!(compare(&old, &new, DirectoryCompareMode::Text)["crlf.txt"], E);
-        // `x.jar!` and a folder inside an archive work as roots too.
-        let inner =
-            compare(&archive_entry_path(&old, "a"), &archive_entry_path(&new, "a"), DirectoryCompareMode::Content);
-        assert_eq!(inner, BTreeMap::from([("Gone.java".into(), L), ("Same.java".into(), E)]));
-        // An archive against its extracted contents on disk.
-        let disk = tmp.path().join("extracted");
-        put(&disk, "META-INF/MANIFEST.MF", b"v1");
-        put(&disk, "a/Same.java", b"same");
-        put(&disk, "a/Gone.java", b"x");
-        put(&disk, "crlf.txt", b"a\r\n");
-        let rows = compare(&crate::archive_root(&old), &disk, DirectoryCompareMode::Content);
-        assert!(rows.values().all(|s| *s == E), "{rows:?}");
-        // Gzip'd tars are archives as well.
-        let tgz = tmp.path().join("pkg.tar.gz");
-        write_tar_gz(&tgz, &[("pkg/src/lib.zig", "pub fn a() {}"), ("pkg/build.zig", "x")]);
-        let zip = tmp.path().join("pkg.zip");
-        write_zip(&zip, &[("pkg/src/lib.zig", "pub fn b() {}"), ("pkg/build.zig", "x")]);
-        let rows = compare(&tgz, &zip, DirectoryCompareMode::Content);
-        assert_eq!((rows["pkg/src/lib.zig"], rows["pkg/build.zig"]), (D, E));
-        assert!(is_archive_comparison_root(&old) && is_archive_comparison_root(&archive_entry_path(&old, "a")));
-        assert!(!is_archive_comparison_root(&disk));
     }
 
     #[test]

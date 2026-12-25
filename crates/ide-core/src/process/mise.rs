@@ -1,8 +1,6 @@
 //! Windows mise shims can expand even a short PATH past cmd.exe's limit.
 
-use super::{
-    exceeds_windows_cmd_limit, executable_names, find_executable_in, host_var_os, host_var_os_in, npm_cmd_shim,
-};
+use super::{exceeds_windows_cmd_limit, executable_names, find_executable_in, host_var_os, host_var_os_in};
 use crate::CancellationToken;
 use crate::cli_process::{CliTool, Decoding};
 use crate::version_managers::{MISE, managers_with};
@@ -152,7 +150,7 @@ fn mise_launch_target(
 fn npm_program(wrapper: &Path, shims: &Path, path: &str) -> Option<MiseProgram> {
     let mut text = String::new();
     std::fs::File::open(wrapper).ok()?.take(16 * 1024).read_to_string(&mut text).ok()?;
-    let (entry, mut prefix_args) = npm_cmd_shim(&text)?;
+    let (entry, mut prefix_args) = super::npm_cmd_shim(&text)?;
     let dir = wrapper.parent()?;
     let entry = resolve_npm_entry(&dir.join(entry))?;
     if entry.starts_with(shims) {
@@ -273,47 +271,6 @@ mod tests {
         assert_eq!(program.executable, node);
         let entry = crate::canonicalize(&entry).unwrap();
         assert_eq!(program.prefix_args, vec![entry.to_str().unwrap().to_owned()]);
-    }
-
-    #[test]
-    fn parses_npm_node_invocations_only() {
-        let parse = npm_cmd_shim;
-        assert_eq!(
-            parse(r#""%dp0%\node.exe" --no-warnings "%dp0%\node_modules\some tool\cli.js" %*"#),
-            Some(("node_modules/some tool/cli.js".into(), vec!["--no-warnings".into()]))
-        );
-        assert_eq!(parse(r#""%_prog%" "%dp0%\..\pkg\bin\tool" %*"#), Some(("../pkg/bin/tool".into(), vec![])));
-        assert_eq!(
-            parse(concat!(
-                r#""%~dp0\node.exe" "%~dp0\..\.mise\pkg@1.0\node_modules\pkg\bin\cli.js" %* "#,
-                r#"|| node "%~dp0\..\.mise\pkg@1.0\node_modules\pkg\bin\cli.js" %*"#
-            )),
-            Some(("../.mise/pkg@1.0/node_modules/pkg/bin/cli.js".into(), vec![]))
-        );
-        assert_eq!(
-            parse(concat!(
-                "@IF EXIST \"%~dp0\\node.exe\" (\r\n",
-                "  \"%~dp0\\node.exe\"  \"%~dp0\\..\\pkg\\bin\\tool\" %*\r\n",
-                ") ELSE (\r\n",
-                "  @SETLOCAL\r\n",
-                "  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n",
-                "  node  \"%~dp0\\..\\pkg\\bin\\tool\" %*\r\n",
-                ")\r\n",
-            )),
-            Some(("../pkg/bin/tool".into(), vec![]))
-        );
-        assert_eq!(
-            parse(r#"  @node --no-warnings "%~dp0..\pkg\bin\cli.cjs" %*"#),
-            Some(("../pkg/bin/cli.cjs".into(), vec!["--no-warnings".into()]))
-        );
-        assert_eq!(parse(r#""python" "%dp0%\script.py" %*"#), None);
-        assert_eq!(parse(r#""%_prog%" "%dp0%\cli.js" extra %*"#), None);
-        assert_eq!(parse(r#""%_prog%" "%dp0%\%file%" %*"#), None);
-        assert_eq!(parse(r#""%_prog%" "%dp0%\cli.js" & echo %*"#), None);
-        assert_eq!(parse(r#"setup.exe & node "%~dp0\cli.js" %*"#), None);
-        assert_eq!(parse(r#"other.exe || node "%~dp0\cli.js" %*"#), None);
-        assert_eq!(parse(r#""%~dp0\node.exe" "%~dp0\a.js" %* || node "%~dp0\b.js" %*"#), None);
-        assert_eq!(parse(r#""C:\other\node.exe" "%dp0%\cli.js" %*"#), None);
     }
 
     #[test]

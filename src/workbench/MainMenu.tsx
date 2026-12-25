@@ -10,11 +10,10 @@ import { usePlatform } from "@/platform/platformInfo";
 import { keyboardDispatchSuspended, letterOf } from "@/platform/keymap";
 import { isImeKey } from "@/platform/ime";
 import { hiddenMenuEntries, useWorkflowSettings } from "@/platform/workflowSettings";
-import { useOtherVcsRoots } from "@/platform/gitEnabled";
 import { Icon, MenuList, Popup, mnemonicIndex, type MenuItem } from "@/ui";
 import { useChromeIconSize } from "@/ui/density";
 import menuStyles from "@/ui/Menu.module.css";
-import { javaFileNameOf, menuLabelParams } from "./menuLabels";
+import { menuLabelParams } from "./menuLabels";
 import styles from "./TitleBar.module.css";
 import { toolbarMenuWidth } from "./toolbarLabelWidth";
 
@@ -144,7 +143,7 @@ function withoutHidden(nodes: MenuNode[], hidden: readonly string[]): MenuNode[]
 
 async function loadMenus(): Promise<Submenu[]> {
   const model: MenuNode[] = await commands.menuModel().catch(() => []);
-  return withoutHidden(model, hiddenMenuEntries(undefined, useOtherVcsRoots.getState().present))
+  return withoutHidden(model, hiddenMenuEntries())
     .filter(isSubmenu)
     .filter((menu) => showsMenu(menu.id));
 }
@@ -171,9 +170,7 @@ export function MainMenu({ row = false, ...props }: MainMenuProps) {
 
 function MainMenuBar({ merged, row, onExpandedChange }: MainMenuProps & { merged: boolean; row: boolean }) {
   useI18n((s) => s.locale);
-  useContextKeys((s) => javaFileNameOf(s.editorPath));
   const gitEnabled = useWorkflowSettings((w) => w.vcs.git.enabled);
-  const otherVcs = useOtherVcsRoots((s) => s.present);
   const iconSize = useChromeIconSize();
   const supportsMnemonics = usePlatform((s) => s.os === "windows" || s.os === "linux");
   const mnemonicsEnabled = useProject((s) => s.settings?.appearance?.menuMnemonics !== false);
@@ -218,7 +215,7 @@ function MainMenuBar({ merged, row, onExpandedChange }: MainMenuProps & { merged
     return () => {
       disposed = true;
     };
-  }, [merged, row, gitEnabled, otherVcs]);
+  }, [merged, row, gitEnabled]);
   useEffect(() => {
     if (open === null) return;
     let disposed = false;

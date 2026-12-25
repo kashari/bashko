@@ -64,7 +64,7 @@ impl Template {
     }
 
     /// Appends the replacement for the match in `caps`; a group that took no part in it is empty.
-    pub fn expand(&self, caps: &RegexCaptures, haystack: &[u8], out: &mut Vec<u8>) {
+    pub(crate) fn expand(&self, caps: &RegexCaptures, haystack: &[u8], out: &mut Vec<u8>) {
         for part in &self.0 {
             match part {
                 Part::Text(text) => out.extend_from_slice(text.as_bytes()),

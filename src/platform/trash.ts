@@ -1,5 +1,4 @@
 import { commands, IpcError, isTauri } from "@/platform/ipc";
-import { commandSession } from "@/platform/hostCommands";
 
 /**
  * `trash`: Delete moves items to the Trash and asks before deleting permanently. `none`: the host
@@ -8,14 +7,13 @@ import { commandSession } from "@/platform/hostCommands";
  */
 export type TrashSupport = "trash" | "none" | "unknown";
 
-let known: { session: ReturnType<typeof commandSession>; result: Promise<TrashSupport> } | null = null;
+let known: { session: null; result: Promise<TrashSupport> } | null = null;
 
 /** The Trash of the host that runs this window's file commands (the server in a remote window). */
 export function hostTrash(): Promise<TrashSupport> {
   // Plain-browser development keeps its files in memory (`projectFs`), where Undo brings them back.
   if (!isTauri()) return Promise.resolve("trash");
-  const session = commandSession();
-  if (known?.session === session) return known.result;
+  if (known?.session === null) return known.result;
   const result = Promise.resolve()
     .then(() => commands.fsHasTrash())
     .then((has): TrashSupport => (has ? "trash" : "none"))
@@ -23,7 +21,7 @@ export function hostTrash(): Promise<TrashSupport> {
       if (known?.result === result) known = null;
       return "unknown";
     });
-  known = { session, result };
+  known = { session: null, result };
   return result;
 }
 

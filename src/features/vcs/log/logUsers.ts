@@ -44,7 +44,7 @@ export function knownLogUsers(repo: string | null): readonly string[] {
   return known.get(key(repo))?.users ?? [];
 }
 
-/** `Name <email>` split in two; a Subversion author has no email. */
+/** `Name <email>` split in two. */
 function parseIdentity(identity: string): { name: string; email: string } {
   const m = /^(.*?)\s*<([^<>]*)>$/.exec(identity.trim());
   return m ? { name: m[1]!.trim(), email: m[2]!.trim() } : { name: identity.trim(), email: "" };

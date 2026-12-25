@@ -1,11 +1,8 @@
 import { showBackgroundTasks } from "./StatusBar";
 import { executeAction, getAction, registerActions } from "@/platform/actions";
-import { tx } from "@/platform/i18n";
-import { call, commands, isCancelled, isTauri, type RemoteTarget } from "@/platform/ipc";
-import { projectLocation, useRemote } from "@/platform/remote";
-import { choosePath } from "@/platform/choosePath";
+import { call, commands, isCancelled, isTauri } from "@/platform/ipc";
 import { confirmProjectTrust } from "@/platform/projectTrust";
-import { closeProject, confirmLeaveProject, dirname, openProject, useProject } from "@/platform/project";
+import { closeProject, confirmLeaveProject, openProject, useProject } from "@/platform/project";
 import { runSearchFieldCommand, showContextMenu } from "@/ui";
 import { showCustomizeToolbar } from "./MainToolbarDialog";
 import { showQuickSwitch } from "./quickSwitch";
@@ -16,9 +13,8 @@ import { toggleTheme } from "./theme";
 import { INDEX_TASK_ID, cancelTask, canCancel, useTasks } from "./tasks";
 import { maybeEditorService, showStatusInfo } from "./contributions";
 import { toggleStatusWidget } from "./statusBarWidgets";
-import { openRemoteProject } from "./projectWindow";
 
-export async function openProjectDialog() {
+async function openProjectDialog() {
   if (!isTauri()) {
     notify({
       level: "warning",
@@ -27,9 +23,6 @@ export async function openProjectDialog() {
     });
     return;
   }
-  const target = useRemote.getState().session?.target;
-  // A dev container's window stays with the folder its container was built for.
-  if (target && target.kind !== "devContainer") return openRemoteFolderDialog(target);
   const { open } = await import("@/platform/dialog");
   const defaultPath = useProject.getState().settings?.general?.defaultProjectDirectory?.trim() || undefined;
   const picked = await open({ directory: true, multiple: false, title: "Open Folder", defaultPath });
@@ -44,23 +37,6 @@ export async function openProjectDialog() {
     await confirmProjectTrust(path, "local");
     if (!(await confirmLeaveProject())) return;
     await openProject(path);
-  } catch (e) {
-    if (isCancelled(e)) return;
-    notify({ level: "error", title: "Could not open project", body: e instanceof Error ? e.message : String(e) });
-  }
-}
-
-/** Open… in a Remote Development window browses its host, starting beside the current project. */
-async function openRemoteFolderDialog(target: RemoteTarget) {
-  const root = useProject.getState().project?.root;
-  const path = await choosePath({
-    directory: true,
-    title: tx("Open Folder"),
-    defaultPath: root && dirname(root),
-  });
-  if (!path) return;
-  try {
-    await openRemoteProject(target, path);
   } catch (e) {
     if (isCancelled(e)) return;
     notify({ level: "error", title: "Could not open project", body: e instanceof Error ? e.message : String(e) });
@@ -97,7 +73,7 @@ export function registerShellActions(): () => void {
       when: "projectOpen",
       run: async ({ arg }) => {
         // A paired phone confirms one location. The window may have switched since then.
-        const current = () => projectLocation(useProject.getState().project?.root);
+        const current = () => useProject.getState().project?.root ?? null;
         const target = current();
         if (!target || (typeof arg === "string" && arg !== target)) return;
         if (!(await confirmLeaveProject(false, arg === target))) return;

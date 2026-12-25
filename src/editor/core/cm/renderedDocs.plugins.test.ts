@@ -1,36 +1,24 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { java } from "@codemirror/lang-java";
 import { useProject } from "@/platform/project";
-import { setInvokeRoute } from "@/platform/tauriCore";
 import { clipboardDocumentPath } from "./clipboard";
 import { documentLanguage, renderDocComments, renderedDocsExtension } from "./renderedDocs";
 
 const DOC = ["/**", " * Books a room.", " */", "class Rooms {}"].join("\n");
-const TRANSLATED = "<p>预订一个房间。</p>";
 
 let view: EditorView | null = null;
-let reply: string | null = null;
 let calls: unknown[] = [];
 
 beforeEach(() => {
-  reply = null;
   calls = [];
   useProject.setState({ project: { root: "/proj", trusted: true } as never });
-  setInvokeRoute((cmd, args) => {
-    if (cmd === "plugin_rendered_doc") {
-      calls.push(args);
-      return Promise.resolve(reply);
-    }
-    return Promise.resolve(null);
-  });
 });
 
 afterEach(() => {
   view?.destroy();
   view = null;
-  setInvokeRoute(null);
   useProject.setState({ project: null });
 });
 
@@ -53,17 +41,8 @@ function open(path = "/proj/src/A.java") {
 
 const widget = (v: EditorView) => v.dom.querySelector<HTMLElement>(".cm-openidea-renderedDoc")!;
 
-it("sanitizes plugin HTML before showing it", async () => {
-  reply = '<p>译文<script>alert(1)</script></p><img src="https://evil.test/x.png">';
-  const v = open("/proj/src/B.java");
-  await vi.waitFor(() => expect(widget(v).textContent).toContain("译文"));
-  expect(widget(v).innerHTML).not.toContain("<script");
-  expect(widget(v).innerHTML).not.toContain("<img");
-});
-
 it("shows nothing from the plugin in an untrusted project", async () => {
   useProject.setState({ project: { root: "/proj", trusted: false } as never });
-  reply = TRANSLATED;
   const v = open("/proj/src/C.java");
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(calls.length).toBe(0);

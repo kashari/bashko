@@ -20,7 +20,7 @@ import {
   type Text,
 } from "@codemirror/state";
 import { findChangedRanges } from "@/editor/core/cm/find";
-import { foldedRanges, foldState, syntaxTree } from "@codemirror/language";
+import { foldedRanges, foldState } from "@codemirror/language";
 import { LINE_INSET } from "@/editor/core/cm/lineInset";
 import {
   closeHoverTooltips,
@@ -34,21 +34,16 @@ import {
   type Tooltip,
   type ViewUpdate,
 } from "@codemirror/view";
-import { Channel } from "@tauri-apps/api/core";
 import {
   call,
   commands,
   isCancelled,
-  nextRequestId,
-  type DocId,
   type GotoKind,
   type Highlight,
   type Location,
   type OutlineItem,
   type Pos,
-  type RequestId,
   type SymbolKind,
-  type WebReferenceKind,
 } from "@/platform/ipc";
 import {
   CONTRIBUTED_DEFINITION,
@@ -64,7 +59,6 @@ import {
 import { structure } from "@/editor/structure";
 import { executeAction } from "@/platform/actions";
 import { basename, relativePath, useProject } from "@/platform/project";
-import { materializedLibraryContainer } from "@/platform/libraryOrigin";
 import { fileIconName } from "@/ui";
 import {
   NO_SERVER,
@@ -77,44 +71,28 @@ import {
   viaWorkingCopy,
   workingCopyTarget,
 } from "./lsp";
-import { offsetToPos, offsetsToRange, rangeContains, rangeToOffsets } from "./positions";
-import { componentRegistration, globalComponentRegistration, tagNameAt } from "./vueComponentRegistration";
-import { cancelRequest, streamSearch } from "@/platform/textSearch";
+import { offsetToPos, rangeToOffsets } from "./positions";
 import { javaPackageAt, javaPackageDir } from "./javaPackageNavigation";
 import { propertyKeyAt, propertyKeyTargets } from "./propertyKeyNavigation";
 import {
   SYNTAX_NOTE,
   declarationFallback,
   identifierText,
-  importedClassDefinitions,
   indexDefinitions,
   isDeclarationName,
   isSelfTarget,
   localHighlights,
-  projectIndexDefinitions,
-  usageRole,
   type DeclarationTarget,
 } from "./syntaxFallback";
 import { showHint, showPendingHint } from "./hint";
 import { outsideProjectReason } from "./outsideProject";
-import { caretAnchor, openPopup, updatePopup, type ListPopupItem } from "./popupStore";
+import { caretAnchor, openPopup, type ListPopupItem } from "./popupStore";
 import { phpTypeName, readManyFileLines, targetLabel, withDocument } from "./files";
-import {
-  documentLinks,
-  followReference,
-  fragmentOffset,
-  knownLinks,
-  linkReference,
-  referenceAt,
-  textReference,
-} from "./links";
 import { featureBackoff } from "./availability";
-import { foregroundStarted } from "./foreground";
 import { requestHover, showPhpConstructDocumentation } from "./hover";
+import { followReference, fragmentOffset, referenceAt, textReference } from "./links";
 import { declarationSummary, renderCode } from "./markdown";
 import { enclosingType } from "@/editor/navigation/lineMarkers";
-import { projectPythonHierarchy, pythonImplementationTargets } from "@/editor/navigation/pythonHierarchy";
-import { importBindings } from "@/editor/navigation/inheritanceGraph";
 import { editorPrefs } from "@/platform/editorSettings";
 import { isVirtualUri, virtualContainer } from "@/platform/virtualDocs";
 import { isAddCaretGesture, isRectangularSelectionGesture } from "@/editor/core/cm/multiCaret";
@@ -128,7 +106,6 @@ import {
 } from "@/platform/navigationModifier";
 import { create } from "zustand";
 import { tx } from "@/platform/i18n";
-import { cssVariableAt, STYLESHEETS } from "./cssVariables";
 import {
   CONFIGURATION_NAVIGATION_MAX_AGE,
   configurationNavigationRevision,
@@ -145,89 +122,15 @@ export async function navigateTo(loc: Location) {
   await openCodeLocation(loc.path, { line: loc.range.start.line, col: loc.range.start.col });
 }
 
-const CLANGD_LANGUAGES = new Set(["c", "cpp", "objective-c", "objective-cpp"]);
-const CLANGD_SYNTAX_NOTE = "Based on syntax and the project index";
-const C_HEADER = /\.(?:h|hh|hpp|hxx|h\+\+)$/i;
-
-/** `pki_check_bin` for `.../pki_check_bin.h`: the stem a source counterpart shares. */
-function fileStem(path: string): string {
-  const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
-  const dot = name.lastIndexOf(".");
-  return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
-}
-
-/**
- * `pki_check_bin.c` for `pki_check_bin.h`, or every source when no stem matches: the same
- * declaration can be implemented in another component (a kernel tree holds many copies).
- */
-function counterpartSources(header: string, sources: readonly DeclarationTarget[]): readonly DeclarationTarget[] {
-  const stem = fileStem(header);
-  const own = sources.filter((l) => fileStem(l.path) === stem);
-  return own.length ? own : sources;
-}
-
-/**
- * Header definitions that implement the name for the caret. A `static inline` function is
- * implemented in a header, and same-named inline functions live in unrelated headers: the
- * server's target header, the caret's own file and their stems name the right one.
- */
-function relatedHeaderDefinitions(
-  path: string,
-  targets: readonly DeclarationTarget[],
-  headers: readonly DeclarationTarget[],
-): readonly DeclarationTarget[] {
-  const paths = new Set([path, ...targets.map((l) => l.path)]);
-  const exact = headers.filter((l) => paths.has(l.path));
-  if (exact.length) return exact;
-  const stems = new Set([...paths].filter((p) => C_HEADER.test(p)).map(fileStem));
-  return headers.filter((l) => stems.has(fileStem(l.path)));
-}
-
-const IMPLEMENTATION_KINDS = new Set(["function", "method", "constructor"]);
-
-/** Function definitions first; macros only when the name has no function implementation. */
-function implementationDefinitions(definitions: readonly DeclarationTarget[]): readonly DeclarationTarget[] {
-  const functions = definitions.filter((l) => l.kind === undefined || IMPLEMENTATION_KINDS.has(l.kind));
-  return functions.length ? functions : definitions;
-}
-
-/** One target per file: conditional branches (`#ifdef` / `#else`) define the same function twice. */
-function onePerFile(locs: readonly DeclarationTarget[]): DeclarationTarget[] {
-  const seen = new Set<string>();
-  return locs.filter((l) => {
-    if (seen.has(l.path)) return false;
-    seen.add(l.path);
-    return true;
-  });
-}
-
-/** `#include` names written in `text`. */
-function includeNames(text: Text): string[] {
-  const out: string[] = [];
-  for (let line = 1; line <= text.lines; line++) {
-    const name = /^\s*#\s*include\s*[<"]([^>"]+)[>"]/.exec(text.line(line).text)?.[1];
-    if (name) out.push(name.replace(/\\/g, "/"));
-  }
-  return out;
-}
-
-/** Whether `path` is a header the current file includes (`<linux/compat.h>` -> `.../include/linux/compat.h`). */
-function fromIncludedHeader(path: string, includes: readonly string[]): boolean {
-  const normalized = path.replace(/\\/g, "/");
-  return includes.some((include) => normalized.endsWith(`/${include}`) || normalized === include);
-}
-
 const NOT_FOUND: Record<GotoKind, string> = {
   definition: "Cannot find declaration to go to",
   declaration: "Cannot find declaration to go to",
-  implementation: "No implementations found",
   typeDefinition: "Cannot find type declaration",
 };
 
 const TITLES: Record<GotoKind, string> = {
   definition: "Choose Declaration",
   declaration: "Choose Declaration",
-  implementation: "Choose Implementation",
   typeDefinition: "Choose Type Declaration",
 };
 
@@ -250,8 +153,6 @@ function tailPath(path: string, keep = 2): string {
 /** The `path:line` after a chooser row's name: project-relative, or a `…`-tail outside the project. */
 function chooserWhere(root: string, path: string, line: number): string {
   if (isVirtualUri(path)) return `${virtualContainer(path)}:${line}`;
-  const container = materializedLibraryContainer(path);
-  if (container) return `${container}:${line}`;
   const p = relativePath(root, path);
   return `${p === path ? tailPath(p) : p}:${line}`;
 }
@@ -385,98 +286,12 @@ export async function locationItems(
 
 /** "Choose Implementation of foo (3 found)". */
 export function chooserTitle(kind: GotoKind, name: string | null, count: number, fromSyntax = false): string {
-  if (kind === "implementation" && !fromSyntax)
-    return name ? tx`Choose Implementation of ${name} (${count} found)` : tx`Choose Implementation (${count} found)`;
   return `${TITLES[kind]}${name ? ` of ${name}` : ""} (${count} found${fromSyntax ? ", based on syntax" : ""})`;
-}
-
-/** The chooser's title while the server is still searching for more. */
-function searchingTitle(name: string | null, count: number): string {
-  return name
-    ? tx`Choose Implementation of ${name} (${count} found, searching…)`
-    : tx`Choose Implementation (${count} found, searching…)`;
 }
 
 function nameAt(view: EditorView, offset: number): string | null {
   const word = navigationWord(view, offset);
   return word ? view.state.sliceDoc(word.from, word.to) : null;
-}
-
-/**
- * Go to Implementation whose chooser opens with the implementations the server finds first
- * (Java: the project's) while it searches on (the dependencies'), and fills in when it ends.
- * Closing the chooser cancels the search.
- */
-function streamedImplementations(view: EditorView, offset: number, onOpen: () => void, superseded: () => boolean) {
-  const name = nameAt(view, offset);
-  let current: RequestId | null = null;
-  let finished = false;
-  let opened = false;
-  let closed = false;
-  let first: DeclarationTarget[] = [];
-  let showing: Promise<void> = Promise.resolve();
-  return {
-    request(doc: DocId, pos: Pos): Promise<DeclarationTarget[]> {
-      const request = (current = nextRequestId());
-      finished = false;
-      const channel = new Channel<Location[]>();
-      channel.onmessage = (locs) => {
-        if (finished || opened || current !== request || !locs.length || superseded()) return;
-        opened = true;
-        first = dedupeLocations(locs);
-        showing = locationItems(first, true).then((items) => {
-          // All of them arrived meanwhile: shown as usual.
-          if (finished || superseded()) {
-            opened = false;
-            return;
-          }
-          openPopup({
-            kind: "list",
-            anchor: caretAnchor(view, offset),
-            targetKind: "implementation",
-            title: searchingTitle(name, first.length),
-            busy: true,
-            items,
-            pin: pinToFind(name ?? "", first),
-            onClose: () => {
-              closed = true;
-              if (!finished) void commands.cancelRequest(request).catch(() => {});
-            },
-          });
-          onOpen();
-        });
-      };
-      return lspRequest(() => commands.lspGotoImplementation(request, doc, pos, channel)).finally(() => {
-        finished = true;
-      });
-    },
-    /** Whether the chooser opened with the first ones (and so the search's result goes there). */
-    async opened(): Promise<boolean> {
-      await showing;
-      return opened;
-    },
-    /** Fills the opened chooser with all of them, after those it shows. */
-    async complete(locs: readonly DeclarationTarget[]) {
-      if (closed || superseded()) return;
-      const all = dedupeLocations([...first, ...locs]);
-      const items = await locationItems(all, true);
-      if (closed || superseded()) return;
-      updatePopup("list", {
-        title: chooserTitle("implementation", name, all.length),
-        busy: false,
-        items,
-        pin: pinToFind(name ?? "", all),
-      });
-    },
-  };
-}
-
-/** Pin button of the targets chooser: the targets as a Find tool window tab (code-insight). */
-export function pinToFind(symbol: string, locations: readonly Location[], note?: string) {
-  return {
-    label: "Open in Find Tool Window",
-    run: () => void executeAction("find.showUsageResults", note ? { symbol, locations, note } : { symbol, locations }),
-  };
 }
 
 /** When each editor's document last changed (`performance.now()`). */
@@ -536,21 +351,16 @@ export async function gotoTargets(view: EditorView, kind: GotoKind, at?: number)
   // can take as long as the server's answer.
   const done = showPendingHint(view, tx`Finding navigation target…`);
   pendingGestureHints.set(view, done);
-  const navigated = foregroundStarted();
   try {
-    await gotoResolved(view, kind, at ?? view.state.selection.main.head, superseded, done);
+    await gotoResolved(view, kind, at ?? view.state.selection.main.head, superseded);
   } finally {
-    navigated();
     done();
     if (pendingGestureHints.get(view) === done) pendingGestureHints.delete(view);
   }
 }
 
-/** Hands a gesture on a declaration to Show Usages, whose own hint and popup report its search. */
-function showUsagesInstead(done: () => void) {
-  done();
-  return executeAction("find.showUsages");
-}
+/** The caret is on the declaration itself: nowhere to go. */
+const ALREADY_THERE = "This is the declaration";
 
 /** Whether the caret is on the name of a declaration, by the syntax tree (no language server wait). */
 async function onDeclarationName(view: EditorView, offset: number): Promise<boolean> {
@@ -559,12 +369,6 @@ async function onDeclarationName(view: EditorView, offset: number): Promise<bool
   const pos = offsetToPos(view.state.doc, offset);
   const at = await structure.nodeAt(doc.doc, { start: pos, end: pos }).catch(() => null);
   return isDeclarationName(at);
-}
-
-/** Whether the caret is on a function call, not a declaration whose self-target is legitimate. */
-async function onCallName(doc: EditorDocContext, pos: Pos): Promise<boolean> {
-  const at = await structure.nodeAt(doc.doc, { start: pos, end: pos }).catch(() => null);
-  return usageRole(at) === "call";
 }
 
 /**
@@ -603,339 +407,7 @@ export function outlineMethods(items: readonly OutlineItem[], name: string): Out
   return out;
 }
 
-/** A C-family member must come from its receiver's type, not a project-wide bare-name lookup. */
-async function onMemberName(doc: EditorDocContext, pos: Pos): Promise<boolean> {
-  const at = await structure.nodeAt(doc.doc, { start: pos, end: pos }).catch(() => null);
-  return at?.node.kind === "field_identifier" || at?.node.kind === "property_identifier";
-}
-
-/**
- * Go to Implementation targets for Python from the IDE's inheritance graph: its servers
- * declare no type hierarchy and analyse one root, so the graph also knows the attached
- * dependency project's implementations.
- */
-async function pythonImplementations(doc: EditorDocContext, pos: Pos): Promise<DeclarationTarget[]> {
-  if (doc.language !== "python") return [];
-  const outline = (path: string) =>
-    path === doc.path
-      ? lspRequest(() => commands.docOutline(doc.doc))
-      : withDocument(path, (d) => lspRequest(() => commands.docOutline(d)));
-  const hierarchy = await projectPythonHierarchy().catch(() => null);
-  if (!hierarchy) return [];
-  return pythonImplementationTargets(hierarchy, doc.path, pos, outline).catch(() => []);
-}
-
-/**
- * Asks for the declaration at `offset`, dropping the target under the caret. Called when Go to
- * Implementation finds nothing: the jump then ends on the declaration, as in IDEA.
- */
-async function implementationFallbackTargets(
-  view: EditorView,
-  offset: number,
-  path: string,
-  pos: Pos,
-): Promise<readonly DeclarationTarget[]> {
-  const declaration = await requestNavigation(view, offset, "definition", true).catch(() => []);
-  const targets = declaration.filter((l) => !isSelfTarget([l], path, pos));
-  const doc = docOf(view);
-  if (!doc || !CLANGD_LANGUAGES.has(doc.language)) return targets;
-  // A header target can be a declaration, not an implementation: a `static inline`
-  // function is implemented in a header, and clangd may answer its prototype anyway.
-  const headerTargets = targets.length > 0 && targets.every((l) => C_HEADER.test(l.path));
-  if (targets.length && !headerTargets) return targets;
-  // Without a compilation database clangd only sees this header. Look the name up in the
-  // project index for a definition; never offer another header declaration.
-  const name = nameAt(view, offset) ?? (offset > 0 ? nameAt(view, offset - 1) : null);
-  if (!name) return targets;
-  const indexed = await projectIndexDefinitions(path, name, "call", true).catch(() => []);
-  const definitions = implementationDefinitions(indexed.filter((l) => !isSelfTarget([l], path, pos)));
-  // The server's own target already carries a body (a static inline definition): keep it.
-  const targetDefinitions = definitions.filter((l) =>
-    targets.some((t) => t.path === l.path && t.range.start.line === l.range.start.line),
-  );
-  if (targetDefinitions.length) return targetDefinitions;
-  // A `static inline` function is implemented by the header itself, which wins over a
-  // same-named function in a source file.
-  const headers = definitions.filter((l) => C_HEADER.test(l.path));
-  const related = onePerFile(relatedHeaderDefinitions(path, targets, headers));
-  if (related.length) return related;
-  // No server answer and no stem counterpart: the header the file includes is the one the
-  // compiler sees (`<linux/compat.h>` for `net/core/sock.c`), not an arch's copy.
-  const includes = includeNames(view.state.doc);
-  const included = onePerFile(headers.filter((l) => fromIncludedHeader(l.path, includes)));
-  if (included.length) return included;
-  // The caret's own header names the source that implements it: its stem picks that source
-  // among same-name definitions elsewhere instead of turning the jump into a chooser.
-  const sources = definitions.filter((l) => !C_HEADER.test(l.path));
-  if (sources.length) return C_HEADER.test(path) ? counterpartSources(path, sources) : sources;
-  const others = onePerFile(headers);
-  return others.length ? others : targets;
-}
-
-/** Whether `line` (0-based) of `text` is an import statement. */
-function isImportLine(text: Text, line: number): boolean {
-  return line < text.lines && /^\s*(from|import)\s/.test(text.line(line + 1).text);
-}
-
-/**
- * The declaration of a name this file imports, from the project index. A server that analyses
- * only its own root answers the import statement instead, and an attached dependency project
- * is outside that root — the import names the module the declaration lives in.
- */
-async function importedDeclarationTargets(
-  view: EditorView,
-  doc: EditorDocContext,
-  name: string,
-): Promise<DeclarationTarget[]> {
-  const binding = importBindings(view.state.doc.toString().split("\n")).get(name);
-  if (!binding) return [];
-  const module = await moduleFile(doc, binding.module).catch(() => null);
-  if (!module) return [];
-  const found = await indexDefinitions(doc.path, binding.name).catch(() => []);
-  const inModule = found.filter((t) => t.path === module.path);
-  return inModule.length ? inModule : [module];
-}
-
-/** Replaces a server answer that is only this file's import line with the declaration it binds. */
-async function withImportedDeclaration(
-  view: EditorView,
-  doc: EditorDocContext,
-  offset: number,
-  locs: DeclarationTarget[],
-): Promise<DeclarationTarget[]> {
-  const only = locs[0];
-  if (locs.length !== 1 || !only || only.path !== doc.path || !isImportLine(view.state.doc, only.range.start.line))
-    return locs;
-  // A caret placed on the import itself already has an answer: the module (or the submodule)
-  // the statement names, handled below.
-  if (importedModulePath(view, offset)) return locs;
-  const name = nameAt(view, offset);
-  const resolved = name ? await importedDeclarationTargets(view, doc, name) : [];
-  return resolved.length ? resolved : locs;
-}
-
-/** What follows a type in a declaration (`Svc svc`, `List<Svc> all`, `Svc[] all`): the declared name. */
-const DECLARED_AFTER_TYPE = /^(?:\s*[<,][^()=;]*>)?[>[\]\s]*\s(?!(?:as|extends|implements|in|instanceof)\b)[A-Za-z_$]/;
-
-/**
- * groovy-language-server doesn't read Java sources, so a class declared in one has no answer; and
- * the type in `Svc svc` is answered with the field itself. Both mean the class.
- */
-async function withGroovyClass(
-  view: EditorView,
-  doc: EditorDocContext,
-  offset: number,
-  locs: DeclarationTarget[],
-): Promise<DeclarationTarget[]> {
-  const pos = offsetToPos(view.state.doc, offset);
-  const word = navigationWord(view, offset);
-  if (!word || !locs.every((l) => isSelfTarget([l], doc.path, pos))) return locs;
-  const line = view.state.doc.lineAt(word.to);
-  if (locs.length && !DECLARED_AFTER_TYPE.test(line.text.slice(word.to - line.from))) return locs;
-  const name = view.state.sliceDoc(word.from, word.to);
-  const classes = await importedClassDefinitions(doc.path, view.state.doc, name).catch(() => []);
-  if (classes.length || !locs.length) return classes;
-  const types = await requestNavigation(view, offset, "typeDefinition").catch(() => []);
-  return types.length ? types : locs;
-}
-
-/**
- * Vue's server answers a component tag with the file's `components: { X }` entry, that entry with
- * the import binding, and only the binding with the component's file. ⌘-click on the tag opens the
- * component, so same-file answers are followed (a few hops) to the first targets in another file;
- * without any, an explicit local `.vue` import at the caret or a visited target opens its file,
- * otherwise the server's answer stays.
- */
-async function throughLocalAliases(
-  view: EditorView,
-  doc: EditorDocContext,
-  offset: number,
-  locs: DeclarationTarget[],
-): Promise<DeclarationTarget[]> {
-  if (locs.some((l) => l.path !== doc.path)) return locs;
-  const text = view.state.doc;
-  const seen = new Set<number>([offset]);
-  let current: readonly DeclarationTarget[] = locs;
-  for (let hop = 0; hop < 3 && current.length; hop++) {
-    const next: DeclarationTarget[] = [];
-    for (const target of current) {
-      const at = rangeToOffsets(text, target.range).from;
-      if (seen.has(at)) continue;
-      seen.add(at);
-      // oxlint-disable-next-line no-await-in-loop -- each hop asks about the previous answer
-      next.push(...(await requestNavigation(view, at, "definition").catch(() => [])));
-      if (view.state.doc !== text) return locs;
-    }
-    const elsewhere = next.filter((l) => l.path !== doc.path);
-    if (elsewhere.length) return dedupeLocations(elsewhere);
-    current = next;
-  }
-  // Without a paths mapping the server can point back to the import binding itself.
-  const target = await localVueImport(view, doc.path, seen);
-  return target && view.state.doc === text ? [target] : locs;
-}
-
-/**
- * Vue 2's Options API: the server may find nothing for a component tag, which Volar maps through
- * the type of `components: { … }`, though that registration resolves. Start from it then.
- */
-function componentRegistrationTarget(view: EditorView, doc: EditorDocContext, offset: number): DeclarationTarget[] {
-  const text = view.state.doc.toString();
-  const tag = tagNameAt(text, offset);
-  const at = tag && componentRegistration(text, tag.name);
-  return at ? [{ path: doc.path, range: offsetsToRange(view.state.doc, at.from, at.to) }] : [];
-}
-
-/**
- * Vue 2 global registration: `Vue.component(tag, Component)` — in this file or any project
- * script (`main.js`, a Vue plugin's `install()`) — answers a tag the local
- * `components: { … }` and the server both miss. The registration's second argument is the
- * binding the component is imported as.
- */
-async function globalComponentTargets(
-  view: EditorView,
-  doc: EditorDocContext,
-  offset: number,
-): Promise<DeclarationTarget[]> {
-  const text = view.state.doc.toString();
-  const tag = tagNameAt(text, offset);
-  if (!tag) return [];
-  // Registered in this file (`main.js` itself): its own import names the component.
-  const own = globalComponentRegistration(text, tag.name);
-  const ownTarget = own && (await importedComponentTarget(doc.path, text, own.binding));
-  if (ownTarget) return [ownTarget];
-  for (const found of await projectGlobalRegistrations(doc.path, tag.name)) {
-    // oxlint-disable-next-line no-await-in-loop -- in order: the first registration that resolves wins
-    const target = await importedComponentTarget(found.path, found.text, found.binding);
-    if (target) return [target];
-  }
-  return [];
-}
-
-/** Files where a global `Vue.component(…)` appears, with the tag's registration binding. */
-async function projectGlobalRegistrations(
-  path: string,
-  tag: string,
-): Promise<Array<{ path: string; text: string; binding: string }>> {
-  const request = nextRequestId();
-  const files = new Set<string>();
-  try {
-    await streamSearch(
-      request,
-      {
-        pattern: "Vue.component",
-        isRegex: false,
-        caseSensitive: true,
-        wholeWord: false,
-        include: ["*.js", "*.mjs", "*.cjs", "*.ts", "*.mts", "*.cts", "*.jsx", "*.tsx", "*.vue"],
-        exclude: [],
-        scope: { kind: "project" },
-        maxMatches: 100,
-        skipLargeFiles: true,
-      },
-      (f) => files.add(f.path),
-    );
-  } catch {
-    return [];
-  }
-  cancelRequest(request);
-  const candidates = [...files].filter((p) => p !== path).slice(0, 10);
-  const texts = await call(commands.fsReadTexts(candidates)).catch(() => null);
-  const found: Array<{ path: string; text: string; binding: string }> = [];
-  candidates.forEach((p, i) => {
-    const text = texts?.[i];
-    const registration = text ? globalComponentRegistration(text, tag) : null;
-    if (text && registration) found.push({ path: p, text, binding: registration.binding });
-  });
-  return found;
-}
-
-/** The component file the import binding `binding` of `text` (at `path`) names. */
-async function importedComponentTarget(path: string, text: string, binding: string): Promise<DeclarationTarget | null> {
-  const specifier = importSpecifier(text, binding);
-  const file = specifier && (await resolveComponentFile(path, specifier));
-  const start = { line: 0, col: 0 };
-  return file ? { path: file, range: { start, end: start } } : null;
-}
-
-/** The module specifier `binding` is imported from in `text`, if it is. */
-function importSpecifier(text: string, binding: string): string | null {
-  return new RegExp(`\\bimport\\s+${binding}\\s+from\\s*(['"])([^'"]+)\\1`).exec(text)?.[2] ?? null;
-}
-
-/** Only a default binding or its explicit local .vue path can name the component file. */
-function localVueSpecifier(view: EditorView, offsets: Set<number>): string | null {
-  const { state } = view;
-  const tree = syntaxTree(state);
-  for (const at of offsets) {
-    const node = tree.resolveInner(at, 1);
-    const decl = node.parent;
-    if (decl?.name !== "ImportDeclaration" || !decl.getChild("VariableDefinition")) continue;
-    if (node.name !== "VariableDefinition" && node.name !== "String") continue;
-    const source = decl.getChild("String");
-    if (!source) continue;
-    return state.sliceDoc(source.from + 1, source.to - 1);
-  }
-  return null;
-}
-
-async function localVueImport(view: EditorView, path: string, offsets: Set<number>): Promise<DeclarationTarget | null> {
-  const specifier = localVueSpecifier(view, offsets);
-  if (!specifier?.endsWith(".vue")) return null;
-  let file: string | null;
-  if (specifier.startsWith("@/")) {
-    const root = useProject.getState().project?.root;
-    if (!root) return null;
-    file = `${root}/src/${specifier.slice(2)}`;
-  } else if (specifier.startsWith("./") || specifier.startsWith("../")) {
-    file = await call(commands.fsResolveReference(path, specifier)).catch(() => null);
-  } else return null;
-  if (!file || file === path) return null;
-  const probe = await call(commands.fsProbe(file)).catch(() => null);
-  if (!probe || probe.tooLarge || probe.binary) return null;
-  const start = { line: 0, col: 0 };
-  return { path: file, range: { start, end: start } };
-}
-
-/** The project file a component import names relative to the importing `path`; `@/` is its `src`. */
-async function resolveComponentFile(path: string, specifier: string): Promise<string | null> {
-  const dir = path.slice(0, path.lastIndexOf("/"));
-  const root = useProject.getState().project?.root ?? "";
-  const base = specifier.startsWith("@/") && root ? `${root}/src/${specifier.slice(2)}` : `${dir}/${specifier}`;
-  const stem = base.replace(/\.(vue|jsx?|tsx?)$/, "");
-  for (const candidate of [
-    base,
-    `${stem}.vue`,
-    `${stem}.ts`,
-    `${stem}.tsx`,
-    `${stem}.js`,
-    `${stem}.jsx`,
-    `${stem}/index.vue`,
-    `${stem}/index.ts`,
-    `${stem}/index.js`,
-  ]) {
-    // oxlint-disable-next-line no-await-in-loop -- the first candidate that exists wins
-    const probe = await call(commands.fsProbe(candidate)).catch(() => null);
-    if (probe && !probe.tooLarge) return candidate;
-  }
-  return null;
-}
-
-/** `more` after `first`, without a target whose declaration line is already there. */
-function mergeTargets(first: readonly DeclarationTarget[], more: readonly DeclarationTarget[]): DeclarationTarget[] {
-  return dedupeLocations([
-    ...first,
-    ...more.filter((m) => !first.some((f) => f.path === m.path && f.range.start.line === m.range.start.line)),
-  ]);
-}
-
-async function gotoResolved(
-  view: EditorView,
-  kind: GotoKind,
-  offset: number,
-  superseded: () => boolean,
-  done: () => void,
-) {
+async function gotoResolved(view: EditorView, kind: GotoKind, offset: number, superseded: () => boolean) {
   if (kind === "definition" || kind === "declaration") {
     // More than one feature can attach a definition provider to the same file (the
     // MyBatis SQL support and the Maven POM navigator both see XML). Providers decline
@@ -964,7 +436,6 @@ async function gotoResolved(
           anchor: caretAnchor(view, offset),
           title: tx`Choose Declaration`,
           items,
-          pin: pinToFind(view.state.sliceDoc(plugin.from, plugin.to), plugin.targets),
         });
       }
       return;
@@ -975,7 +446,6 @@ async function gotoResolved(
   const pos = offsetToPos(view.state.doc, offset);
   let locs: DeclarationTarget[];
   let fromSyntax = false;
-  let syntaxNote = SYNTAX_NOTE;
   const declaration = kind === "definition" || kind === "declaration";
   // A package segment of a Java `package` / `import` line: IDEA selects the package in the Project view.
   const javaPackage = declaration && doc.language === "java" ? javaPackageAt(view, offset) : null;
@@ -987,67 +457,21 @@ async function gotoResolved(
       return;
     }
   }
-  // A segment of an import path names a file — possibly in a dependency project, which
-  // neither the single-root server nor the name index resolves.
-  const moduleName = declaration ? importModuleName(view, doc, offset) : null;
-  if (moduleName) {
-    const module = await moduleFile(doc, moduleName).catch(() => null);
-    if (module) {
-      await navigateTo(module);
-      return;
-    }
-  }
-  // `var(--x)`: the server only knows this stylesheet's declarations; list the project's.
-  if (declaration && STYLESHEETS.has(doc.language)) {
-    const line = view.state.doc.lineAt(offset);
-    if (cssVariableAt(line.text, offset - line.from) && (await gotoWebReference(view, doc, pos, offset, superseded)))
-      return;
-  }
-  // Python: its servers have no type hierarchy and see one root, so the IDE's inheritance
-  // graph answers implementations too (merged with the server's, not replacing them).
-  const graphTargets = kind === "implementation" ? pythonImplementations(doc, pos) : null;
   let serverDown = false;
-  let streamed: ReturnType<typeof streamedImplementations> | null = null;
   try {
-    const stream = kind === "implementation" ? streamedImplementations(view, offset, done, superseded) : null;
-    streamed = stream;
-    const request = stream ? () => stream.request(doc.doc, pos) : () => requestNavigation(view, offset, kind, true);
+    const request = () => requestNavigation(view, offset, kind, true);
     locs = dedupeLocations(await gotoAfterEdits(view, request, superseded));
   } catch (e) {
-    // The chooser shows the first ones: closing it cancelled the search, or the rest failed.
-    if (streamed && (await streamed.opened())) {
-      await streamed.complete(graphTargets ? await graphTargets : []);
-      return;
-    }
     if (superseded()) return;
-    // Python: the graph answers implementations the server cannot (no type hierarchy).
-    const graph = graphTargets ? await graphTargets : [];
-    if (superseded()) return;
-    if (graph.length) locs = graph;
-    else if (kind === "implementation" && !isCancelled(e) && !isUnavailable(e)) {
-      // Some servers fail the request instead of answering empty (gopls: "no interfaces
-      // implemented by this method"). Treat that as a search that found nothing, not a broken server.
-      const declarationTargets = await implementationFallbackTargets(view, offset, doc.path, pos);
-      if (superseded()) return;
-      if (!declarationTargets.length) {
-        reportLspError(view, e, true);
-        return;
-      }
-      locs = dedupeLocations(declarationTargets);
-    } else if (isCancelled(e) || !declaration) {
+    if (isCancelled(e) || !declaration) {
       reportLspError(view, e, true);
       return;
     } else {
       // Web references and links need no server.
-      if (
-        (await gotoWebReference(view, doc, pos, offset, superseded)) ||
-        (await followReferenceAt(view, doc, offset, superseded))
-      )
-        return;
+      if (await followReferenceAt(view, doc, offset, superseded)) return;
       serverDown = isUnavailable(e);
       // Dumb mode: the server is not ready / failing — answer from the syntax tree.
-      // An import path is not a name to look up: only its file matters.
-      const fb = moduleName || javaPackage ? null : await gotoFallback(view, doc, pos);
+      const fb = javaPackage ? null : await gotoFallback(view, doc, pos);
       if (superseded()) return;
       if (!fb) {
         reportLspError(view, e, true);
@@ -1057,65 +481,10 @@ async function gotoResolved(
       fromSyntax = true;
     }
   }
-  // A server that only sees its own root answers the import statement for a name it cannot
-  // resolve; the import names the module that declares it, also in an attached project.
-  if (declaration && doc.language === "python") locs = await withImportedDeclaration(view, doc, offset, locs);
-  if (declaration && doc.language === "groovy" && !fromSyntax) locs = await withGroovyClass(view, doc, offset, locs);
-  if (declaration && doc.language === "vue") {
-    if (!locs.length && !fromSyntax) locs = componentRegistrationTarget(view, doc, offset);
-    if (!locs.length) locs = await globalComponentTargets(view, doc, offset);
-    locs = await throughLocalAliases(view, doc, offset, locs);
-  }
-  if (graphTargets) locs = mergeTargets(locs, await graphTargets);
-  if (streamed && (await streamed.opened())) {
-    await streamed.complete(locs);
-    return;
-  }
   if (superseded()) return;
-  // Outside `gotoAfterEdits`, whose retries would repeat the extra request.
-  if (!locs.length && kind === "implementation" && !serverDown) {
-    const declarationTargets = await implementationFallbackTargets(view, offset, doc.path, pos);
-    if (superseded()) return;
-    locs = dedupeLocations(declarationTargets);
-    if (declarationTargets.some((target) => target.name && target.kind)) {
-      fromSyntax = true;
-      syntaxNote = CLANGD_SYNTAX_NOTE;
-    }
-  }
-  // Without a compilation database clangd may not resolve nested #include files. Its empty
-  // answer is not authoritative for these languages; the project index still has the local
-  // declarations. An implicit C declaration can also point at the call itself: replace that
-  // pseudo target only when syntax and the index provide a real target elsewhere.
-  if (declaration && !fromSyntax && CLANGD_LANGUAGES.has(doc.language)) {
-    const selfTargets = locs.length > 0 && locs.every((l) => isSelfTarget([l], doc.path, pos));
-    if (!locs.length || (selfTargets && (await onCallName(doc, pos)))) {
-      const fallback = await gotoFallback(view, doc, pos, false);
-      if (fallback?.length) {
-        if (!locs.length) {
-          locs = fallback;
-          fromSyntax = true;
-          syntaxNote = CLANGD_SYNTAX_NOTE;
-        } else {
-          const elsewhere = fallback.filter((l) => !isSelfTarget([l], doc.path, pos));
-          if (elsewhere.length) {
-            locs = elsewhere;
-            fromSyntax = true;
-            syntaxNote = CLANGD_SYNTAX_NOTE;
-          }
-        }
-      }
-    }
-    if (superseded()) return;
-  }
   if (!locs.length) {
     // The server has no definition here: a link (`href`, `#include`, Markdown) or a file path.
-    if (
-      declaration &&
-      !fromSyntax &&
-      ((await gotoWebReference(view, doc, pos, offset, superseded)) ||
-        (await followReferenceAt(view, doc, offset, superseded)))
-    )
-      return;
+    if (declaration && !fromSyntax && (await followReferenceAt(view, doc, offset, superseded))) return;
     if (superseded()) return;
     // A property key in a string literal (`getProperty("a.b")`, Spring's `${a.b}`): IDEA resolves it
     // to the key in the project's `.properties` (and for a placeholder `application.yml`).
@@ -1136,33 +505,28 @@ async function gotoResolved(
           anchor: caretAnchor(view, offset),
           title: chooserTitle(kind, propertyKey.key, keys.length),
           items: await locationItems(keys),
-          pin: pinToFind(propertyKey.key, keys),
         });
         return;
       }
     }
-    // ⌘B on a declaration's own name shows its usages also when the server has no definition
+    // On a declaration's own name there is nowhere to go, also when the server has no definition
     // there instead of answering the declaration itself (kotlin-language-server).
     if (kind === "definition" && !fromSyntax && (await onDeclarationName(view, offset))) {
       if (superseded()) return;
-      if (!(await showUsagesInstead(done))) showHint(view, "No usages found");
+      showHint(view, ALREADY_THERE);
       return;
     }
     // The server only resolves what it sees: answer from the project index, which also
     // covers attached dependency projects (an unresolved import into them). Never for a
-    // module path or a Java package: a segment is not a symbol name. A C-family member needs
-    // its receiver's type, so a bare-name dependency lookup would be a guess here too.
-    const clangMember =
-      declaration && !fromSyntax && CLANGD_LANGUAGES.has(doc.language) && (await onMemberName(doc, pos));
-    if (superseded()) return;
-    if (declaration && !fromSyntax && !moduleName && !javaPackage && !clangMember) {
+    // Java package: a segment is not a symbol name.
+    if (declaration && !fromSyntax && !javaPackage) {
       const name = nameAt(view, offset);
       let targets = await unqualifiedCallTargets(view, doc, offset);
       if (superseded()) return;
       if (!targets.length && name) targets = await indexDefinitions(doc.path, name).catch(() => []);
       if (targets.length) {
         if (isSelfTarget(targets, doc.path, pos)) {
-          if (!(await showUsagesInstead(done))) showHint(view, "No usages found");
+          showHint(view, ALREADY_THERE);
           return;
         }
         if (targets.length === 1) {
@@ -1174,7 +538,6 @@ async function gotoResolved(
           anchor: caretAnchor(view, offset),
           title: chooserTitle(kind, name, targets.length),
           items: await locationItems(targets),
-          pin: pinToFind(name ?? "", targets),
         });
         return;
       }
@@ -1191,49 +554,8 @@ async function gotoResolved(
     );
     return;
   }
-  // IDEA: ⌘B on a declaration shows its usages — also when a plugin adds targets of its own,
-  // such as a MyBatis mapper method's XML statement (#1745), which its gutter icon still reaches.
   if (kind === "definition" && locs.some((l) => isSelfTarget([l], doc.path, pos))) {
-    // An imported name is not the declaration it means: when the server points at the import
-    // itself (it analyses one root and cannot see the dependency project), the import names
-    // the module the declaration lives in. Prefer that module — the bare name alone matches
-    // unrelated declarations of the same name in other roots.
-    const modulePath = importedModulePath(view, offset);
-    const name = modulePath ? importedDeclarationName(view, offset) : null;
-    let others: DeclarationTarget[] = [];
-    if (name && modulePath) {
-      // An imported name can be a submodule itself (`from a import b` → a/b.py).
-      const submodule = await moduleFile(doc, joinModulePath(modulePath, name)).catch(() => null);
-      if (submodule) {
-        others = [submodule];
-      } else {
-        const file = await moduleFile(doc, modulePath).catch(() => null);
-        if (file) {
-          const defs = await indexDefinitions(doc.path, name).catch(() => []);
-          others = defs.filter((t) => t.path === file.path);
-          if (!others.length) others = [file];
-        }
-      }
-    }
-    if (!others.length && name) {
-      const targets = await indexDefinitions(doc.path, name).catch(() => []);
-      others = targets.filter((t) => !(t.path === doc.path && rangeContains(t.range, pos)));
-    }
-    if (others.length === 1) {
-      await navigateTo(others[0]!);
-      return;
-    }
-    if (others.length > 1) {
-      openPopup({
-        kind: "list",
-        anchor: caretAnchor(view, offset),
-        title: chooserTitle(kind, name, others.length),
-        items: await locationItems(others),
-        pin: pinToFind(name ?? "", others),
-      });
-      return;
-    }
-    if (!(await showUsagesInstead(done)) && !superseded()) showHint(view, "No usages found");
+    if (!superseded()) showHint(view, ALREADY_THERE);
     return;
   }
   if (locs.length === 1) {
@@ -1243,12 +565,12 @@ async function gotoResolved(
       setTimeout(() => {
         if (superseded()) return;
         const target = activeEditor()?.view;
-        if (target) showHint(target, syntaxNote, { timeout: 2500 });
+        if (target) showHint(target, SYNTAX_NOTE, { timeout: 2500 });
       }, 150);
     return;
   }
   const name = nameAt(view, offset);
-  const items = await locationItems(locs, kind === "implementation");
+  const items = await locationItems(locs, false);
   if (superseded()) return;
   openPopup({
     kind: "list",
@@ -1256,53 +578,7 @@ async function gotoResolved(
     targetKind: declaration ? "declaration" : kind,
     title: chooserTitle(kind, name, locs.length, fromSyntax),
     items,
-    pin: pinToFind(name ?? "", locs),
   });
-}
-
-const WEB_LANGUAGES = new Set(["html", "jinja-html", "css", "scss", "less", "vue", "svelte"]);
-
-const WEB_SIGIL: Record<WebReferenceKind, string> = { class: ".", id: "#", anchor: "#", cssVariable: "" };
-
-/**
- * `class` / `id` attributes to their CSS selectors, `href="#x"` to the element,
- * `var(--x)` to its declarations (no language server resolves these); false
- * when there is no such reference at `pos`.
- */
-async function gotoWebReference(
-  view: EditorView,
-  doc: EditorDocContext,
-  pos: Pos,
-  offset: number,
-  superseded: () => boolean,
-): Promise<boolean> {
-  if (!WEB_LANGUAGES.has(doc.language) || doc.virtual) return false;
-  let found;
-  try {
-    await whenSynced(view);
-    found = await lspRequest(() => commands.webGoto(doc.doc, pos));
-  } catch (e) {
-    console.debug("[web] goto", e);
-    return false;
-  }
-  if (superseded()) return true;
-  if (!found) return false;
-  const { reference, targets } = found;
-  const label = `${WEB_SIGIL[reference.kind]}${reference.name}`;
-  if (!targets.length) showHint(view, `Cannot find declaration of '${label}'`);
-  else if (targets.length === 1) await navigateTo(targets[0]!);
-  else {
-    const items = await locationItems(targets);
-    if (superseded()) return true;
-    openPopup({
-      kind: "list",
-      anchor: caretAnchor(view, offset),
-      title: tx`Choose Declaration of '${label}' (${targets.length} found)`,
-      items,
-      pin: pinToFind(label, targets),
-    });
-  }
-  return true;
 }
 
 /** Follows the link, URL or file path at `offset`; false when there is none. */
@@ -1347,76 +623,6 @@ async function gotoFallback(
     console.debug("[syntax] declaration fallback", e);
     return null;
   }
-}
-
-/**
- * The module path up to the caret's segment — `a.b` for `a.b.c` with the caret on `b`, with
- * the leading dots of a relative import — or null when the caret is not on a module path
- * (an imported name is not a path). Read from the line text: a segment names a file whether
- * or not a syntax tree is available.
- */
-function importModuleName(view: EditorView, doc: EditorDocContext, offset: number): string | null {
-  if (doc.virtual) return null;
-  const line = view.state.doc.lineAt(offset);
-  const col = offset - line.from;
-  const prefixTo = (path: string, at: number) => {
-    const cut = Math.min(Math.max(0, col - at), path.length);
-    let end = cut;
-    while (end < path.length && path[end] !== ".") end++;
-    return path.slice(0, end);
-  };
-  const from = /^\s*from\s+(\.*[\w.]*)\s+import\b/.exec(line.text);
-  if (from?.[1]) {
-    const at = line.text.indexOf(from[1], from.index);
-    if (col >= at && col <= at + from[1].length) return prefixTo(from[1], at) || null;
-  }
-  const plain = /^\s*import\s+([\w.]+)/.exec(line.text);
-  if (plain?.[1]) {
-    const at = line.text.indexOf(plain[1], plain.index);
-    if (col >= at && col <= at + plain[1].length) return prefixTo(plain[1], at) || null;
-  }
-  return null;
-}
-
-/** The file a dotted module path names, in the roots the document may navigate into. */
-async function moduleFile(doc: EditorDocContext, name: string): Promise<DeclarationTarget | null> {
-  const path = await lspRequest(() => commands.navResolveModule(name, doc.path)).catch(() => null);
-  return path ? { path, range: { start: { line: 0, col: 0 }, end: { line: 0, col: 0 } } } : null;
-}
-
-/**
- * The full module path an import binds names from — `a.b` of `from a.b import c` (with the
- * relative dots), or the dotted path of a plain `import`. Reads through a parenthesised
- * `from … import (…)` so a caret on a listed name finds its module. Null off an import.
- */
-function importedModulePath(view: EditorView, offset: number): string | null {
-  const doc = view.state.doc;
-  let line = doc.lineAt(offset);
-  for (let hops = 0; ; hops++) {
-    const from = /^\s*from\s+(\.*[\w.]*)\s+import\b/.exec(line.text);
-    if (from?.[1]) return from[1];
-    const plain = /^\s*import\s+([\w.]+)(?:\s+as\s+\w+)?\s*(?:#.*)?$/.exec(line.text);
-    if (plain?.[1]) return plain[1];
-    if (line.number === 1 || hops > 20) return null;
-    const prev = doc.line(line.number - 1);
-    // A listed name continues an import above; anything else does not.
-    if (!/[,(]\s*$/.test(prev.text) || !/^[\w*,\s()]*$/.test(line.text)) return null;
-    line = prev;
-  }
-}
-
-/** The name an import binds at the caret — the original when the caret is on its alias. */
-function importedDeclarationName(view: EditorView, offset: number): string | null {
-  const word = navigationWord(view, offset);
-  if (!word) return null;
-  const text = view.state.sliceDoc(word.from, word.to);
-  const alias = new RegExp(`(\\w+)\\s+as\\s+${text}\\b`).exec(view.state.doc.lineAt(offset).text);
-  return alias?.[1] ?? text;
-}
-
-/** `from . import x` joins as `.x`; `from a.b import c` as `a.b.c`. */
-function joinModulePath(module: string, name: string): string {
-  return module.endsWith(".") ? `${module}${name}` : `${module}.${name}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1466,9 +672,6 @@ const linkField = StateField.define<LinkState | null>({
 function linkAt(view: EditorView, x: number, y: number): { from: number; to: number; link: boolean } | null {
   const pos = view.posAtCoords({ x, y }, false);
   if (pos == null) return null;
-  const links = knownLinks(view);
-  const ref = links && linkReference(view.state.doc, links, pos, docOf(view)?.path ?? "");
-  if (ref) return { from: ref.from, to: ref.to, link: true };
   // A reference a contributed definition reads (a class name in Spring XML) is no path to guess at.
   for (const definition of contributedAtAll<ContributedDefinition>(view.state, CONTRIBUTED_DEFINITION, pos)) {
     const own = definition.referenceAt?.(view.state, pos);
@@ -1506,24 +709,11 @@ async function probeNavigation(
       navigable = !javaPackage && !!(await gotoFallback(view, doc, pos))?.length;
       fromSyntax = true;
     }
-    if (!navigable && !fromSyntax && CLANGD_LANGUAGES.has(doc.language))
-      navigable = !!(await gotoFallback(view, doc, pos, false))?.length;
-    if (!navigable && !fromSyntax && doc.language === "groovy")
-      navigable = (await withGroovyClass(view, doc, offset, [])).length > 0;
-    if (!navigable && WEB_LANGUAGES.has(doc.language) && !doc.virtual)
-      navigable = !!(await lspRequest(() => commands.webGoto(doc.doc, pos)).catch(() => null))?.targets.length;
-    // The index answers across dependency roots too (unresolved imports), but a module path
-    // segment is a file rather than a name. Keep member probing consistent with the click path.
-    const clangMember = !fromSyntax && CLANGD_LANGUAGES.has(doc.language) && (await onMemberName(doc, pos));
-    if (!navigable && !fromSyntax && !javaPackage && !clangMember) {
-      const moduleName = importModuleName(view, doc, offset);
-      if (moduleName) navigable = !!(await moduleFile(doc, moduleName).catch(() => null));
-      else {
-        const word = navigationWord(view, offset);
-        const name = word ? view.state.sliceDoc(word.from, word.to) : null;
-        const targets = name ? await indexDefinitions(doc.path, name).catch(() => []) : [];
-        navigable = targets.length > 0 || (await unqualifiedCallTargets(view, doc, offset)).length > 0;
-      }
+    if (!navigable && !fromSyntax && !javaPackage) {
+      const word = navigationWord(view, offset);
+      const name = word ? view.state.sliceDoc(word.from, word.to) : null;
+      const targets = name ? await indexDefinitions(doc.path, name).catch(() => []) : [];
+      navigable = targets.length > 0 || (await unqualifiedCallTargets(view, doc, offset)).length > 0;
     }
   }
   if (!navigable && doc && doc.path.startsWith("git-revision:")) {
@@ -1690,11 +880,6 @@ const linkPlugin = ViewPlugin.fromClass(
     show(meta: boolean) {
       const view = this.view;
       const doc = meta ? docOf(view) : null;
-      // Underline whole links once the server's links are in.
-      if (doc && !doc.virtual && !knownLinks(view))
-        void documentLinks(view, doc).then(() => {
-          if (!this.disposed && view.state.field(linkField)) this.show(true);
-        });
       const target = meta && this.last ? linkAt(view, this.last.x, this.last.y) : null;
       const hovered = target ? `${target.from}:${target.to}` : null;
       if (hovered !== this.hovered) {

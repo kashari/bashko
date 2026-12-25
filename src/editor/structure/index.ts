@@ -121,7 +121,7 @@ interface FallbackOptions<T> {
   skipLsp?: boolean;
 }
 
-export interface Answer<T> {
+interface Answer<T> {
   value: T;
   source: "lsp" | "syntax";
 }

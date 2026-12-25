@@ -6,11 +6,10 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { MainToolbarSettings } from "@/bindings";
 import { getAction } from "@/platform/actions";
-import { call, callDesktop, commands, isTauri } from "@/platform/ipc";
+import { call, commands, isTauri } from "@/platform/ipc";
 import { isAbsolutePath } from "@/platform/paths";
-import { isRemoteWindow } from "@/platform/remote";
 import { useProject } from "@/platform/project";
-import { hasIcon, isImageIcon, markupKey, registerExternalIcons, standaloneSvg } from "@/ui";
+import { hasIcon, isImageIcon } from "@/ui";
 import type { TitleItemContribution } from "./contributions";
 
 export const PROJECT_WIDGET = "project";
@@ -159,29 +158,9 @@ const subscribeIcons = (listener: () => void) => {
   return () => iconListeners.delete(listener);
 };
 
-// The file dialog is the desktop's, so a remote window reads the file there too.
-const readDesktop = <T>(command: "fs_read_svg_icon" | "fs_read_image", path: string): Promise<T> =>
-  isRemoteWindow()
-    ? callDesktop<T>(command, { path })
-    : (call(command === "fs_read_svg_icon" ? commands.fsReadSvgIcon(path) : commands.fsReadImage(path)) as Promise<T>);
-
 async function iconOfFile(path: string): Promise<string | null> {
   try {
-    if (/\.svg$/i.test(path)) {
-      // As in IDEA, `<name>_dark.svg` beside the file is the icon in dark themes.
-      const [svg, dark] = await Promise.all([
-        readDesktop<string>("fs_read_svg_icon", path),
-        readDesktop<string>("fs_read_svg_icon", path.replace(/\.svg$/i, "_dark.svg")).catch(() => null),
-      ]);
-      const name = `ext:mainToolbar/${markupKey(`${svg}\n${dark ?? ""}`)}`;
-      if (!hasIcon(name))
-        registerExternalIcons([
-          [name, standaloneSvg(svg)],
-          ...(dark === null ? [] : [[`${name}_dark`, standaloneSvg(dark)] as const]),
-        ]);
-      return name;
-    }
-    const url = await readDesktop<string>("fs_read_image", path);
+    const url = await call(commands.fsReadImage(path));
     if (!isImageIcon(url)) return null;
     const image = new Image();
     image.src = url;

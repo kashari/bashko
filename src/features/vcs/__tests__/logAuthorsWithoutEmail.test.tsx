@@ -24,14 +24,14 @@ const commit = (id: string, author: string, email: string) => ({ id, author, ema
 
 afterEach(() => {
   useGitLog.setState({ filters: emptyFilters(), commits: [] });
-  useVcs.setState({ root: null, repo: null, roots: [], kinds: {} });
+  useVcs.setState({ root: null, repo: null, roots: [] });
 });
 
 // Issue #7433: a Subversion author has no email, and the User filter listed "ly <>", which
 // matched no revision.
 describe("the Log's User filter", () => {
   it("lists an author without an email by name alone", async () => {
-    useVcs.setState({ root: "/p", repo: "/p", roots: ["/p"], kinds: { "/p": "subversion" } });
+    useVcs.setState({ root: "/p", repo: "/p", roots: ["/p"] });
     useGitLog.setState({ filters: emptyFilters(), commits: [commit("2", "ly", ""), commit("1", "ann", "")] });
     render(
       <>

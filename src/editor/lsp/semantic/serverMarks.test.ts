@@ -9,9 +9,7 @@ import type { EditorDocContext } from "@/editor/api";
 import { lspDoc } from "../lsp";
 import { highlightingLevelField, setHighlightingLevel } from "../../core/cm/localAppearance";
 import "./javascript";
-import "./kotlin";
-import "./scala";
-import { languageSemantics, semanticExtension, semanticHighlights } from "./index";
+import { semanticExtension, semanticHighlights } from "./index";
 
 const server = vi.hoisted(() => ({ answers: [] as Array<SemanticTokens | null> }));
 vi.mock("../lsp", async (importOriginal) => ({
@@ -233,25 +231,6 @@ describe("server colours of a language without parse-tree colours while editing"
     v.dispatch({ changes: { from: at, to: at + 1 } });
     await vi.advanceTimersByTimeAsync(0);
     expect(list(semanticHighlights(v.state), text.length)).toEqual(before);
-    v.destroy();
-  });
-
-  it("does not classify Kotlin names on each keystroke or new parse tree, which only server answers use", async () => {
-    const kotlin = languageSemantics("kotlin")!;
-    const symbolKinds = vi.spyOn(kotlin, "symbolKinds");
-    const text = kotlinSource(20_000);
-    // Without a complete tree: the stream parser replaces it while it parses the rest in the background.
-    const v = await view(LANGUAGES[0], text, [], false);
-    // The one call when the view opens and decorates without an answer.
-    expect(symbolKinds).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(symbolKinds).toHaveBeenCalledTimes(1);
-    for (let i = 0; i < 5; i++) {
-      v.dispatch(v.state.replaceSelection("x"));
-      // oxlint-disable-next-line no-await-in-loop -- each keystroke is checked after its own microtask
-      await vi.advanceTimersByTimeAsync(0);
-    }
-    expect(symbolKinds).toHaveBeenCalledTimes(1);
     v.destroy();
   });
 });

@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import type { CommitSelection } from "@/bindings";
 import { create } from "zustand";
 
 type GitLogChecksCell = ComponentType<{ root: string; revision: string }>;
@@ -32,30 +31,6 @@ export function registerWorktreeReviewProvider(lookup: WorktreeReviewProvider): 
     if (useWorktreeReviewProvider.getState().lookup === lookup) useWorktreeReviewProvider.setState({ lookup: null });
   };
 }
-
-/** A before-commit check contributed by an extension (a plugin's `commitChecks`). */
-interface ContributedCommitCheck {
-  /** Stable key (`<plugin id>/<check id>`), stored when the check is turned off. */
-  key: string;
-  title: string;
-}
-
-/** A problem a contributed check reported (or why the check could not run). */
-interface ContributedCommitProblem {
-  title: string;
-  message: string;
-  path?: string;
-  /** 0-based. */
-  line?: number;
-}
-
-interface CommitCheckProvider {
-  checks(): ContributedCommitCheck[];
-  /** Runs the checks `keys` on what `selection` commits. */
-  run(selection: CommitSelection, keys: string[]): Promise<ContributedCommitProblem[]>;
-}
-
-export const useCommitCheckProviders = create<{ providers: CommitCheckProvider[] }>(() => ({ providers: [] }));
 
 // ---------------------------------------------------------------------------
 // Local changes: the VCS provider publishes its change lists (IDEA's
@@ -146,24 +121,6 @@ export function registerCloneSource(source: CloneSourceContribution): () => void
 export function cloneSourceList(sources = useCloneSources.getState().sources): CloneSourceContribution[] {
   return [...sources.values()].sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id));
 }
-
-// ---------------------------------------------------------------------------
-// Merge editors besides the built-in one (a plugin's `mergeEditor`), offered in
-// Settings › Version Control › Confirmation (`vcs.mergeEditor`).
-
-interface MergeEditorContribution {
-  /** Stable id stored in `vcs.mergeEditor` (the plugin id). */
-  id: string;
-  label: string;
-  /** Whether it handles the conflicted file at `path`; when not, the built-in editor opens it. */
-  accepts(path: string): boolean;
-  /** Opens the conflicted file at absolute `path`. */
-  open(path: string): void | Promise<void>;
-}
-
-export const useMergeEditors = create<{ editors: ReadonlyMap<string, MergeEditorContribution> }>(() => ({
-  editors: new Map(),
-}));
 
 const mergeResolvedListeners = new Set<(path: string) => void>();
 

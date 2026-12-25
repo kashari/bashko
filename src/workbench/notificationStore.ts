@@ -2,7 +2,6 @@
 import type { ReactNode } from "react";
 import { create } from "zustand";
 import { call, commands, isTauri, onIdeEvent } from "@/platform/ipc";
-import { buildToolRecovery } from "@/platform/buildToolRecovery";
 import { tx, txTemplate } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
 import { playTone } from "@/platform/sound";
@@ -388,15 +387,7 @@ export function installNotifyEvents(): () => void {
   return onIdeEvent(
     "notify",
     // Backend text may carry values (paths, names); `{name}` catalog templates translate it.
-    (e) => {
-      const recovery = e.body ? buildToolRecovery(e.body) : undefined;
-      void notify({
-        level: e.level,
-        title: txTemplate(e.title),
-        ...recovery,
-        body: recovery ? txTemplate(recovery.body) : undefined,
-      });
-    },
+    (e) => void notify({ level: e.level, title: txTemplate(e.title), body: e.body ? txTemplate(e.body) : undefined }),
   );
 }
 

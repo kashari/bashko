@@ -40,7 +40,7 @@ import {
 import { repositoryPath } from "./repositoryPaths";
 import { baseName } from "./model";
 import { showCreatePatchForComparison } from "./patches";
-import { currentRepo, vcsKindOf } from "./store";
+import { currentRepo } from "./store";
 import styles from "./common.module.css";
 
 /** One comparison open in the tool window: IDEA's closable tab of the VCS changes view. */
@@ -389,7 +389,7 @@ export function CompareToolWindow() {
       { label: "Copy Path", icon: "copy", run: () => void writeClipboardText(path) },
       { label: "Copy File Name", icon: "copy", run: () => void writeClipboardText(baseName(path)) },
     ];
-    if (file.root && vcsKindOf(file.root) === "git") {
+    if (file.root) {
       items.push({
         label: "Create Patch…",
         icon: "file-patch",

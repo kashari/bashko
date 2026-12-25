@@ -69,7 +69,6 @@ describe("diagnostic source line in the hover", () => {
       "No method `readAllBytes` on type `ServletInputStream`",
     );
     expect(row.querySelector(".cm-lsp-diag-source")?.textContent).toBe("java-analyzer unresolved-method");
-    expect(row.querySelector(".cm-lsp-diag-actions")).not.toBeNull();
   });
 
   it("hides the diagnostic source line when editor.codeEditing.showDiagnosticSourceOnHover is false", async () => {
@@ -84,6 +83,5 @@ describe("diagnostic source line in the hover", () => {
       "No method `readAllBytes` on type `ServletInputStream`",
     );
     expect(row.querySelector(".cm-lsp-diag-source")).toBeNull();
-    expect(row.querySelector(".cm-lsp-diag-actions")).not.toBeNull();
   });
 });

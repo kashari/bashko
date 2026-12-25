@@ -8,7 +8,6 @@ import { useEditorRegistry } from "@/editor/api";
 import { t, useI18n } from "@/platform/i18n";
 import { call, commands, isTauri } from "@/platform/ipc";
 import { basename, useProject } from "@/platform/project";
-import { useRemote } from "@/platform/remote";
 import { useVcs } from "@/features/vcs/store";
 import type { Worktree } from "@/bindings";
 
@@ -60,13 +59,12 @@ export function installWindowTitle(): () => void {
   const update = () => {
     const { project, settings } = useProject.getState();
     const fullPath = settings?.appearance?.fullPathInTitle === true;
-    const host = useRemote.getState().session?.host ?? null;
     const active = useEditorRegistry.getState().active;
     const title = windowTitle(
       project?.displayName || project?.name,
       active?.tabPath ?? active?.ctx.path,
       fullPath,
-      host,
+      null,
       // Several attached projects have several branches: none names the window.
       branchOf(project && !project.workspace ? project.root : null),
     );
@@ -80,7 +78,6 @@ export function installWindowTitle(): () => void {
     useProject.subscribe(update),
     useEditorRegistry.subscribe(update),
     useI18n.subscribe(update),
-    useRemote.subscribe(update),
     useVcs.subscribe(update),
   ];
   return () => {

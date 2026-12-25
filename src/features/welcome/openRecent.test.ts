@@ -51,16 +51,6 @@ beforeEach(() => {
 });
 
 describe("openRecent", () => {
-  it("opens a legacy WSL UNC recent through the distro, not as a local folder", async () => {
-    expect(await openRecent({ path: UNC, name: "app" })).toBe(true);
-    expect(openRemoteProject).toHaveBeenCalledWith(
-      { kind: "wsl", distro: "Ubuntu" },
-      "/home/me/app",
-      expect.any(Function),
-    );
-    expect(openProject).not.toHaveBeenCalled();
-  });
-
   it("still opens a plain local recent locally", async () => {
     await openRecent({ path: "/p/local", name: "local" });
     expect(openProject).toHaveBeenCalledWith("/p/local");
@@ -74,18 +64,6 @@ describe("openRecent", () => {
     expect(openWindow).toHaveBeenCalledWith("/p/local", false, [], false);
     expect(openProject).not.toHaveBeenCalled();
     expect(useProject.getState().lightEdit).toBe(true);
-  });
-
-  it("joins a remote open that is still connecting instead of connecting twice", async () => {
-    let finish!: (ok: boolean) => void;
-    openRemoteProject.mockReturnValue(new Promise<boolean>((resolve) => (finish = resolve)));
-    const first = openRecent({ path: UNC, name: "app" });
-    const second = openRecent({ path: UNC, name: "app" });
-    finish(true);
-    expect(await Promise.all([first, second])).toEqual([true, true]);
-    expect(openRemoteProject).toHaveBeenCalledTimes(1);
-    await openRecent({ path: UNC, name: "app" });
-    expect(openRemoteProject).toHaveBeenCalledTimes(2);
   });
 
   it("hands the window chosen with a modifier key to the Open Recent action, project open or not", async () => {
@@ -103,15 +81,5 @@ describe("openRecent", () => {
     await openRecent(local);
     expect(openProject).toHaveBeenCalledWith("/p/local");
     expect(executeAction).toHaveBeenCalledTimes(2);
-  });
-
-  it("opens a remote recent in the window chosen with a modifier key", async () => {
-    expect(await openRecent({ path: UNC, name: "app" }, "new")).toBe(true);
-    expect(openRemoteProject).toHaveBeenCalledWith(
-      { kind: "wsl", distro: "Ubuntu" },
-      "/home/me/app",
-      expect.any(Function),
-      "new",
-    );
   });
 });

@@ -7,7 +7,7 @@ mod account;
 mod model;
 mod process;
 
-pub use account::{GhAccountRepo, GhAccountRepos, account_repositories, parse_account_repos};
+pub use account::{GhAccountRepos, account_repositories};
 pub use model::*;
 
 use ide_core::{CancellationToken, IdeError, IdeResult};
@@ -23,7 +23,7 @@ const QUICK: Duration = Duration::from_secs(60);
 
 /// Locates the gh executable (GUI apps on macOS have a minimal `PATH`, and the IDE can
 /// install or remove a managed copy in its tools directory at runtime).
-pub fn gh_executable() -> Option<PathBuf> {
+pub(crate) fn gh_executable() -> Option<PathBuf> {
     ide_core::tool_path::find_gh_executable()
 }
 
@@ -350,36 +350,5 @@ mod tests {
             "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway\n"
         ));
         assert!(!super::refused_escape_sequences("gh: Not Found (HTTP 404)"));
-    }
-
-    #[test]
-    fn gh_executable_picks_up_newly_installed_binary_without_restart() {
-        let dir = std::env::temp_dir().join(format!("openidea-gh-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let search = std::env::join_paths([&dir]).unwrap();
-        assert_eq!(ide_core::tool_path::find_gh_in(None, &search, &[]), None);
-
-        let gh = dir.join(if cfg!(windows) { "gh.exe" } else { "gh" });
-        std::fs::write(&gh, "#!/bin/sh\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        assert_eq!(ide_core::tool_path::find_gh_in(None, &search, &[]), Some(gh.clone()));
-
-        let explicit = dir.join(if cfg!(windows) { "custom-gh.exe" } else { "custom-gh" });
-        std::fs::write(&explicit, "#!/bin/sh\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&explicit, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        assert_eq!(ide_core::tool_path::find_gh_in(Some(&explicit), &search, &[]), Some(explicit));
-
-        std::fs::remove_file(&gh).unwrap();
-        assert_eq!(ide_core::tool_path::find_gh_in(None, &search, &[]), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

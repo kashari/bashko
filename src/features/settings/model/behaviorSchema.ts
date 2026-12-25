@@ -5,7 +5,7 @@
  */
 
 import { isThemeChoiceId, type ThemeChoiceId } from "@/platform/themes";
-import type { FileIconThemeOptions, ThemeBackgroundImage, ThemeGlass } from "@/bindings";
+import type { FileIconThemeOptions } from "@/bindings";
 import { usePlatform } from "@/platform/platformInfo";
 import { ZOOM_LIMITS } from "@/platform/zoom";
 import { validateIconThemeOptionsMap } from "@/platform/iconThemeOptions";
@@ -17,7 +17,6 @@ function defaultAntialiasing(): Antialiasing {
   return usePlatform.getState().os === "windows" ? "subpixel" : "greyscale";
 }
 type OpenProjectIn = "ask" | "new" | "same" | "tab";
-type CloseRemoteWindow = "ask" | "keep" | "stop";
 export type NotificationDisplay = "balloon" | "sticky" | "none";
 export type NavigationBarPosition = "top" | "statusBar" | "hidden";
 export type BackgroundImageFill = "scale" | "plain" | "tile";
@@ -164,8 +163,6 @@ export interface GeneralExtras {
   openProjectIn: OpenProjectIn;
   /** macOS: Next / Previous Window skip windows on other desktops (Spaces). */
   cycleWindowsOnCurrentDesktop: boolean;
-  /** Remote Development › When closing a remote window: ask, or always keep / stop the backend. */
-  closeRemoteWindow: CloseRemoteWindow;
   /** Version the app last started with; empty on the first run. */
   lastRunVersion: string;
   defaultProjectDirectory: string;
@@ -184,20 +181,11 @@ interface NotificationGroupValid {
   log: boolean;
 }
 
-/** When a finished terminal command notifies (#3712, Settings › Notifications › Terminal). */
-type TerminalCompletionMode = "off" | "longRunning" | "all";
-
 export interface NotificationsValid {
   balloons: boolean;
   sound: boolean;
   /** Mirror balloon notifications to the OS when no OpenIDEA window is focused. */
   systemNotifications: boolean;
-  /** Flash the taskbar or Dock icon when an agent waits for an answer and no OpenIDEA window is focused. */
-  flashTaskbarOnAgentRequest: boolean;
-  /** Terminal command completions: off, long-running ones only (default), or every one. */
-  terminalCompletion: TerminalCompletionMode;
-  /** Mode `longRunning`: the run time a command must reach, in seconds. */
-  terminalThresholdSeconds: number;
   groups: Record<string, NotificationGroupValid>;
   muted: MutedNotificationValid[];
 }
@@ -288,7 +276,6 @@ const NAV_BAR_POSITIONS: readonly NavigationBarPosition[] = ["top", "statusBar",
 export const DEFAULT_GENERAL_EXTRAS: GeneralExtras = {
   openProjectIn: "ask",
   cycleWindowsOnCurrentDesktop: false,
-  closeRemoteWindow: "ask",
   lastRunVersion: "",
   defaultProjectDirectory: "",
   saveOnIdle: false,
@@ -303,9 +290,6 @@ export const DEFAULT_NOTIFICATIONS: NotificationsValid = {
   balloons: true,
   sound: false,
   systemNotifications: true,
-  flashTaskbarOnAgentRequest: true,
-  terminalCompletion: "longRunning",
-  terminalThresholdSeconds: 10,
   groups: {},
   muted: [],
 };
@@ -321,7 +305,6 @@ const int = (v: unknown, d: number, { min, max }: { min: number; max: number }) 
 const AA: readonly Antialiasing[] = ["subpixel", "greyscale", "none"];
 const concrete = (v: unknown, d: ConcreteTheme): ConcreteTheme => (isThemeChoiceId(v) ? v : d);
 const DISPLAYS: readonly NotificationDisplay[] = ["balloon", "sticky", "none"];
-const TERMINAL_COMPLETIONS: readonly TerminalCompletionMode[] = ["off", "longRunning", "all"];
 
 export function validateAppearanceExtras(raw: unknown): AppearanceExtras {
   const a = obj(raw);
@@ -397,10 +380,9 @@ function validatePresentationAssistant(raw: unknown): PresentationAssistantValid
   };
 }
 
-/** The glass in effect: the user's own, else the theme's over the defaults, else off. */
-export function effectiveGlass(own: GlassSettingsValid | null, theme: ThemeGlass | undefined): GlassSettingsValid {
-  if (own) return own;
-  return theme ? (validateGlass({ ...DEFAULT_GLASS, ...theme }) ?? DEFAULT_GLASS) : DEFAULT_GLASS;
+/** The glass in effect: the user's own, else off. */
+export function effectiveGlass(own: GlassSettingsValid | null): GlassSettingsValid {
+  return own ?? DEFAULT_GLASS;
 }
 
 function validateGlass(raw: unknown): GlassSettingsValid | null {
@@ -414,16 +396,6 @@ function validateGlass(raw: unknown): GlassSettingsValid | null {
     blur: int(value.blur, d.blur, { min: 0, max: 40 }),
     saturation: int(value.saturation, d.saturation, { min: 100, max: 300 }),
   };
-}
-
-/** The background image in effect: the user's own, else the theme's (with the user's "Apply to"). */
-export function effectiveBackgroundImage(
-  own: BackgroundImageValid,
-  theme: ThemeBackgroundImage | undefined,
-): BackgroundImageValid {
-  if (own.path || !theme) return own;
-  const set = Object.fromEntries(Object.entries(theme).filter(([, v]) => v !== null && v !== undefined));
-  return validateBackgroundImage({ ...DEFAULT_APPEARANCE_EXTRAS.backgroundImage, ...set, scope: own.scope });
 }
 
 function validateBackgroundImage(raw: unknown): BackgroundImageValid {
@@ -445,7 +417,6 @@ export function validateGeneralExtras(raw: unknown): GeneralExtras {
   return {
     openProjectIn: oneOf(g.openProjectIn, ["ask", "new", "same", "tab"] as const, d.openProjectIn),
     cycleWindowsOnCurrentDesktop: bool(g.cycleWindowsOnCurrentDesktop, d.cycleWindowsOnCurrentDesktop),
-    closeRemoteWindow: oneOf(g.closeRemoteWindow, ["ask", "keep", "stop"] as const, d.closeRemoteWindow),
     lastRunVersion: typeof g.lastRunVersion === "string" ? g.lastRunVersion : d.lastRunVersion,
     defaultProjectDirectory: typeof g.defaultProjectDirectory === "string" ? g.defaultProjectDirectory : "",
     saveOnIdle: bool(g.saveOnIdle, d.saveOnIdle),
@@ -477,12 +448,6 @@ export function validateNotifications(raw: unknown): NotificationsValid {
     balloons: bool(n.balloons, DEFAULT_NOTIFICATIONS.balloons),
     sound: bool(n.sound, DEFAULT_NOTIFICATIONS.sound),
     systemNotifications: bool(n.systemNotifications, DEFAULT_NOTIFICATIONS.systemNotifications),
-    flashTaskbarOnAgentRequest: bool(n.flashTaskbarOnAgentRequest, DEFAULT_NOTIFICATIONS.flashTaskbarOnAgentRequest),
-    terminalCompletion: oneOf(n.terminalCompletion, TERMINAL_COMPLETIONS, DEFAULT_NOTIFICATIONS.terminalCompletion),
-    terminalThresholdSeconds: int(n.terminalThresholdSeconds, DEFAULT_NOTIFICATIONS.terminalThresholdSeconds, {
-      min: 1,
-      max: 86_400,
-    }),
     groups,
     muted: validateMuted(n.muted),
   };

@@ -1,7 +1,7 @@
 //! The repositories of a project (IDEA's VCS roots): the one containing the project
 //! root plus those nested below it (separate clones side by side, submodules).
 
-use crate::{Backend, FileStatus, Repo};
+use crate::{FileStatus, Repo};
 use ide_core::{IdeError, IdeResult, IpcPath};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -85,21 +85,6 @@ fn deduplicate_repos(mut repos: Vec<Arc<Repo>>) -> Vec<Arc<Repo>> {
     }
     out.sort_by(|a, b| a.root().cmp(b.root()));
     out
-}
-
-/// Folders below `root` holding one of `markers` (a working copy's `.svn`), searched like
-/// nested Git repositories are: the same depth, and the same hidden, dependency and `skip`
-/// folders left out. `root` itself is not included. Sorted.
-pub fn marked_folders(root: &Path, markers: &[&str], skip: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    walk_nested(root, skip, (), |path, ()| {
-        if markers.iter().any(|m| path.join(m).exists()) {
-            found.push(path.to_path_buf());
-        }
-        Some(())
-    });
-    found.sort();
-    found
 }
 
 /// The repositories of a project, sorted by root; lookups pick the innermost one.
@@ -501,11 +486,8 @@ impl Repos {
     /// Changes of every repository. A nested repository reports its own files, so the
     /// enclosing one's "untracked folder" entry for it, and its entries inside it, are dropped. A repository that cannot
     /// be read (e.g. deleted since the last scan) is left out; fails only when all fail.
-    ///
-    /// The reads go through [`Backend`], the Changes-view surface — repositories of a
-    /// future second backend slot in here once `Repos` learns to hold them.
     pub fn status(&self) -> IdeResult<Vec<FileStatus>> {
-        self.read_status(self.all_status_groups(), |repo, _| (repo as &dyn Backend).status())
+        self.read_status(self.all_status_groups(), |repo, _| repo.status())
     }
 
     /// Ignored entries for the staging tree. Commit and status consumers read the regular status.
@@ -521,7 +503,7 @@ impl Repos {
     /// full status as well as its entry in the enclosing repository (e.g. a submodule).
     /// Other paths go to their innermost repository.
     pub fn status_paths(&self, paths: &[PathBuf]) -> IdeResult<Vec<FileStatus>> {
-        self.read_status(self.status_groups(paths), |repo, mine| (repo as &dyn Backend).status_paths(mine))
+        self.read_status(self.status_groups(paths), |repo, mine| repo.status_paths(mine))
     }
 
     /// A root supersedes other pathspecs for the same repository in this batch.
@@ -1103,7 +1085,7 @@ mod tests {
         let second = repos
             .read_status(repos.all_status_groups(), |r, _| {
                 called_roots.borrow_mut().push(r.root().to_path_buf());
-                (r as &dyn Backend).status()
+                r.status()
             })
             .unwrap();
         assert_eq!(called_roots.into_inner(), vec![root.clone()], "stale worktree must not be retried");
@@ -1120,7 +1102,7 @@ mod tests {
         let third = repos
             .read_status(repos.all_status_groups(), |r, _| {
                 called_roots.borrow_mut().push(r.root().to_path_buf());
-                (r as &dyn Backend).status()
+                r.status()
             })
             .unwrap();
         assert!(!wt_repo.is_stale(), "a restored worktree is no longer stale");

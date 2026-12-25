@@ -57,16 +57,15 @@ function iconsPlugin(eager: boolean): Plugin {
 }
 
 const host = process.env.TAURI_DEV_HOST;
-const webServer = process.env.OPENIDEA_WEB_SERVER;
 
 export default defineConfig(({ mode }) => ({
-  // Relative asset URLs keep both desktop bundles and reverse-proxied web deployments subpath-agnostic.
+  // Relative asset URLs work wherever the desktop bundle is served from.
   base: "./",
-  plugins: [iconsPlugin(mode !== "production" && mode !== "perf"), react()],
+  plugins: [iconsPlugin(mode !== "production"), react()],
   resolve: {
     alias: [
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
-      // `invoke` with remote-development routing (src/platform/tauriCore.ts).
+      // `invoke` with the test hook (src/platform/tauriCore.ts).
       {
         find: /^@tauri-apps\/api\/core$/,
         replacement: fileURLToPath(new URL("./src/platform/tauriCore.ts", import.meta.url)),
@@ -80,38 +79,13 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     host: host || false,
     hmr: host ? { protocol: "ws", host } : undefined,
-    ...(webServer
-      ? {
-          proxy: {
-            "/api": {
-              target: webServer,
-              ws: true,
-            },
-          },
-        }
-      : {}),
     watch: {
-      ignored: [
-        "**/src-tauri/**",
-        "**/crates/**",
-        "**/target/**",
-        // The packages' sources and builds (not `src/features/plugins`).
-        `${fileURLToPath(new URL("./plugins", import.meta.url))}/**`,
-      ],
+      ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**"],
     },
   },
-  // The app's own entry only: plugins' web pages (`plugins/**/web-src`) are
-  // separate projects with their own dependencies, never part of this bundle.
   optimizeDeps: {
     entries: ["index.html"],
-    include: [
-      "@tiptap/react",
-      "@tiptap/starter-kit",
-      "@tiptap/extension-list",
-      "@tiptap/extension-table",
-      "katex",
-      "mermaid",
-    ],
+    include: ["katex"],
   },
   build: {
     target: "safari15.4",
@@ -126,6 +100,6 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     globals: false,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}", "perf/**/*.test.ts", "evals/**/*.test.ts", "scripts/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
   },
 }));

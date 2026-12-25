@@ -79,20 +79,6 @@ fn entries() -> MutexGuard<'static, Vec<Entry>> {
     ENTRIES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// `root`'s environment is being read: [`wait`] blocks until [`set`] or [`remove`]. Children
-/// started meanwhile keep getting the last one read.
-pub fn begin_loading(root: &Path) {
-    let mut entries = entries();
-    match entries.iter_mut().find(|e| e.root == root) {
-        Some(entry) => entry.loading = true,
-        None => {
-            let mut entry = Entry::new(root.to_path_buf());
-            entry.loading = true;
-            entries.push(entry);
-        }
-    }
-}
-
 /// What children started in `root` (or below it) get from direnv on top of the IDE's own
 /// environment (`None`: removed). Ends a [`begin_loading`].
 pub fn set(root: &Path, changes: Vec<(OsString, Option<OsString>)>) {
@@ -138,25 +124,6 @@ fn refresh_followers(entries: &mut [Entry], root: &Path) {
             entry.rebuild();
         }
     }
-}
-
-/// The IDE's own environment changed: every `PATH` built on its `PATH` is built again.
-pub fn host_changed() {
-    for entry in entries().iter_mut().filter(|e| e.android_sdk.is_some()) {
-        entry.rebuild();
-    }
-}
-
-/// `ANDROID_HOME` and `ANDROID_SDK_ROOT` as children started in `dir` get them from their project:
-/// for one that runs outside the project folder (a linked Gradle build). It can be given values
-/// only: one the `.envrc` unsets takes the other's, or the IDE's own would name another SDK.
-pub fn android_vars(dir: &Path) -> Vec<(&'static str, OsString)> {
-    let changes = for_dir(dir);
-    let named = ANDROID_VARS.into_iter().filter_map(|var| {
-        changes.iter().find(|(k, _)| crate::process::same_key(k, var.as_ref())).map(|(_, value)| (var, value.as_ref()))
-    });
-    let sdk = named.clone().find_map(|(_, value)| value);
-    named.filter_map(|(var, value)| Some((var, value.or(sdk)?.clone()))).collect()
 }
 
 /// Ends a [`begin_loading`] that read nothing new (an error): the last environment stays.
@@ -219,33 +186,10 @@ pub fn set_github_token(root: &Path, token: Option<OsString>) -> bool {
 
 const DEVELOPER_DIR: &str = "DEVELOPER_DIR";
 
-/// Sets or clears the `DEVELOPER_DIR` (the Xcode `xcrun`, `xcodebuild` and sourcekit-lsp use)
-/// injected for children started in `root`. Returns whether it changed.
-pub fn set_developer_dir(root: &Path, dir: Option<OsString>) -> bool {
-    let dir = dir.filter(|d| !d.is_empty());
-    let mut entries = entries();
-    let idx = match entries.iter().position(|e| e.root == root) {
-        Some(idx) if entries[idx].developer_dir == dir => return false,
-        Some(idx) => idx,
-        None if dir.is_none() => return false,
-        None => {
-            entries.push(Entry::new(root.to_path_buf()));
-            entries.len() - 1
-        }
-    };
-    let entry = &mut entries[idx];
-    entry.developer_dir = dir;
-    entry.rebuild();
-    if entry.is_idle_empty() {
-        entries.remove(idx);
-    }
-    true
-}
-
 /// A project's Android SDK folder; `explicit` when the project's settings name it, which wins
 /// over a `.envrc`. A detected one yields to an `.envrc` that sets `ANDROID_HOME` / `ANDROID_SDK_ROOT`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AndroidSdk {
+pub(crate) struct AndroidSdk {
     pub dir: OsString,
     pub explicit: bool,
 }
@@ -286,43 +230,6 @@ fn add_android_sdk(env: &mut Vec<(OsString, Option<OsString>)>, sdk: &AndroidSdk
     }
 }
 
-/// Sets or clears the Android SDK of children started in `root`. Returns whether it changed.
-pub fn set_android_sdk(root: &Path, sdk: Option<AndroidSdk>) -> bool {
-    set_android_sdk_following(root, sdk, None)
-}
-
-/// [`set_android_sdk`] for a folder with no `.envrc` of its own (agent worktrees) whose children
-/// follow the `.envrc` Android SDK of the project at `follows`, kept current as it changes.
-pub fn set_android_sdk_following(root: &Path, sdk: Option<AndroidSdk>, follows: Option<&Path>) -> bool {
-    let sdk = sdk.filter(|s| !s.dir.is_empty());
-    let follows = follows.map(Path::to_path_buf);
-    let mut entries = entries();
-    let envrc = follows.as_deref().map(|f| envrc_android_vars(&entries, f)).unwrap_or_default();
-    let idx = match entries.iter().position(|e| e.root == root) {
-        Some(idx) if entries[idx].android_sdk == sdk && entries[idx].android_follows == follows => return false,
-        Some(idx) => idx,
-        None if sdk.is_none() && follows.is_none() => return false,
-        None => {
-            entries.push(Entry::new(root.to_path_buf()));
-            entries.len() - 1
-        }
-    };
-    let entry = &mut entries[idx];
-    entry.android_sdk = sdk;
-    entry.android_follows = follows;
-    entry.android_envrc = envrc;
-    entry.rebuild();
-    if entry.is_idle_empty() {
-        entries.remove(idx);
-    }
-    true
-}
-
-/// The project-scoped `GH_TOKEN` configured for the innermost project holding `dir`, if any.
-pub fn github_token(dir: &Path) -> Option<OsString> {
-    find(&entries(), dir).and_then(|e| e.github_token.clone())
-}
-
 /// Removes both direnv and project GitHub token entries for `root` (project closed or untrusted).
 pub fn remove_all(root: &Path) {
     let mut entries = entries();
@@ -331,23 +238,13 @@ pub fn remove_all(root: &Path) {
     SETTLED.notify_all();
 }
 
-/// The Android SDK the `.envrc` of the project holding `dir` sets, with the variable naming it.
-pub fn direnv_android_sdk(dir: &Path) -> Option<(&'static str, OsString)> {
-    let entries = entries();
-    let direnv = &find(&entries, dir)?.direnv;
-    ANDROID_VARS.into_iter().find_map(|var| {
-        let value = direnv.iter().find(|(k, _)| crate::process::same_key(k, var.as_ref()))?.1.clone()?;
-        Some((var, value)).filter(|(_, v)| !v.is_empty())
-    })
-}
-
 /// The innermost root holding `dir`.
 fn find<'a>(entries: &'a [Entry], dir: &Path) -> Option<&'a Entry> {
     entries.iter().filter(|e| dir.starts_with(&e.root)).max_by_key(|e| e.root.components().count())
 }
 
 /// The environment of the project holding `dir` (empty outside every project, or before it was read).
-pub fn for_dir(dir: &Path) -> Changes {
+pub(crate) fn for_dir(dir: &Path) -> Changes {
     find(&entries(), dir).map(|e| e.changes.clone()).unwrap_or_default()
 }
 
@@ -386,165 +283,5 @@ mod tests {
         assert_eq!(*for_dir(inner), [change("A", Some("outer"))]);
         remove(outer);
         assert!(for_dir(inner).is_empty());
-    }
-
-    #[test]
-    fn the_android_sdk_sets_home_and_platform_tools_on_path() {
-        let root = Path::new("/openidea-test-env/android");
-        let sdk = |dir: &str, explicit| Some(AndroidSdk { dir: dir.into(), explicit });
-        let get = |k: &str| for_dir(root).iter().find(|(n, _)| n == k).and_then(|(_, v)| v.clone());
-        let first_path = || get("PATH").and_then(|p| std::env::split_paths(&p).next());
-        assert!(set_android_sdk(root, sdk("/sdk", false)));
-        assert!(!set_android_sdk(root, sdk("/sdk", false)));
-        assert_eq!(get("ANDROID_HOME"), Some("/sdk".into()));
-        assert_eq!(get("ANDROID_SDK_ROOT"), Some("/sdk".into()));
-        assert_eq!(first_path(), Some(Path::new("/sdk").join("platform-tools")));
-        // An `.envrc` SDK wins over a detected one, not over the project's setting.
-        let joined = std::env::join_paths(["/envrc/bin", "/usr/bin"]).unwrap();
-        set(root, vec![change("ANDROID_HOME", Some("/envrc-sdk")), (OsString::from("PATH"), Some(joined))]);
-        assert_eq!(get("ANDROID_HOME"), Some("/envrc-sdk".into()));
-        assert_eq!(get("ANDROID_SDK_ROOT"), None);
-        assert!(set_android_sdk(root, sdk("/sdk", true)));
-        assert_eq!(get("ANDROID_HOME"), Some("/sdk".into()));
-        let path: Vec<_> = std::env::split_paths(&get("PATH").unwrap()).collect();
-        assert_eq!(
-            path,
-            [Path::new("/sdk").join("platform-tools"), "/envrc/bin".into(), "/usr/bin".into()],
-            "the .envrc PATH, once"
-        );
-        assert!(set_android_sdk(root, None));
-        assert_eq!(get("ANDROID_HOME"), Some("/envrc-sdk".into()));
-        // An empty `.envrc` value names no SDK: the detected one still applies.
-        set(root, vec![change("ANDROID_HOME", Some(""))]);
-        assert!(set_android_sdk(root, sdk("/sdk", false)));
-        assert_eq!(get("ANDROID_HOME"), Some("/sdk".into()));
-        assert_eq!(first_path(), Some(Path::new("/sdk").join("platform-tools")));
-        // Nor does an unset one.
-        set(root, vec![change("ANDROID_HOME", None)]);
-        assert_eq!(get("ANDROID_HOME"), Some("/sdk".into()));
-        #[cfg(unix)]
-        {
-            set(root, vec![change("path", Some("/custom"))]);
-            assert_eq!(get("path"), Some("/custom".into()), "another variable than PATH");
-            assert!(!std::env::split_paths(&get("PATH").unwrap()).any(|p| p == Path::new("/custom")));
-        }
-        set(root, vec![change("PATH", None)]);
-        let path: Vec<_> = std::env::split_paths(&get("PATH").unwrap()).collect();
-        assert_eq!(path, [Path::new("/sdk").join("platform-tools")], "the .envrc unsets PATH");
-        assert_eq!(android_vars(root), [("ANDROID_HOME", "/sdk".into()), ("ANDROID_SDK_ROOT", "/sdk".into())]);
-        set(root, vec![change("ANDROID_HOME", None), change("ANDROID_SDK_ROOT", Some("/b"))]);
-        assert_eq!(get("ANDROID_HOME"), None, "inside the project it is unset");
-        assert_eq!(android_vars(root), [("ANDROID_HOME", "/b".into()), ("ANDROID_SDK_ROOT", "/b".into())]);
-        set(root, vec![change("ANDROID_SDK_ROOT", Some("/b"))]);
-        assert_eq!(android_vars(root), [("ANDROID_SDK_ROOT", "/b".into())], "the other one is left alone");
-        let before = for_dir(root);
-        host_changed();
-        assert!(!Arc::ptr_eq(&before, &for_dir(root)), "built again");
-        assert!(set_android_sdk(root, None));
-        remove(root);
-        assert!(for_dir(root).is_empty(), "nothing left: the entry is dropped");
-    }
-
-    #[test]
-    fn worktrees_follow_the_projects_envrc_sdk_as_it_changes() {
-        let root = Path::new("/openidea-test-env/follow/project");
-        let worktrees = Path::new("/openidea-test-env/follow/worktrees");
-        let get = |k: &str| for_dir(worktrees).iter().find(|(n, _)| n == k).and_then(|(_, v)| v.clone());
-        let detected = Some(AndroidSdk { dir: "/detected".into(), explicit: false });
-        assert!(set_android_sdk_following(worktrees, detected.clone(), Some(root)));
-        assert_eq!(get("ANDROID_HOME"), Some("/detected".into()));
-        // The project's `.envrc` sets an SDK: the worktrees follow it…
-        set(root, vec![change("ANDROID_HOME", Some("/envrc-sdk"))]);
-        assert_eq!(get("ANDROID_HOME"), Some("/envrc-sdk".into()));
-        // …and fall back to the detected SDK once it is gone (Reload Environment, no `.envrc`).
-        remove(root);
-        assert_eq!(get("ANDROID_HOME"), Some("/detected".into()));
-        // Their `PATH` holds the IDE's own, which a reload may have changed: built again each time.
-        let before = for_dir(worktrees);
-        remove(root);
-        assert!(!Arc::ptr_eq(&before, &for_dir(worktrees)));
-        // Names match as the system's do.
-        set(root, vec![change("android_home", Some("/other-sdk"))]);
-        let expected = if cfg!(windows) { None } else { Some("/detected".into()) };
-        assert_eq!(get("ANDROID_HOME"), expected);
-        remove(root);
-        // An SDK only the `.envrc` names still reaches the worktrees.
-        assert!(set_android_sdk_following(worktrees, None, Some(root)));
-        assert_eq!(get("ANDROID_HOME"), None);
-        set(root, vec![change("ANDROID_SDK_ROOT", Some("/only-envrc"))]);
-        assert_eq!(get("ANDROID_SDK_ROOT"), Some("/only-envrc".into()));
-        assert!(set_android_sdk_following(worktrees, None, None));
-        remove_all(root);
-        assert!(for_dir(worktrees).is_empty());
-        assert!(for_dir(root).is_empty(), "nothing left: the entry is dropped");
-    }
-
-    #[test]
-    fn the_projects_xcode_wins_over_envrc_and_clears() {
-        let root = Path::new("/openidea-test-env/xcode");
-        set(root, vec![change("DEVELOPER_DIR", Some("/envrc")), change("A", Some("1"))]);
-        assert!(set_developer_dir(root, Some("/Applications/Xcode-beta.app/Contents/Developer".into())));
-        assert!(!set_developer_dir(root, Some("/Applications/Xcode-beta.app/Contents/Developer".into())));
-        assert_eq!(
-            *for_dir(&root.join("App")),
-            [change("A", Some("1")), change("DEVELOPER_DIR", Some("/Applications/Xcode-beta.app/Contents/Developer"))]
-        );
-        assert!(set_developer_dir(root, None));
-        assert_eq!(*for_dir(root), [change("DEVELOPER_DIR", Some("/envrc")), change("A", Some("1"))]);
-        remove(root);
-        assert!(for_dir(root).is_empty());
-        let alone = Path::new("/openidea-test-env/xcode-alone");
-        assert!(!set_developer_dir(alone, Some("".into())), "empty is the system default");
-        assert!(set_developer_dir(alone, Some("/X".into())));
-        assert_eq!(*for_dir(alone), [change("DEVELOPER_DIR", Some("/X"))]);
-        assert!(set_developer_dir(alone, None));
-        assert!(entries().iter().all(|e| e.root != alone), "an empty entry is dropped");
-    }
-
-    #[test]
-    fn waiting_ends_once_the_environment_is_read() {
-        let root = Path::new("/openidea-test-env/waiting");
-        set(root, vec![change("OLD", Some("1"))]);
-        begin_loading(root);
-        assert!(is_loading(&root.join("src")));
-        assert_eq!(*for_dir(root), [change("OLD", Some("1"))], "the last one read stays until then");
-        let reader = std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_millis(100));
-            set(Path::new("/openidea-test-env/waiting"), vec![change("NEW", Some("2"))]);
-        });
-        wait(&root.join("src"), &CancellationToken::new());
-        assert_eq!(*for_dir(root), [change("NEW", Some("2"))]);
-        reader.join().unwrap();
-
-        begin_loading(root);
-        let cancel = CancellationToken::new();
-        cancel.cancel();
-        wait(root, &cancel);
-        settle(root);
-        assert!(!is_loading(root));
-        assert_eq!(*for_dir(root), [change("NEW", Some("2"))]);
-        remove(root);
-    }
-
-    #[test]
-    fn github_token_survives_direnv_absence_and_yields_to_explicit_envrc_override() {
-        let root = Path::new("/openidea-test-env/gh-project");
-        let worktrees = Path::new("/openidea-test-env/gh-project.worktrees");
-        assert!(set_github_token(root, Some("gho_work".into())));
-        assert!(!set_github_token(root, Some("gho_work".into())), "idempotent");
-        assert!(set_github_token(worktrees, Some("gho_work".into())));
-        remove(root); // no `.envrc` in `root`
-        assert_eq!(*for_dir(&root.join("src")), [change("GH_TOKEN", Some("gho_work"))]);
-        assert_eq!(*for_dir(&worktrees.join("task-1")), [change("GH_TOKEN", Some("gho_work"))]);
-        assert_eq!(github_token(&worktrees.join("task-1")), Some("gho_work".into()));
-
-        // An explicit `.envrc` GH_TOKEN overrides the project GitHub account token.
-        set(root, vec![change("GH_TOKEN", Some("gho_from_envrc")), change("FOO", Some("bar"))]);
-        assert_eq!(*for_dir(root), [change("GH_TOKEN", Some("gho_from_envrc")), change("FOO", Some("bar"))]);
-
-        remove_all(root);
-        remove_all(worktrees);
-        assert!(for_dir(root).is_empty());
-        assert!(for_dir(worktrees).is_empty());
     }
 }

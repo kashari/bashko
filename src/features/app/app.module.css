@@ -180,24 +180,3 @@
   margin: 4px 0 0;
   color: var(--fg-weak-warning);
 }
-
-/* Import Settings… › JetBrains settings.zip confirmation */
-.importSummary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.importList {
-  margin: 0;
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-0-5) var(--space-4);
-}
-.importList dt {
-  color: var(--fg-muted);
-}
-.importList dd {
-  margin: 0;
-  color: var(--fg-strong);
-  overflow-wrap: anywhere;
-}

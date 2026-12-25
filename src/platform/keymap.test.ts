@@ -172,48 +172,11 @@ describe("keymap", () => {
         };
         const common = defaults[preset] ?? (preset.endsWith("macos") ? ["F4", "Meta+Down"] : ["F4"]);
         expect(keys("view.jumpToSource")).toEqual([]);
-        expect(keys("debug.memory.jumpToSource")).toEqual([]);
         expect(keys("project.open")).toEqual(preset === "vscode-macos" ? ["Meta+Down"] : common);
-        for (const id of ["debug.jumpToSource", "diff.jumpToSource", "find.popup.openResult"]) {
+        for (const id of ["diff.jumpToSource", "find.popup.openResult"]) {
           expect(keys(id), id).toEqual(common);
         }
-        expect(keys("docker.jumpToSource")).toEqual([]);
-        expect(bindingsFor("docker.jumpToSource")).toEqual([]);
       } finally {
-        useKeymap.setState(initial);
-      }
-    });
-
-    it("preserves project-wide custom shortcuts without letting a detached shared key steal focus", () => {
-      const initial = useKeymap.getState();
-      const id = "docker.jumpToSource";
-      const run = vi.fn();
-      const dispose = registerAction({
-        id,
-        title: "Docker",
-        when: "projectOpen",
-        sharedKeyWhen: "servicesViewFocus",
-        run,
-      });
-      const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { code: key, key }));
-      try {
-        setContext("projectOpen", true);
-        useKeymap.setState({ preset: "intellij-windows", overrides: { [id]: ["F4", "F13"] } });
-        uninstall = installKeyboardDispatcher(window);
-        press("F4");
-        expect(run).not.toHaveBeenCalled();
-        press("F13");
-        expect(run).toHaveBeenCalledOnce();
-        useKeymap.setState({ overrides: { "view.jumpToSource": ["F13"] } });
-        press("F13");
-        expect(run).toHaveBeenCalledOnce();
-        setContext("servicesViewFocus", true);
-        press("F13");
-        expect(run).toHaveBeenCalledTimes(2);
-      } finally {
-        clearContext("servicesViewFocus");
-        clearContext("projectOpen");
-        dispose();
         useKeymap.setState(initial);
       }
     });
@@ -223,14 +186,16 @@ describe("keymap", () => {
       const parent = vi.fn();
       const project = vi.fn();
       const diff = vi.fn();
-      const breakpoint = vi.fn();
+      const comment = vi.fn();
       const dispose = [
         registerAction({ id: "view.jumpToSource", title: "Parent", run: parent }),
         registerAction({ id: "project.open", title: "Project", when: "projectViewFocus", run: project }),
         registerAction({ id: "diff.jumpToSource", title: "Diff", when: "diffEditorFocus", run: diff }),
-        registerAction({ id: "debug.toggleBreakpoint", title: "Breakpoint", keyWhen: "!popupOpen", run: breakpoint }),
+        registerAction({ id: "code.commentLine", title: "Comment", keyWhen: "!popupOpen", run: comment }),
       ];
-      const overrides = { "view.jumpToSource": ["Ctrl+F8", "Ctrl+K Ctrl+I", "Alt+Button2"] };
+      const overrides = {
+        "view.jumpToSource": ["Ctrl+/", "Ctrl+K Ctrl+I", "Alt+Button2"],
+      };
       const press = (code: string) =>
         window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, ctrlKey: true }));
       try {
@@ -239,18 +204,18 @@ describe("keymap", () => {
         expect(effectiveBindings()).toContainEqual(["Alt+Button2", "project.open"]);
         expect(effectiveBindings()).not.toContainEqual(["F4", "project.open"]);
         setContext("projectViewFocus", true);
-        press("F8");
+        press("Slash");
         expect(project).toHaveBeenCalledOnce();
-        expect(breakpoint).not.toHaveBeenCalled();
+        expect(comment).not.toHaveBeenCalled();
         clearContext("projectViewFocus");
         setContext("diffEditorFocus", true);
         press("KeyK");
         press("KeyI");
         expect(diff).toHaveBeenCalledOnce();
         useKeymap.setState({ overrides: { ...overrides, "diff.jumpToSource": [] } });
-        press("F8");
+        press("Slash");
         expect(diff).toHaveBeenCalledOnce();
-        expect(breakpoint).toHaveBeenCalledOnce();
+        expect(comment).toHaveBeenCalledOnce();
         expect(parent).not.toHaveBeenCalled();
       } finally {
         clearContext("projectViewFocus");
@@ -535,19 +500,15 @@ describe("keymap", () => {
       }
     });
 
-    it.each([
-      ["Shift-modified input navigation", true, false],
-      ["terminal textarea bindings", false, true],
-    ] as const)("preserves %s", async (_name, shiftKey, terminal) => {
+    it("preserves Shift-modified input navigation", async () => {
       const run = vi.fn();
       const dispose = registerAction({ id: "t.inputNavigation", title: "Navigate", run });
       useKeymap.setState({
-        overrides: { "t.inputNavigation": [shiftKey ? "Meta+Shift+Backspace" : "Meta+Backspace"] },
+        overrides: { "t.inputNavigation": ["Meta+Shift+Backspace"] },
       });
       uninstall = installKeyboardDispatcher(window);
       const wrapper = document.createElement("div");
-      if (terminal) wrapper.className = "xterm";
-      const input = document.createElement(terminal ? "textarea" : "input");
+      const input = document.createElement("input");
       wrapper.append(input);
       document.body.append(wrapper);
       input.focus();
@@ -557,7 +518,7 @@ describe("keymap", () => {
             key: "Backspace",
             code: "Backspace",
             metaKey: true,
-            shiftKey,
+            shiftKey: true,
             bubbles: true,
             cancelable: true,
           }),

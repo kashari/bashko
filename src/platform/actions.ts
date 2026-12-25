@@ -37,8 +37,7 @@ export interface Action {
   /** Enablement; evaluated against context keys. */
   when?: string;
   /**
-   * Menus and popups leave the action out while this is false (a Git-only action in a
-   * Subversion working copy); a false `when` only disables it.
+   * Menus and popups leave the action out while this is false; a false `when` only disables it.
    */
   visibleWhen?: string;
   /** Additional enablement for a parameterised action or the current selection. */
@@ -54,8 +53,6 @@ export interface Action {
    * it), e.g. to yield a shared shortcut to an editor action while typing.
    */
   keyWhen?: string;
-  /** Focus condition for preset and inherited keys when independent shortcuts can run project-wide. */
-  sharedKeyWhen?: string;
   /**
    * The same edit on the selection of a focused text field (a search field, say), where the
    * keyboard runs it when the editor action itself is off. With no selection it takes the word
@@ -242,19 +239,6 @@ export function allActions(): Action[] {
 type ArgContext = (arg: unknown) => Partial<ContextKeys> | null;
 const argContexts: ArgContext[] = [];
 
-/**
- * Lets the context keys follow what an action acts on: a menu row's paths or commits may
- * belong to another repository than the selected one (a Git file while a Subversion root is
- * selected). The keys it returns override the window's for that action call.
- */
-export function registerArgContext(fn: ArgContext): () => void {
-  argContexts.push(fn);
-  return () => {
-    const i = argContexts.indexOf(fn);
-    if (i >= 0) argContexts.splice(i, 1);
-  };
-}
-
 /** The keys `arg` implies, to lay over the window's. */
 export function argKeys(arg: unknown): Partial<ContextKeys> {
   if (arg === undefined) return {};
@@ -298,7 +282,7 @@ export function actionToggled(action: Action | undefined): boolean | undefined {
 }
 
 /** How the user started an action (for listeners such as plugins' `action-performed`). */
-export type ActionSource = "keyboard" | "menu" | "toolbar" | "contextMenu" | "search" | "other";
+type ActionSource = "keyboard" | "menu" | "toolbar" | "contextMenu" | "search" | "other";
 
 type ActionListener = (id: string, arg: unknown, source: ActionSource) => void;
 const listeners = new Set<ActionListener>();

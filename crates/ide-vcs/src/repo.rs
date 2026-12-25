@@ -256,7 +256,7 @@ impl Repo {
     /// the main repository's `worktrees` folder are certainly gone, and that repository still
     /// opens. One that is only unreachable (its drive away, a folder that can't be read, the main
     /// repository gone with it) is not.
-    pub fn is_unregistered_worktree(&self) -> bool {
+    pub(crate) fn is_unregistered_worktree(&self) -> bool {
         let gone = |path: &Path| matches!(path.try_exists(), Ok(false));
         if !gone(&self.root) {
             return false;

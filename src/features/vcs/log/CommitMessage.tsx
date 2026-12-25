@@ -14,7 +14,7 @@ import { refLabels, type RefKind, type RefLabel } from "../logOptions";
 import { goToRef } from "../logStore";
 import { commitKey, commitRepo } from "../multiRoot";
 import { CommitHoverCardContext } from "../logContext";
-import { currentRepo, repoName, useVcs, useVcsKind } from "../store";
+import { currentRepo, repoName, useVcs } from "../store";
 import { openDialog } from "../dialogs";
 import { useBranchLastCommits } from "./containingBranchTimes";
 import { useDropdownMenu } from "./logHooks";
@@ -181,7 +181,7 @@ export function CommitMessage({
 }) {
   const { details, error } = useCommitDetails(commit, !compact);
   const repo = commitRepo(commit) ?? currentRepo();
-  const git = useVcsKind(repo) === "git";
+  const git = true;
   const manyRoots = useVcs((s) => s.roots.length > 1);
   const cardOpen = useContext(CommitHoverCardContext);
   const goTo = (rev: string) => goToLink(rev, repo);

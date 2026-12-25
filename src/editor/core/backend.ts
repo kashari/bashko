@@ -32,7 +32,6 @@ import { customRegions } from "./cm/regions";
 export type LanguageInfo = LanguageInfo_Serialize;
 
 interface DocPatchedEvent {
-  workspaceEdit?: boolean;
   doc: DocId;
   baseVersion: number;
   version: number;
@@ -71,7 +70,6 @@ export interface DocBackend {
   /** Tree-sitter highlighting, for languages without a CodeMirror mode. */
   highlights(doc: DocId): Promise<SyntaxHighlights>;
   /** `[from, to]` offset pairs of a document's script parts (CFScript in a CFML page). */
-  scriptRanges(doc: DocId): Promise<number[]>;
   selectionRanges(doc: DocId, offset: number): Promise<Range[]>;
   languages(): Promise<LanguageInfo[]>;
   /**
@@ -128,7 +126,6 @@ export const ipcBackend: DocBackend = {
   outline: (doc) => call(commands.docOutline(doc)),
   folding: (doc) => call(commands.docFolding(doc)),
   highlights: (doc) => call(commands.docHighlights(doc)),
-  scriptRanges: (doc) => call(commands.docScriptRanges(doc)),
   selectionRanges: (doc, offset) => call(commands.docSelectionRanges(doc, offset)),
   languages: () => commands.languages(),
   languageOf: (path, firstLine) => call(commands.docLanguage(path, firstLine ?? null)),
@@ -452,7 +449,7 @@ function lineIndex(text: string) {
 
 export interface MemoryBackend extends DocBackend {
   /** Test/dev hook: apply a backend-originated change and emit `docPatched`. */
-  patch(doc: DocId, changes: TextChange[], workspaceEdit?: boolean): void;
+  patch(doc: DocId, changes: TextChange[]): void;
   /** Seed file contents before opening. */
   files: Map<string, string>;
   docs: Map<DocId, MemDoc>;
@@ -769,9 +766,6 @@ export function createMemoryBackend(files: Record<string, string> = {}): MemoryB
       });
       return out.sort((a, b) => a.start_line - b.start_line);
     },
-    async scriptRanges() {
-      return [];
-    },
     async selectionRanges() {
       return [];
     },
@@ -791,13 +785,13 @@ export function createMemoryBackend(files: Record<string, string> = {}): MemoryB
       dirtyHandlers.add(h);
       return () => dirtyHandlers.delete(h);
     },
-    patch(doc, changes, workspaceEdit = false) {
+    patch(doc, changes) {
       const d = get(doc);
       const before = d.text !== d.saved;
       const baseVersion = d.version;
       d.text = applyChanges(d.text, changes);
       d.version++;
-      const e = { doc, baseVersion, version: d.version, changes, workspaceEdit };
+      const e = { doc, baseVersion, version: d.version, changes };
       patched.forEach((h) => h(e));
       setDirty(d, before);
     },

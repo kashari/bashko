@@ -5,28 +5,22 @@
 import { readClipboardPlainText, writeClipboardText } from "@/platform/clipboard";
 import { createElement, Fragment } from "react";
 import { executeAction, getAction } from "@/platform/actions";
-import {
-  archiveContainerPath,
-  canRevealInFileManager,
-  fileManagerName,
-  openWithSystemApp,
-  revealInFileManager,
-} from "@/platform/fileManager";
+import { archiveContainerPath, fileManagerName, openWithSystemApp, revealInFileManager } from "@/platform/fileManager";
 import { maybeEditorService, notifications } from "@/workbench/contributions";
 import { ask, confirm, confirmChecked } from "@/workbench/messages";
 import { deleteNotice, deleteToTrash, overwriteNotice } from "@/workbench/trashDelete";
 import { hostTrash, type TrashSupport } from "@/platform/trash";
 import { osClipboard } from "./clipboard";
 import { lastFileRefactoring, nextFileOperation, runFileRefactoring, undoFileRefactoring } from "./fileRefactor";
-import { openFileRefactorDialog, rememberedOptions } from "./FileRefactorDialogs";
-import { beginLocalImport, projectFs } from "./fs";
+import { openFileRefactorDialog } from "./FileRefactorDialogs";
+import { projectFs } from "./fs";
 import { renameCopiedJavaType } from "./javaCopy";
 import { javaPackageAt, pastedJavaClass, withJavaPackage } from "./javaPaste";
 import { currentRoots } from "@/platform/projectRoots";
 import { notifyFileOperation } from "@/platform/fileOps";
 import { ipcPath } from "@/platform/paths";
 import { IpcError, isCancelled } from "@/platform/ipc";
-import { MEMBER_PREFIX, unityAssetsRoot, type ProjectNode } from "./model";
+import { MEMBER_PREFIX, type ProjectNode } from "./model";
 import {
   isInside,
   isSameOrInside,
@@ -56,7 +50,6 @@ import {
   useProjectTree,
 } from "./store";
 import { tx, txPart } from "@/platform/i18n";
-import { hostOs, isRemoteWindow } from "@/platform/remote";
 import { usePlatform } from "@/platform/platformInfo";
 import { pathToCopy, type PathKind } from "@/platform/copyPath";
 import { projectFolder, relativePath, useProject } from "@/platform/project";
@@ -106,32 +99,18 @@ export function leadNode(): ProjectNode | null {
 
 /** Selected paths without entries nested in other selected folders. */
 export function topLevelPaths(nodes: ProjectNode[] = selectedNodes()): string[] {
-  return outermostPaths(assetPaths(nodes.map((n) => n.path)));
-}
-
-/** A visible sidecar is already included by the backend asset operation. */
-function assetPaths(paths: string[]): string[] {
-  const { root, unity } = get();
-  if (!root || !unity) return paths;
-  return paths.filter(
-    (p) => !(isInside(p, joinPath(root, "Assets")) && p.endsWith(".meta") && paths.includes(p.slice(0, -5))),
-  );
-}
-
-function isUnityAssetFolder(path: string): boolean {
-  const { root, unity } = get();
-  return !!(root && unity && isSameOrInside(path, unityAssetsRoot(root)));
+  return outermostPaths(nodes.map((n) => n.path));
 }
 
 /** Folder that receives new / pasted items: the selected folder or the selected file's parent. */
 export function targetFolder(node: ProjectNode | null = leadNode()): string | null {
   if (node?.virtualFolder) return null;
   if (!node && get().lead?.startsWith(MEMBER_PREFIX)) return null;
-  const { root, members, mode, unity } = get();
+  const { root, members } = get();
   if (!root) return null;
   if (!node) {
     if (members) return members[0] ?? null;
-    return mode === "unity" && unity ? unityAssetsRoot(root) : root;
+    return root;
   }
   return node.dir ? node.path : parentOf(node.path);
 }
@@ -272,8 +251,6 @@ function openMoveDialogFor(paths: string[], target?: string, dir?: boolean, done
     onDone: (moves) => {
       done?.();
       void refreshMovedFolders(moves);
-      if (rememberedOptions("move").openInEditor)
-        for (const m of moves) if (!get().listings.has(m.to)) void openFile(m.to, { focus: false });
     },
   });
 }
@@ -291,7 +268,7 @@ export function cancelEditing() {
 export function checkEditingName(name: string) {
   const { editing } = get();
   if (!editing) return { error: null };
-  const os = hostOs();
+  const os = usePlatform.getState().os;
   const isWindows = os === "windows";
   const caseInsensitive = caseInsensitiveOs(os);
   if (editing.kind === "new" && editing.pkg) {
@@ -366,7 +343,7 @@ export async function commitEditing(name: string): Promise<boolean> {
   const to = joinPath(parentOf(editing.path), name);
   startEditing(null);
   if (to === editing.path) return true;
-  const status = await runFileRefactoring([{ from: editing.path, to }], rememberedOptions("rename"), "Rename");
+  const status = await runFileRefactoring([{ from: editing.path, to }], "Rename");
   if (status !== "done") return true;
   await loadDir(parentOf(to), true);
   revealPath(to, true);
@@ -545,14 +522,12 @@ export function copySelection(cut: boolean) {
     selectedNodes().filter((n) => (cut ? mutable(n) : !n.root && !n.group && !isUnavailablePath(n.path))),
   );
   if (!paths.length) return;
-  // Remote paths are useful as text, but do not name files on the client.
-  const remote = isRemoteWindow();
   const osWrite = (async () => {
-    if (!remote) return osClipboard().setFiles(paths);
+    return osClipboard().setFiles(paths);
     await writeClipboardText(paths.join("\n"));
     return true;
   })().catch(() => false);
-  setClipboard({ paths, cut, remote, osWrite });
+  setClipboard({ paths, cut, remote: false, osWrite });
 }
 
 /** Paste availability is cached while menus render. Only Paste parses text as Java. */
@@ -874,32 +849,29 @@ export async function transfer(
   name?: string,
   source: "project" | "local" | "clipboard" = "project",
 ): Promise<string | boolean> {
-  paths = assetPaths(paths);
   if (mode === "move") return moveInto(paths, target);
   const { root } = get();
   if (!root) return false;
   const fs = projectFs(root);
   await loadDir(target);
-  const caseInsensitive = caseInsensitiveOs(hostOs());
+  const caseInsensitive = caseInsensitiveOs(usePlatform.getState().os);
   const taken = new Set(siblingsOf(target).map((n) => (caseInsensitive ? n.toLowerCase() : n)));
   const hasName = (n: string) => taken.has(caseInsensitive ? n.toLowerCase() : n);
-  const isTaken = (n: string) => hasName(n) || (isUnityAssetFolder(target) && hasName(`${n}.meta`));
+  const isTaken = (n: string) => hasName(n);
   const touched = new Set<string>([target]);
   const errors: string[] = [];
   let first: string | null = null;
   const newName = name;
   const local = source !== "project";
-  const upload = local && isRemoteWindow() ? beginLocalImport() : undefined;
   const ask = local && !(paths.length === 1 && newName);
   const conflicts = ask ? paths.filter((p) => isTaken(nameOf(p))) : [];
   const own = new Set<string>();
   // A client path that reads like a remote project's names another machine's file.
-  if (!upload)
-    await Promise.all(
-      conflicts.map(async (p) => {
-        if (await fs.sameFile(p, joinPath(target, nameOf(p))).catch(() => false)) own.add(p);
-      }),
-    );
+  await Promise.all(
+    conflicts.map(async (p) => {
+      if (await fs.sameFile(p, joinPath(target, nameOf(p))).catch(() => false)) own.add(p);
+    }),
+  );
   // An OS path may be an alias or outside the tree. Use the entry in the destination.
   const existing = (name: string) =>
     get()
@@ -914,60 +886,55 @@ export async function transfer(
   let conflictsLeft = conflicts.length - own.size;
   const trash: TrashSupport = conflictsLeft > 0 ? await hostTrash() : "trash";
   let forAll: ConflictChoice | null = null;
-  try {
-    for (const src of paths) {
-      if (upload?.cancelled) break;
-      const name = nameOf(src);
-      if (!upload && isSameOrInside(target, src) && target !== parentOf(src) && src !== target) {
-        errors.push(`${name}: cannot copy a folder into itself`);
-        continue;
-      }
-      const srcIsDir =
-        get().listings.has(src) || currentModel().byKey.get(currentModel().keyOfPath.get(src) ?? src)?.dir === true;
-      let finalName = paths.length === 1 && newName ? newName : uniqueName(name, isTaken, srcIsDir);
-      let replace = false;
-      if (ask && isTaken(name) && !own.has(src)) {
-        conflictsLeft--;
-        const folder = existing(name)?.kind !== "file";
-        let choice: ConflictChoice | null = forAll;
-        if (!choice) {
-          // oxlint-disable-next-line no-await-in-loop -- one question per conflicting file, in order
-          const answer = await askNameConflict(name, target, folder, conflictsLeft > 0, trash);
-          if (!answer) break;
-          choice = answer.choice;
-          if (answer.all) forAll = choice;
-        }
-        if (choice === "skip") continue;
-        // A folder is never overwritten: "for all" keeps both instead.
-        replace = choice === "overwrite" && !folder;
-        if (replace) finalName = name;
-      }
-      const to = joinPath(target, finalName);
-      try {
-        if (local) {
-          const write = () => fs.importLocal(src, to, upload);
-          // oxlint-disable-next-line no-await-in-loop -- cancellation is checked per source; each import feeds the taken-name set
-          const skipped = await (replace ? replaceFile(to, write, trash) : write());
-          // Kept when asked to delete it permanently.
-          if (skipped === null) continue;
-          errors.push(...skipped);
-          if (replace && skipped.length) continue;
-        } else {
-          // oxlint-disable-next-line no-await-in-loop -- copies pick conflict-free names from the shared taken set
-          await fs.copy(src, to);
-          if (!srcIsDir)
-            // oxlint-disable-next-line no-await-in-loop -- the Java type rename follows this copy, before the next source
-            await renameCopiedJavaType(src, to).catch(() => undefined);
-        }
-        taken.add(caseInsensitive ? finalName.toLowerCase() : finalName);
-        first ??= to;
-      } catch (e) {
-        if (isCancelled(e)) break;
-        errors.push(`${name}: ${errorMessage(e)}`);
-      }
+  for (const src of paths) {
+    const name = nameOf(src);
+    if (isSameOrInside(target, src) && target !== parentOf(src) && src !== target) {
+      errors.push(`${name}: cannot copy a folder into itself`);
+      continue;
     }
-  } finally {
-    upload?.finish();
+    const srcIsDir =
+      get().listings.has(src) || currentModel().byKey.get(currentModel().keyOfPath.get(src) ?? src)?.dir === true;
+    let finalName = paths.length === 1 && newName ? newName : uniqueName(name, isTaken, srcIsDir);
+    let replace = false;
+    if (ask && isTaken(name) && !own.has(src)) {
+      conflictsLeft--;
+      const folder = existing(name)?.kind !== "file";
+      let choice: ConflictChoice | null = forAll;
+      if (!choice) {
+        // oxlint-disable-next-line no-await-in-loop -- one question per conflicting file, in order
+        const answer = await askNameConflict(name, target, folder, conflictsLeft > 0, trash);
+        if (!answer) break;
+        choice = answer.choice;
+        if (answer.all) forAll = choice;
+      }
+      if (choice === "skip") continue;
+      // A folder is never overwritten: "for all" keeps both instead.
+      replace = choice === "overwrite" && !folder;
+      if (replace) finalName = name;
+    }
+    const to = joinPath(target, finalName);
+    try {
+      if (local) {
+        const write = () => fs.importLocal(src, to, undefined);
+        // oxlint-disable-next-line no-await-in-loop -- cancellation is checked per source; each import feeds the taken-name set
+        const skipped = await (replace ? replaceFile(to, write, trash) : write());
+        // Kept when asked to delete it permanently.
+        if (skipped === null) continue;
+        errors.push(...skipped);
+        if (replace && skipped.length) continue;
+      } else {
+        // oxlint-disable-next-line no-await-in-loop -- copies pick conflict-free names from the shared taken set
+        await fs.copy(src, to);
+        if (!srcIsDir)
+          // oxlint-disable-next-line no-await-in-loop -- the Java type rename follows this copy, before the next source
+          await renameCopiedJavaType(src, to).catch(() => undefined);
+      }
+      taken.add(caseInsensitive ? finalName.toLowerCase() : finalName);
+      first ??= to;
+    } catch (e) {
+      if (isCancelled(e)) break;
+      errors.push(`${name}: ${errorMessage(e)}`);
+    }
   }
   if (errors.length)
     notifications().notify({ level: "error", title: "Some items could not be copied", body: errors.join("\n") });
@@ -984,9 +951,8 @@ export async function transfer(
  * the options last used in the Move dialog). Refuses to overwrite.
  */
 async function moveInto(paths: string[], target: string): Promise<boolean> {
-  paths = assetPaths(paths);
   await loadDir(target);
-  const caseInsensitive = caseInsensitiveOs(hostOs());
+  const caseInsensitive = caseInsensitiveOs(usePlatform.getState().os);
   const taken = new Set(siblingsOf(target).map((n) => (caseInsensitive ? n.toLowerCase() : n)));
   const errors: string[] = [];
   const moves: { from: string; to: string }[] = [];
@@ -1001,7 +967,7 @@ async function moveInto(paths: string[], target: string): Promise<boolean> {
   if (errors.length)
     notifications().notify({ level: "error", title: "Some items could not be moved", body: errors.join("\n") });
   if (!moves.length) return false;
-  const status = await runFileRefactoring(moves, rememberedOptions("move"), "Move");
+  const status = await runFileRefactoring(moves, "Move");
   if (status !== "done") return false;
   await refreshMovedFolders(moves);
   return true;
@@ -1033,7 +999,6 @@ export async function importExternal(paths: string[], target: string) {
   if (!root || !paths.length || isReadOnlyPath(target)) return;
   // The OS reports Windows paths as `E:\\dir\\file`; entries are named from `/`-separated paths.
   paths = paths.map(ipcPath);
-  if (isRemoteWindow()) return void (await transfer(paths, target, "copy", undefined, "local"));
   const inside = paths.filter((p) => isSameOrInside(p, root));
   const outside = paths.filter((p) => !isSameOrInside(p, root));
   if (inside.length) await dropPaths(inside, target, false);
@@ -1089,12 +1054,6 @@ async function copyText(text: string) {
   }
 }
 
-/** For a reveal invoked where the menus hide it (shortcut, Search Everywhere) in an SSH or dev-container window. */
-export function notifyRevealUnavailable() {
-  const fileManager = txPart(fileManagerName());
-  notifications().notify({ level: "warning", title: tx`Remote project files cannot be shown in ${fileManager}` });
-}
-
 /**
  * Reveal targets of a selection, split by origin: real files/folders first,
  * then the archives behind External Libraries entries. A path selected both
@@ -1116,7 +1075,6 @@ export function revealTargets(nodes: readonly ProjectNode[]): string[][] {
 }
 
 export async function revealInFinder(nodes: ProjectNode[] = selectedNodes()) {
-  if (!canRevealInFileManager()) return notifyRevealUnavailable();
   let failed = false;
   let failure: unknown;
   for (const group of revealTargets(nodes)) {
@@ -1158,18 +1116,4 @@ export function delegate(id: string, arg: unknown): boolean {
   if (!getAction(id)) return false;
   void executeAction(id, arg);
   return true;
-}
-
-/**
- * Reformat Code (⌥⌘L) for project view nodes: a single file is reformatted at once,
- * a directory or several nodes open the Reformat Code dialog. False when nothing applies.
- */
-export function reformatNodes(nodes: readonly ProjectNode[]): boolean {
-  const targets = nodes.filter((n) => !n.group && !n.readOnly && !isUnavailablePath(n.path));
-  if (!targets.length) return false;
-  if (targets.length === 1 && !targets[0]!.dir) return delegate("code.reformatFile", { path: targets[0]!.path });
-  return delegate("code.reformatFiles", {
-    files: targets.filter((n) => !n.dir).map((n) => n.path),
-    directories: targets.filter((n) => n.dir).map((n) => n.path),
-  });
 }

@@ -29,7 +29,7 @@ pub enum ProxyKind {
 }
 
 impl ProxyKind {
-    pub fn default_port(self) -> u16 {
+    pub(crate) fn default_port(self) -> u16 {
         match self {
             ProxyKind::Http => 80,
             ProxyKind::Socks => 1080,
@@ -132,7 +132,7 @@ impl ProxySettings {
     }
 
     /// Whether `host` is reached directly: loopback, or a "No proxy for" entry.
-    pub fn bypasses(&self, host: &str) -> bool {
+    pub(crate) fn bypasses(&self, host: &str) -> bool {
         let host = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
         if LOOPBACK.contains(&host.as_str()) {
             return true;
@@ -145,7 +145,7 @@ impl ProxySettings {
     }
 
     /// The manual proxy as a URL, with the credentials when it authenticates.
-    pub fn proxy_url(&self) -> Option<String> {
+    pub(crate) fn proxy_url(&self) -> Option<String> {
         if !self.manual() {
             return None;
         }
@@ -172,26 +172,9 @@ impl ProxySettings {
         }
     }
 
-    /// [`Self::route`] for the host of `url` (`https://user@host:443/path`).
-    pub fn route_for_url(&self, url: &str) -> ProxyRoute {
-        self.route(url_host(url).as_deref())
-    }
-
-    /// Arguments that make a `curl` download of `url` follow this configuration. The
-    /// manual proxy itself comes from the environment (see [`Self::child_env`]), which
-    /// keeps the credentials out of the command line.
-    pub fn curl_args(&self, url: &str) -> Vec<&'static str> {
-        match self.route_for_url(url) {
-            ProxyRoute::Direct => vec!["--noproxy", "*"],
-            ProxyRoute::System => Vec::new(),
-            // Only this configuration decides what bypasses the proxy.
-            ProxyRoute::Via(_) => vec!["--noproxy", ""],
-        }
-    }
-
     /// Variables child processes get with a manual proxy (`HTTP_PROXY`, `HTTPS_PROXY`,
     /// `ALL_PROXY`, `NO_PROXY` and their lowercase forms); none otherwise.
-    pub fn child_env(&self) -> Vec<(OsString, Option<OsString>)> {
+    pub(crate) fn child_env(&self) -> Vec<(OsString, Option<OsString>)> {
         let Some(url) = self.proxy_url() else { return Vec::new() };
         let mut no_proxy: Vec<String> = LOOPBACK.iter().map(|h| (*h).to_owned()).collect();
         // `*.example.com` is `.example.com` to curl, Go, Python and Node.
@@ -206,58 +189,6 @@ impl ProxySettings {
         env.push((OsString::from("NO_PROXY"), Some(OsString::from(&no_proxy))));
         env.push((OsString::from("no_proxy"), Some(OsString::from(no_proxy))));
         env
-    }
-
-    /// System properties that make a JVM follow this configuration. A JVM reads none of
-    /// [`Self::child_env`]: a Java tool (jetty, Maven's resolver, a language server's own
-    /// HTTP client) goes direct without these, and a repository its proxy answers in
-    /// milliseconds can then hang it instead.
-    pub fn jvm_args(&self) -> Vec<String> {
-        match self.mode {
-            // macOS and Windows JVMs read the system proxy with this one.
-            ProxyMode::Auto => vec!["-Djava.net.useSystemProxies=true".into()],
-            ProxyMode::None => Vec::new(),
-            ProxyMode::Manual if self.manual() => self.manual_jvm_args(),
-            ProxyMode::Manual => Vec::new(),
-        }
-    }
-
-    fn manual_jvm_args(&self) -> Vec<String> {
-        let (host, port) = (self.host.trim(), self.port);
-        match self.kind {
-            ProxyKind::Http => {
-                // HTTPS hosts read `https.proxyHost`, plain ones `http.proxyHost`.
-                let mut args = vec![
-                    format!("-Dhttp.proxyHost={host}"),
-                    format!("-Dhttp.proxyPort={port}"),
-                    format!("-Dhttps.proxyHost={host}"),
-                    format!("-Dhttps.proxyPort={port}"),
-                ];
-                let hosts = self.non_proxy_hosts();
-                if !hosts.is_empty() {
-                    args.push(format!("-Dhttp.nonProxyHosts={}", hosts.join("|")));
-                }
-                args
-            }
-            // SOCKS proxies every TCP connection, so there is one property pair.
-            ProxyKind::Socks => vec![
-                format!("-DsocksProxyHost={host}"),
-                format!("-DsocksProxyPort={port}"),
-                "-Djava.net.useSystemProxies=false".into(),
-            ],
-        }
-    }
-
-    /// [`Self::no_proxy`] in the JVM's `http.nonProxyHosts` format: `|` between host
-    /// globs. CIDR ranges and IPv6 literals have no equivalent there and are dropped.
-    fn non_proxy_hosts(&self) -> Vec<String> {
-        let mut hosts: Vec<String> = LOOPBACK.iter().filter(|h| !h.contains(':')).map(|h| (*h).to_owned()).collect();
-        for entry in self.no_proxy_entries() {
-            if !entry.contains(['/', ':', '[', ']']) && !hosts.contains(&entry) {
-                hosts.push(entry);
-            }
-        }
-        hosts
     }
 }
 
@@ -296,16 +227,6 @@ fn encode_userinfo(s: &str) -> String {
     out
 }
 
-/// The host of `url`, without brackets, userinfo or port.
-fn url_host(url: &str) -> Option<String> {
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
-    let host =
-        if let Some(v6) = authority.strip_prefix('[') { v6.split(']').next()? } else { authority.split(':').next()? };
-    (!host.is_empty()).then(|| host.to_ascii_lowercase())
-}
-
 static CURRENT: RwLock<Option<Arc<ProxySettings>>> = RwLock::new(None);
 
 /// Makes `settings` (password filled in) the proxy of every later connection and child process.
@@ -327,67 +248,6 @@ mod tests {
     }
 
     #[test]
-    fn auto_is_the_default_and_defers_to_the_system() {
-        let p = ProxySettings::default();
-        assert_eq!(p.mode, ProxyMode::Auto);
-        assert_eq!(p.route_for_url("https://example.com/"), ProxyRoute::System);
-        assert!(p.curl_args("https://example.com/").is_empty());
-        assert!(p.child_env().is_empty());
-        assert_eq!(p.problem(), None);
-    }
-
-    #[test]
-    fn no_proxy_goes_direct() {
-        let p = ProxySettings { mode: ProxyMode::None, ..manual("proxy", 3128) };
-        assert_eq!(p.route_for_url("https://example.com/"), ProxyRoute::Direct);
-        assert_eq!(p.curl_args("https://example.com/"), ["--noproxy", "*"]);
-        assert!(p.child_env().is_empty());
-    }
-
-    #[test]
-    fn jvm_args_carry_the_proxy_as_system_properties() {
-        // A JVM reads none of `child_env`: a Java language server needs these to not go
-        // direct while curl, git and Node follow the environment.
-        assert_eq!(ProxySettings::default().jvm_args(), ["-Djava.net.useSystemProxies=true"]);
-        assert!(ProxySettings { mode: ProxyMode::None, ..manual("proxy", 3128) }.jvm_args().is_empty());
-        assert_eq!(
-            manual("proxy.corp", 3128).jvm_args(),
-            [
-                "-Dhttp.proxyHost=proxy.corp",
-                "-Dhttp.proxyPort=3128",
-                "-Dhttps.proxyHost=proxy.corp",
-                "-Dhttps.proxyPort=3128",
-                "-Dhttp.nonProxyHosts=localhost|127.0.0.1",
-            ]
-        );
-        let socks = ProxySettings { kind: ProxyKind::Socks, ..manual("10.0.0.1", 1080) };
-        assert_eq!(socks.jvm_args()[..2], ["-DsocksProxyHost=10.0.0.1", "-DsocksProxyPort=1080"]);
-        // `http.nonProxyHosts` takes host globs: CIDR ranges and IPv6 literals drop out.
-        let p = ProxySettings {
-            no_proxy: "*.corp.com, 172.0.0.0/8, [::1], ::1, localhost".into(),
-            ..manual("proxy.corp", 3128)
-        };
-        assert_eq!(p.jvm_args().last().unwrap(), "-Dhttp.nonProxyHosts=localhost|127.0.0.1|*.corp.com");
-        // A manual proxy without a host connects directly, and so does its JVM.
-        assert!(manual(" ", 80).jvm_args().is_empty());
-    }
-
-    #[test]
-    fn manual_http_and_socks_urls() {
-        let p = manual("proxy.corp", 3128);
-        assert_eq!(p.route_for_url("https://example.com/x"), ProxyRoute::Via("http://proxy.corp:3128".into()));
-        assert_eq!(p.curl_args("https://example.com/x"), ["--noproxy", ""]);
-        let socks = ProxySettings { kind: ProxyKind::Socks, ..manual("10.0.0.1", 1080) };
-        assert_eq!(socks.proxy_url().as_deref(), Some("socks5h://10.0.0.1:1080"));
-        assert_eq!(manual("::1", 8080).proxy_url().as_deref(), Some("http://[::1]:8080"));
-        // Manual without a host connects directly.
-        assert_eq!(manual(" ", 80).route(Some("example.com")), ProxyRoute::Direct);
-        assert!(manual(" ", 80).problem().is_some());
-        assert!(manual("proxy", 0).problem().is_some());
-        assert!(manual("http://proxy", 80).problem().is_some());
-    }
-
-    #[test]
     fn credentials_are_percent_encoded() {
         let p = ProxySettings {
             authenticate: true,
@@ -404,22 +264,6 @@ mod tests {
     }
 
     #[test]
-    fn no_proxy_for_list_matches_globs_and_loopback() {
-        let p = ProxySettings { no_proxy: "*.example.com, 192.168.*,Intranet".into(), ..manual("proxy", 3128) };
-        assert!(p.bypasses("api.example.com"));
-        assert!(p.bypasses("a.b.EXAMPLE.com"));
-        assert!(!p.bypasses("example.com"));
-        assert!(!p.bypasses("example.com.evil.org"));
-        assert!(p.bypasses("192.168.1.20"));
-        assert!(p.bypasses("intranet"));
-        assert!(!p.bypasses("intranet2"));
-        assert!(p.bypasses("localhost") && p.bypasses("127.0.0.1") && p.bypasses("[::1]"));
-        assert_eq!(p.route_for_url("https://user@api.example.com:8443/v1"), ProxyRoute::Direct);
-        assert_eq!(p.curl_args("http://192.168.0.5/"), ["--noproxy", "*"]);
-        assert!(matches!(p.route_for_url("https://github.com"), ProxyRoute::Via(_)));
-    }
-
-    #[test]
     fn child_processes_get_the_manual_proxy() {
         let p = ProxySettings {
             no_proxy: "*.corp, 10.*".into(),
@@ -433,13 +277,5 @@ mod tests {
         assert_eq!(get("HTTPS_PROXY"), "http://me:pw@proxy:3128");
         assert_eq!(get("http_proxy"), "http://me:pw@proxy:3128");
         assert_eq!(get("NO_PROXY"), "localhost,127.0.0.1,::1,.corp,10.*");
-    }
-
-    #[test]
-    fn url_hosts() {
-        assert_eq!(url_host("https://Example.com:443/a?b").as_deref(), Some("example.com"));
-        assert_eq!(url_host("http://u:p@[::1]:80/").as_deref(), Some("::1"));
-        assert_eq!(url_host("example.com/x").as_deref(), Some("example.com"));
-        assert_eq!(url_host("file:///tmp/x"), None);
     }
 }

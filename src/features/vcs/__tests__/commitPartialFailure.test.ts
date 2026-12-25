@@ -31,7 +31,6 @@ function open(...names: string[]) {
     // The selected repository is committed last.
     repo: roots.at(-1)!,
     roots,
-    kinds: Object.fromEntries(roots.map((root) => [root, "git" as const])),
     status: roots.map((root) => ({
       path: `${root}/f.txt`,
       relPath: "f.txt",

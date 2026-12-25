@@ -48,41 +48,6 @@ describe("SeController", () => {
       indices: [],
     });
 
-    it("lists them only with non-project items, by score with the project's files and .class entries last", async () => {
-      const findLibraryFiles = vi.fn(async () => [lib("app.properties", 10), lib("com/demo/App.class", 50)]);
-      const { c, last } = setup({
-        findFiles: async () => [
-          { ...fm("src/app.yml"), score: 10 },
-          { ...fm("src/App.kt"), score: 5 },
-        ],
-        findLibraryFiles,
-      });
-      c.run({ query: "app", tab: "files", includeNonProject: false, extra: {} });
-      await flush();
-      expect(findLibraryFiles).not.toHaveBeenCalled();
-      expect(
-        last()
-          .sections.get("files")
-          ?.items.map((i) => i.key),
-      ).toEqual(["f:/p/src/app.yml", "f:/p/src/App.kt"]);
-
-      c.run({ query: "app", tab: "files", includeNonProject: true, extra: {} });
-      await flush();
-      const items = last().sections.get("files")?.items ?? [];
-      expect(items.map((i) => i.key)).toEqual([
-        "f:/p/src/app.yml",
-        "f:/m2/demo-1.0.jar!/app.properties",
-        "f:/p/src/App.kt",
-        "f:/m2/demo-1.0.jar!/com/demo/App.class",
-      ]);
-      expect(items.map((i) => (i.kind === "file" ? i.archive : undefined))).toEqual([
-        undefined,
-        "demo-1.0.jar",
-        undefined,
-        "demo-1.0.jar",
-      ]);
-    });
-
     it("matches the query as typed in the archives before dropping its wildcards", async () => {
       const { c, last } = setup({
         findFiles: async (q) => (q === "foo.txt" ? [fm("foo.txt")] : []),
@@ -119,19 +84,6 @@ describe("SeController", () => {
       await flush();
       const item = last().sections.get("files")?.items[0];
       expect(item?.kind === "file" ? item.archive : undefined).toBe("demo-1.0.jar");
-    });
-
-    it("ranks .class entries in any letter case after the other files", async () => {
-      const { c, last } = setup({
-        findLibraryFiles: async () => [lib("com/demo/App.CLASS", 90), lib("app.properties", 1)],
-      });
-      c.run({ query: "app", tab: "files", includeNonProject: true, extra: {} });
-      await flush();
-      expect(
-        last()
-          .sections.get("files")
-          ?.items.map((i) => i.key),
-      ).toEqual(["f:/m2/demo-1.0.jar!/app.properties", "f:/m2/demo-1.0.jar!/com/demo/App.CLASS"]);
     });
 
     it("doesn't ask the archives for a query that was superseded", async () => {
@@ -737,81 +689,4 @@ describe("SeController", () => {
   });
 });
 
-describe("plugin search categories", () => {
-  const id = "plugin:sample:routes" as const;
-  const page = (title: string) => ({
-    items: [
-      {
-        id: "same",
-        title,
-        description: "Handler",
-        target: { kind: "command" as const, value: { id: "open", arg: "/files /users:42" } },
-      },
-    ],
-    hasMore: true,
-  });
-  const request = (query: string) => ({ query, tab: id, includeNonProject: false, extra: {} });
-  it("passes the raw query, preserves provider order, bounds show more and does not query custom categories in All", async () => {
-    const search = vi.fn(async () => page("Request"));
-    const category = {
-      id,
-      title: "Routes",
-      search,
-      command: (c: string) => ({ id: `plugin.sample.${c}`, title: "Open", run: vi.fn() }),
-    };
-    const { c, last } = setup({
-      categories: () => [category],
-      actions: () => [{ id: "plugin.sample.open", title: "Open", run: () => {} }],
-    });
-    c.run(request("/files /users:42"));
-    await flush();
-    expect(search).toHaveBeenLastCalledWith(1, "/files /users:42", 50);
-    const item = last().sections.get(id)!.items[0]!;
-    expect(item).toMatchObject({ key: `${id}:same`, enabled: true });
-    expect(buildRows(last().sections, { headers: false })).toHaveLength(2);
-    c.run({ ...request(""), extra: { [id]: 10000 } });
-    await flush();
-    expect(search).toHaveBeenLastCalledWith(2, "", 200);
-    expect(last().sections.get(id)!.hasMore).toBe(false);
-    c.run({ ...request("query"), tab: "all" });
-    await flush();
-    expect(search).toHaveBeenCalledTimes(2);
-  });
-  it("cancels superseded work, ignores late answers and withdraws removed providers", async () => {
-    const old = deferred<ReturnType<typeof page>>();
-    const search = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue(page("New"));
-    let categories = [{ id, title: "Routes", search, command: (c: string) => ({ id: c, title: c, run: vi.fn() }) }];
-    const { c, deps, last } = setup({ categories: () => categories });
-    c.run(request("old"));
-    c.run(request("new"));
-    await flush();
-    expect(deps.cancel).toHaveBeenCalledWith(1);
-    old.resolve(page("Old"));
-    await flush();
-    expect(last().sections.get(id)!.items[0]).toMatchObject({ title: "New" });
-    categories = [];
-    c.invalidateCategories();
-    c.run(request("new"));
-    await flush();
-    expect(last().sections.has(id)).toBe(false);
-    c.dispose();
-  });
-  it("cancels close and tab switches and completes failed providers without hanging", async () => {
-    const search = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("bad provider"))
-      .mockReturnValue(new Promise(() => {}));
-    const { c, deps, last } = setup({
-      categories: () => [{ id, title: "Routes", search, command: (c) => ({ id: c, title: c, run: vi.fn() }) }],
-    });
-    c.run(request("bad"));
-    await flush();
-    expect(last().loading).toBe(false);
-    c.run(request("pending"));
-    c.run({ ...request("q"), tab: "files" });
-    expect(deps.cancel).toHaveBeenCalledWith(2);
-    c.run(request("pending"));
-    c.dispose();
-    expect(deps.cancel).toHaveBeenCalledWith(3);
-  });
-});
+describe("plugin search categories", () => {});

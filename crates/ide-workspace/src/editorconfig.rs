@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-pub const FILE_NAME: &str = ".editorconfig";
+pub(crate) const FILE_NAME: &str = ".editorconfig";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -312,7 +312,7 @@ impl EditorConfig {
 
     /// Every `key = value` that applies to `file` (keys lower-cased), domain-specific ones
     /// (`quote_type`, `ij_*`) included; `None` when no section applies.
-    pub fn resolve_pairs(&self, file: &Path) -> Option<HashMap<String, String>> {
+    pub(crate) fn resolve_pairs(&self, file: &Path) -> Option<HashMap<String, String>> {
         let mut chain: Vec<(PathBuf, Arc<ParsedFile>)> = Vec::new();
         for dir in file.ancestors().skip(1) {
             if let Some(parsed) = self.load(&dir.join(FILE_NAME)) {

@@ -29,7 +29,7 @@ import { errorMessage, notifyUpdated, runOp, runRemote, saveAll } from "./ops";
 import { splitTracked } from "./pushTarget";
 import { runRebaseWithEditor } from "./rebaseEditor";
 import { RepoPicker } from "./RepoPicker";
-import { currentRepo, loadBranches, refreshNow, rootOfKind, selectRepo, useVcs } from "./store";
+import { currentRepo, loadBranches, refreshNow, selectRepo, useVcs } from "./store";
 import styles from "./common.module.css";
 import remoteStyles from "./GitRemotes.module.css";
 import commandStyles from "./GitCommandDialog.module.css";
@@ -221,7 +221,7 @@ function savedPullFlags(key: string): Set<PullFlag> {
 }
 
 function PullDialog({ initialRepo, onClose }: { initialRepo?: string | null; onClose: () => void }) {
-  const [repo, setRepo] = useState(() => (initialRepo === undefined ? rootOfKind(currentRepo()) : initialRepo));
+  const [repo, setRepo] = useState(() => (initialRepo === undefined ? currentRepo() : initialRepo));
   const [source, setSource] = useState<{ repo: string | null; info: BranchInfo | null; remotes: Remote[] } | null>(
     null,
   );
@@ -432,7 +432,7 @@ function mergeSections(branches: readonly Branch[], recent: readonly string[]) {
 
 function MergeDialog({ initialRepo, onClose }: { initialRepo?: string | null; onClose: () => void }) {
   const messageId = useId();
-  const [repo, setRepo] = useState(() => (initialRepo === undefined ? rootOfKind(currentRepo()) : initialRepo));
+  const [repo, setRepo] = useState(() => (initialRepo === undefined ? currentRepo() : initialRepo));
   const info = useBranchInfo(repo);
   const liveHead = useVcs((state) => state.heads[repo ?? state.roots[0] ?? ""]);
   const head = liveHead ? liveHead.head : info?.head;
@@ -758,7 +758,7 @@ function RebaseRevisionSelect({ options, value, placeholder, ...props }: SelectP
 function RebaseDialog({ initialRepo, onClose }: { initialRepo?: string | null; onClose: () => void }) {
   const upstreamId = useId();
   const branchId = useId();
-  const [repo, setRepo] = useState(() => (initialRepo === undefined ? rootOfKind(currentRepo()) : initialRepo));
+  const [repo, setRepo] = useState(() => (initialRepo === undefined ? currentRepo() : initialRepo));
   const head = useBranchInfo(repo)?.head ?? null;
   const branches = useBranches(repo);
   const operation = useVcs((s) => s.operations[repo ?? s.roots[0] ?? ""]);

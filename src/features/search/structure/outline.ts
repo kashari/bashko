@@ -1,13 +1,10 @@
 import type { OutlineItem, Pos, Visibility } from "@/platform/ipc";
 import { matchText } from "../common/rank";
-import { typeKey, type InheritedMember } from "./inherited";
 
 export interface OutlineNode {
   key: string;
   item: OutlineItem;
   children: OutlineNode[];
-  /** Show Inherited: a supertype's member, declared in `path` by `owner`. */
-  inherited?: { path: string; owner: string };
 }
 
 /** Stable keys: parent key + name + occurrence index among same-named siblings. */
@@ -18,32 +15,6 @@ export function keyOutline(items: readonly OutlineItem[], parent = ""): OutlineN
     seen.set(item.name, n + 1);
     const key = `${parent}/${item.kind}:${item.name}${n ? `#${n}` : ""}`;
     return { key, item, children: keyOutline(item.children ?? [], key) };
-  });
-}
-
-/** Appends each type's inherited members (keyed by `typeKey`) after its own ones. */
-export function withInherited(
-  nodes: readonly OutlineNode[],
-  inherited: ReadonlyMap<string, readonly InheritedMember[]> | null,
-): OutlineNode[] {
-  if (!inherited?.size) return nodes as OutlineNode[];
-  return nodes.map((n) => {
-    const children = withInherited(n.children, inherited);
-    const extra = n.inherited ? undefined : inherited.get(typeKey(n.item));
-    if (!extra?.length) return children === n.children ? n : { ...n, children };
-    const seen = new Map<string, number>();
-    const added = extra.map((m): OutlineNode => {
-      const id = `${m.owner}:${m.item.kind}:${m.item.name}`;
-      const k = seen.get(id) ?? 0;
-      seen.set(id, k + 1);
-      return {
-        key: `${n.key}/inherited:${id}${k ? `#${k}` : ""}`,
-        item: m.item,
-        children: [],
-        inherited: { path: m.path, owner: m.owner },
-      };
-    });
-    return { ...n, children: [...children, ...added] };
   });
 }
 
@@ -106,7 +77,7 @@ function contains(item: OutlineItem, pos: Pos): boolean {
 /** Keys from the root to the innermost symbol containing `pos` (empty if none). */
 export function symbolPathAt(nodes: readonly OutlineNode[], pos: Pos): string[] {
   for (const n of nodes) {
-    if (!n.inherited && contains(n.item, pos)) return [n.key, ...symbolPathAt(n.children, pos)];
+    if (contains(n.item, pos)) return [n.key, ...symbolPathAt(n.children, pos)];
   }
   return [];
 }

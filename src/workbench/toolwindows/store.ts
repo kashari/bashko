@@ -7,7 +7,6 @@
 import { create } from "zustand";
 import { setContext } from "@/platform/context";
 import { useProject } from "@/platform/project";
-import { parseRemoteLocation } from "@/platform/remote";
 import { featuresReady, featuresReadyNow } from "@/platform/startupReadiness";
 import {
   useContributions,
@@ -354,8 +353,7 @@ function storageKey(scope: string) {
 
 function readStorage(scope: string): Record<string, unknown> | null {
   try {
-    const legacy = parseRemoteLocation(scope)?.path;
-    const raw = localStorage.getItem(storageKey(scope)) ?? (legacy ? localStorage.getItem(storageKey(legacy)) : null);
+    const raw = localStorage.getItem(storageKey(scope)) ?? null;
     const v: unknown = raw ? JSON.parse(raw) : null;
     return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
   } catch {
@@ -823,7 +821,7 @@ export function activateToolWindow(id: string) {
   else hideToolWindow(id);
 }
 
-export function focusToolWindow(id: string) {
+function focusToolWindow(id: string) {
   if (!isToolWindowVisible(id)) return showToolWindow(id, true);
   update({ focusRequest: { id, seq: ++focusSeq }, lastActive: id }, false);
 }

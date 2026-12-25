@@ -9,7 +9,7 @@ import { useTreeStickyScroll } from "@/ui/treeStickyScroll";
 import { applyAppearanceOptions, installIdleSave, nextZoom, SMALL_TREE_INDENT } from "../appearanceRuntime";
 import { smoothScrollingHint } from "../pages/behavior";
 import { validateSettings } from "../model/schema";
-import { validateGeneralExtras, validateAppearanceExtras, validateNotifications } from "../model/behaviorSchema";
+import { validateGeneralExtras, validateAppearanceExtras } from "../model/behaviorSchema";
 
 describe("appearance & behavior settings", () => {
   it("notes that Wayland with WebKitGTK 2.54 or newer ignores Smooth scrolling", () => {
@@ -273,53 +273,6 @@ describe("appearance & behavior settings", () => {
         pretty: true,
       }),
     ).toBe("5 min ago");
-  });
-
-  it("normalises notification groups", () => {
-    expect(
-      validateNotifications({
-        groups: { vcs: { display: "weird", log: false } },
-        sound: 1,
-      }),
-    ).toEqual({
-      balloons: true,
-      sound: false,
-      systemNotifications: true,
-      flashTaskbarOnAgentRequest: true,
-      terminalCompletion: "longRunning",
-      terminalThresholdSeconds: 10,
-      groups: { vcs: { display: "balloon", log: false } },
-      muted: [],
-    });
-    expect(
-      validateNotifications({
-        muted: [{ id: "k1", title: "Shown" }, { id: "" }, { id: "  " }, 42, "k2", { id: "k3", verbatim: true }],
-      }).muted,
-    ).toEqual([
-      { id: "k1", title: "Shown", verbatim: false },
-      { id: "k3", title: "k3", verbatim: true },
-    ]);
-    expect(validateNotifications({ systemNotifications: false }).systemNotifications).toBe(false);
-    expect(
-      validateNotifications({
-        terminalCompletion: "sometimes",
-        terminalThresholdSeconds: "10",
-      }),
-    ).toMatchObject({
-      terminalCompletion: "longRunning",
-      terminalThresholdSeconds: 10,
-    });
-    // Out-of-range numbers clamp, as every numeric setting does.
-    expect(validateNotifications({ terminalThresholdSeconds: 0 }).terminalThresholdSeconds).toBe(1);
-    expect(
-      validateNotifications({
-        terminalCompletion: "all",
-        terminalThresholdSeconds: 5,
-      }),
-    ).toMatchObject({
-      terminalCompletion: "all",
-      terminalThresholdSeconds: 5,
-    });
   });
 });
 

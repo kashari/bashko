@@ -103,57 +103,51 @@ impl Launcher for ProcessLauncher {
         env.extend(config.env.iter().filter(|(k, _)| !is_path_var(k)).map(|(k, v)| (k.clone(), v.clone())));
         #[cfg(windows)]
         let mut config = std::borrow::Cow::Borrowed(config);
-        let binary = match &config.pinned {
-            // A plugin's server: the approved program, unchanged since.
-            Some(pin) => Some(pin.verify().map_err(LaunchError::Failed)?.to_path_buf()),
-            None => {
-                let mut remaining = search.clone();
-                let is_explicit = Path::new(&config.command).parent().is_some_and(|p| !p.as_os_str().is_empty());
-                let resolved = loop {
-                    let Some(binary) = ide_core::tool_path::find_command(&config.command, &remaining, root)
-                        .and_then(|b| resolve_rustup_proxy(&config.command, b, root))
-                    else {
-                        break None;
-                    };
-                    #[cfg(windows)]
-                    if let Some(program) =
-                        ide_core::process::resolve_mise_program(&binary, root, &mut env, Some(cancel))
-                    {
-                        break Some(program.prepend_to(&mut config.to_mut().args));
-                    }
-                    if cancel.is_cancelled() {
-                        break None;
-                    }
-                    let binary_dir = binary.parent().map(Path::to_path_buf);
-                    if let Some(live) = reject_dead_shim(binary, &search, root) {
-                        break Some(live);
-                    }
-                    // A dead version-manager shim must not hide a real binary (such as an
-                    // IDE-managed install) later on PATH.
-                    if is_explicit {
-                        break None;
-                    }
-                    let Some(dead_dir) = binary_dir else {
-                        break None;
-                    };
-                    let prev: Vec<PathBuf> =
-                        std::env::split_paths(&remaining).filter(|d| !d.as_os_str().is_empty()).collect();
-                    let next: Vec<PathBuf> = prev.iter().filter(|d| root.join(d) != dead_dir).cloned().collect();
-                    if next.is_empty() || next.len() == prev.len() {
-                        break None;
-                    }
-                    let Ok(joined) = std::env::join_paths(next) else {
-                        break None;
-                    };
-                    remaining = joined;
+        let binary = {
+            let mut remaining = search.clone();
+            let is_explicit = Path::new(&config.command).parent().is_some_and(|p| !p.as_os_str().is_empty());
+            let resolved = loop {
+                let Some(binary) = ide_core::tool_path::find_command(&config.command, &remaining, root)
+                    .and_then(|b| resolve_rustup_proxy(&config.command, b, root))
+                else {
+                    break None;
                 };
-                match resolved {
-                    // mise can delegate to rustup, which tries the same shim again.
-                    None if !cancel.is_cancelled() && config.command == "rust-analyzer" => {
-                        installed_rustup_tool(&config.command)
-                    }
-                    other => other,
+                #[cfg(windows)]
+                if let Some(program) = ide_core::process::resolve_mise_program(&binary, root, &mut env, Some(cancel)) {
+                    break Some(program.prepend_to(&mut config.to_mut().args));
                 }
+                if cancel.is_cancelled() {
+                    break None;
+                }
+                let binary_dir = binary.parent().map(Path::to_path_buf);
+                if let Some(live) = reject_dead_shim(binary, &search, root) {
+                    break Some(live);
+                }
+                // A dead version-manager shim must not hide a real binary (such as an
+                // IDE-managed install) later on PATH.
+                if is_explicit {
+                    break None;
+                }
+                let Some(dead_dir) = binary_dir else {
+                    break None;
+                };
+                let prev: Vec<PathBuf> =
+                    std::env::split_paths(&remaining).filter(|d| !d.as_os_str().is_empty()).collect();
+                let next: Vec<PathBuf> = prev.iter().filter(|d| root.join(d) != dead_dir).cloned().collect();
+                if next.is_empty() || next.len() == prev.len() {
+                    break None;
+                }
+                let Ok(joined) = std::env::join_paths(next) else {
+                    break None;
+                };
+                remaining = joined;
+            };
+            match resolved {
+                // mise can delegate to rustup, which tries the same shim again.
+                None if !cancel.is_cancelled() && config.command == "rust-analyzer" => {
+                    installed_rustup_tool(&config.command)
+                }
+                other => other,
             }
         };
         if cancel.is_cancelled() {
@@ -183,9 +177,6 @@ impl Launcher for ProcessLauncher {
     fn available(&self, config: &LanguageServerConfig, root: &Path) -> bool {
         if !required_env_set(config, root) {
             return false;
-        }
-        if let Some(pin) = &config.pinned {
-            return pin.path.is_file();
         }
         ide_core::tool_path::find_command(&config.command, &server_search_path(config, root), root).is_some()
     }
@@ -373,7 +364,7 @@ fn toolchain_binaries(toolchains: &Path, command: &str) -> Vec<(std::time::Syste
 /// Workspace root for `file`: the outermost ancestor within `project_root`
 /// containing a root marker (so a Cargo/npm workspace gets one server, not one
 /// per member), else `project_root`. `None` when `file` is outside the project.
-pub fn find_root(project_root: &Path, file: &Path, markers: &[String]) -> Option<PathBuf> {
+pub(crate) fn find_root(project_root: &Path, file: &Path, markers: &[String]) -> Option<PathBuf> {
     if !file.starts_with(project_root) {
         return None;
     }

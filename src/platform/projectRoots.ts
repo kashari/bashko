@@ -18,7 +18,6 @@ import {
   type ProjectStructureValid,
   type RootFolder,
 } from "./languageSettings";
-import { isJavaAnalyzerCachePath } from "./libraryOrigin";
 import { isArchiveEntryPath, isSameOrInside } from "./paths";
 import { basename, projectFolder, useProject } from "./project";
 
@@ -78,7 +77,7 @@ export function inLinkedModule(path: string): boolean {
   const s = useProjectRoots.getState();
   if (!s.librariesListed || !s.linkedModules.length || s.root !== (useProject.getState().project?.root ?? null))
     return false;
-  if (isArchiveEntryPath(path) || isJavaAnalyzerCachePath(path)) return false;
+  if (isArchiveEntryPath(path)) return false;
   return s.linkedModules.some((r) => isSameOrInside(path, r)) && inMavenSources(path);
 }
 

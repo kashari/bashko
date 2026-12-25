@@ -89,7 +89,7 @@ pub(crate) fn is_csharp_decompiled(uri: &str) -> bool {
 }
 
 /// Recognize decompiler headers, without treating disassembler stubs as Java source.
-pub fn is_decompiled(text: &str) -> bool {
+pub(crate) fn is_decompiled(text: &str) -> bool {
     let head: String = text.chars().take(600).collect();
     head.lines()
         .take(12)
@@ -113,7 +113,7 @@ pub fn is_decompiled(text: &str) -> bool {
 /// Whether a `.class` stub is written in Java: its first `package` or `import` line ends with `;`.
 /// The Kotlin language server shows Java classes from jars as Java and Kotlin ones as Kotlin, under
 /// the same `.class` name.
-pub fn is_java_class_stub(text: &str) -> bool {
+pub(crate) fn is_java_class_stub(text: &str) -> bool {
     text.lines()
         .take(200)
         .map(str::trim)
@@ -201,7 +201,7 @@ pub fn description(uri: &str) -> Option<String> {
 }
 
 /// The archive a `jar:` or `jdt:` library class comes from.
-pub(crate) fn archive(uri: &str) -> Option<std::path::PathBuf> {
+pub fn archive(uri: &str) -> Option<std::path::PathBuf> {
     match scheme(uri) {
         "jar" => Some(crate::library_source::parse(uri)?.jar),
         "jdt" => description(uri).filter(|p| p.ends_with(".jar") || p.ends_with(".jmod")).map(Into::into),
@@ -421,31 +421,6 @@ mod tests {
         assert_eq!(links[1]["target"], "https://example.com/a b", "other schemes are not touched");
         links[1]["target"] = "https://example.com/ab".into();
         assert_eq!(serde_json::from_value::<Vec<lsp_types::DocumentLink>>(links).unwrap().len(), 2);
-    }
-
-    /// #3089: jdtls's Introduce Variable edit for a project under a Chinese path names the file
-    /// with the characters unescaped, and the resolved code action failed to deserialize.
-    #[test]
-    fn file_uris_with_unicode_and_spaces_deserialize_in_workspace_edits() {
-        let uri = "file:///C:/项目/my app/src/A.java";
-        let encoded = "file:///C:/%E9%A1%B9%E7%9B%AE/my%20app/src/A.java";
-        let edit = serde_json::json!([{ "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } }, "newText": "x" }]);
-        let mut action = serde_json::json!({
-            "title": "Extract to local variable",
-            "edit": {
-                "documentChanges": [{ "textDocument": { "uri": uri, "version": 3 }, "edits": edit }],
-                "changes": { (uri): edit },
-            },
-            "data": { "uri": uri },
-        });
-        assert!(serde_json::from_value::<lsp_types::CodeAction>(action.clone()).is_err());
-        normalize_uris(&mut action);
-        let action: lsp_types::CodeAction = serde_json::from_value(action.clone()).unwrap();
-        let edit = action.edit.unwrap();
-        let Some(lsp_types::DocumentChanges::Edits(edits)) = edit.document_changes else { panic!() };
-        assert_eq!(edits[0].text_document.uri.as_str(), encoded);
-        assert_eq!(edit.changes.unwrap().keys().next().unwrap().as_str(), encoded);
-        assert_eq!(action.data.unwrap()["uri"], uri, "opaque data is passed back unchanged");
     }
 
     #[test]

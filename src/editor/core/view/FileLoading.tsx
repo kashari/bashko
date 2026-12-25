@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Spinner } from "@/ui";
-import { useRemote } from "@/platform/remote";
 import { useTx } from "@/platform/i18n";
 import type { EditorInput } from "@/workbench/contributions";
 import styles from "./EditorArea.module.css";
@@ -27,11 +26,10 @@ export function DelayedLoading({ text }: { text: string }) {
 /** A file's tab while the IDE asks which editor shows it (its size, whether it is binary). */
 export function FileLoading({ input }: { input: EditorInput }) {
   const tx = useTx();
-  const host = useRemote((s) => s.session?.host);
   const name = input.path?.split(/[/\\]/).pop() ?? "";
   return (
     <div className={styles.host}>
-      <DelayedLoading text={host ? tx`Requesting file information from ${host}…` : tx`Opening ${name}…`} />
+      <DelayedLoading text={tx`Opening ${name}…`} />
     </div>
   );
 }

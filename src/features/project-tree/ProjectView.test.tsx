@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { emitLocalIdeEvent } from "@/platform/ipc";
 import { installRepeatedDoubleClick } from "@/platform/doubleClick";
 import { getContext, setContext } from "@/platform/context";
@@ -22,25 +22,16 @@ import { setRefactorBackendForTests } from "./fileRefactor";
 import { ProjectView, edgeScrollDelta, formatFileDetails } from "./ProjectView";
 import styles from "./ProjectView.module.css";
 import { beginNew, beginRename, canPaste, dropPaths } from "./operations";
-import {
-  initProjectTree,
-  revealPath,
-  selectModel,
-  setSelection,
-  setViewMode,
-  setViewOption,
-  useProjectTree,
-} from "./store";
-import type { OutlineItem, ProjectInfo, UnityProjectInfo } from "@/bindings";
+import { initProjectTree, revealPath, selectModel, setSelection, setViewOption, useProjectTree } from "./store";
+import type { OutlineItem } from "@/bindings";
 import { _emitEditorEvent, useEditorRegistry } from "@/editor/api";
 import { useDocMeta } from "@/editor/core/model/document";
 import { LspPopups } from "@/editor/lsp/Popups";
 import { closePopup, useLspPopup } from "@/editor/lsp/popupStore";
 import { clearLineTokens } from "@/editor/lineTokens";
-import { ProjectHeaderActions, useProjectHeaderMenu, useProjectTitleMenu } from "./HeaderActions";
-import { executeAction, getAction, registerAction } from "@/platform/actions";
+import { ProjectHeaderActions, useProjectHeaderMenu } from "./HeaderActions";
+import { executeAction, getAction } from "@/platform/actions";
 import { useProject } from "@/platform/project";
-import { useRemote } from "@/platform/remote";
 import { FILES_DRAG, hideContextMenu, registerDropTarget, useContextMenuStore, type MenuItem } from "@/ui";
 import { loadOutline } from "./store";
 import { setTreeStickyScroll } from "@/ui/treeStickyScroll";
@@ -244,145 +235,6 @@ describe("ProjectView", () => {
       expect(name.selectionStart).toBe(0);
       expect(name.selectionEnd).toBe(3);
     });
-  });
-
-  it("renders the Unity tree rooted at Assets with Packages alongside and opens files", async () => {
-    fs = new MemoryFs(
-      {
-        "/w/acme/Assets/Scripts/Player.cs": "code",
-        "/w/acme/Assets/Player.cs.meta": "metadata",
-        "/w/acme/Packages/com.demo/package.json": "{}",
-        "/w/acme/ProjectSettings/ProjectVersion.txt": "m_EditorVersion: 6000.0.62f1",
-        "/w/acme/Library/cache": "cache",
-      },
-      ROOT,
-    );
-    setProjectFsForTests(fs, ROOT);
-    initProjectTree(ROOT, "Game", null, {
-      editorVersion: "6000.0.62f1",
-      projects: [],
-      solutions: [],
-      package: "installed",
-    });
-    const { row, tree } = setup();
-    await waitFor(() => expect(row("Scripts")).toBeInTheDocument());
-    expect(row("Assets")).toHaveTextContent("Unity 6000.0.62f1");
-    expect(row("Packages")).toBeInTheDocument();
-    expect(screen.queryByText("Library")).toBeNull();
-    expect(screen.queryByText("ProjectSettings")).toBeNull();
-    fireEvent.doubleClick(row("Scripts"));
-    await waitFor(() => expect(row("Player.cs")).toBeInTheDocument());
-    fireEvent.doubleClick(row("Player.cs"));
-    expect(openFile).toHaveBeenLastCalledWith(
-      `${ROOT}/Assets/Scripts/Player.cs`,
-      expect.objectContaining({ focus: true }),
-    );
-    fireEvent.pointerDown(row("Packages"), { pointerId: 1, button: 0 });
-    fireEvent.pointerUp(row("Packages"), { pointerId: 1, button: 0 });
-    fireEvent.doubleClick(row("Packages"));
-    await waitFor(() => expect(row("com.demo")).toBeInTheDocument());
-    expect(tree).toBeInTheDocument();
-  });
-
-  it("toggles Unity metadata in the rooted tree", async () => {
-    fs = new MemoryFs(
-      {
-        "/w/acme/Assets/Player.cs": "code",
-        "/w/acme/Assets/Player.cs.meta": "metadata",
-        "/w/acme/Library/cache": "cache",
-        "/w/acme/Game.sln": "",
-      },
-      ROOT,
-    );
-    setProjectFsForTests(fs, ROOT);
-    initProjectTree(ROOT, "Game", null, {
-      editorVersion: "6000.0.62f1",
-      projects: [],
-      solutions: [],
-      package: "installed",
-    });
-    const { rows } = setup();
-    await waitFor(() => expect(rows()).toContain("Player.cs"));
-    expect(rows()).not.toContain("Player.cs.meta");
-    act(() => setViewOption("showUnityMeta", true));
-    await waitFor(() => expect(rows()).toContain("Player.cs.meta"));
-    act(() => setViewOption("showUnityMeta", false));
-    expect(rows()).not.toContain("Player.cs.meta");
-    expect(rows()).not.toContain("Library");
-    expect(rows()).not.toContain("Game.sln");
-  });
-
-  it("shows Unity version and generation guidance, then updates when project files arrive", async () => {
-    initProjectTree(ROOT, "Game", null, {
-      editorVersion: "6000.0.62f1",
-      projects: [],
-      solutions: [],
-      package: "installed",
-    });
-    const { row } = setup();
-    expect(screen.getByText(/C# project files are missing/)).toHaveAttribute("role", "status");
-    await waitFor(() => expect(row("Assets")).toHaveTextContent("Unity 6000.0.62f1"));
-    act(() => {
-      useProjectTree.setState({
-        unity: {
-          editorVersion: "6000.0.62f1",
-          projects: ["Assembly-CSharp.csproj"],
-          solutions: ["Game.sln"],
-          package: "installed",
-        },
-      });
-    });
-    expect(screen.queryByText(/C# project files are missing/)).not.toBeInTheDocument();
-  });
-
-  it("offers the Unity package to trusted projects until it is there or dismissed", async () => {
-    const unity = { editorVersion: "6000.0.62f1", projects: [], solutions: [], package: "missing" as const };
-    const open = (over: Partial<UnityProjectInfo> = {}, trusted = true) =>
-      act(() => {
-        useProject.setState({ project: { root: ROOT, name: "Game", trusted } as ProjectInfo });
-        initProjectTree(ROOT, "Game", null, { ...unity, ...over });
-      });
-    const run = vi.fn();
-    const dispose = registerAction({ id: "unity.addPackage", title: "Add", run });
-    localStorage.clear();
-    open({}, false);
-    const { tree } = setup();
-    expect(screen.queryByRole("button", { name: "Add Package" })).toBeNull();
-    open();
-    expect(screen.getByText(/does not have the OpenIDEA package/)).toHaveAttribute("role", "status");
-    expect(screen.queryByText(/C# project files are missing/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Add Package" }));
-    expect(run).toHaveBeenCalledTimes(1);
-
-    open({ package: "outdated" });
-    expect(screen.getByRole("button", { name: "Update Package" })).toBeInTheDocument();
-    open({ package: "installed", projects: ["Assembly-CSharp.csproj"] });
-    expect(screen.queryByRole("status")).toBeNull();
-    open({ package: "unreadable" });
-    expect(screen.getByText(/C# project files are missing/)).toBeInTheDocument();
-
-    open();
-    fireEvent.click(screen.getByRole("button", { name: "Don't Show Again" }));
-    expect(screen.getByText(/C# project files are missing/)).toBeInTheDocument();
-    await waitFor(() => expect(tree).toHaveFocus());
-    cleanup();
-    setup();
-    expect(screen.queryByRole("button", { name: "Add Package" })).toBeNull();
-    const previous = useRemote.getState().session;
-    try {
-      act(() =>
-        useRemote.setState({
-          session: { root: ROOT, target: { kind: "ssh", config: "other" } } as NonNullable<typeof previous>,
-        }),
-      );
-      open();
-      expect(screen.getByRole("button", { name: "Add Package" })).toBeInTheDocument();
-    } finally {
-      act(() => useRemote.setState({ session: previous }));
-      localStorage.clear();
-      dispose();
-      useProject.setState({ project: null });
-    }
   });
 
   it("shows the root with its path and loads children lazily", async () => {
@@ -1338,66 +1190,6 @@ describe("ProjectView", () => {
     act(() => void window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: 40, clientY: 10 })));
   });
 
-  it("hands the selected files to an OS drag once the pointer leaves the window", async () => {
-    const { row, rows } = setup();
-    await waitFor(() => expect(rows()).toContain("README.md"));
-    document.elementFromPoint = () => null;
-    const model = selectModel(useProjectTree.getState());
-    const keys = [`${ROOT}/README.md`, `${ROOT}/src`].map((p) => model.keyOfPath.get(p)!);
-    act(() => setSelection(new Set(keys), keys[0]!));
-    const ghost = () => screen.queryByText("2 items");
-    const press = () =>
-      fireEvent(
-        row("README.md").querySelector("[data-project-path]")!,
-        new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
-      );
-    const move = (x: number) =>
-      act(() => {
-        window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, buttons: 1, clientX: x, clientY: 10 }));
-      });
-    const release = () => act(() => void window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true })));
-    try {
-      // Where files can't leave (a remote project, the browser), the drag stays in the window.
-      press();
-      move(40);
-      move(-5);
-      expect(ghost()).not.toBeNull();
-      release();
-      expect(dragOut.dragOut).not.toHaveBeenCalled();
-
-      dragOut.canDragOut.mockReturnValue(true);
-      press();
-      move(40);
-      expect(ghost()).not.toBeNull();
-      expect(dragOut.dragOut).not.toHaveBeenCalled();
-      move(window.innerWidth + 5);
-      expect(dragOut.dragOut).toHaveBeenCalledExactlyOnceWith([`${ROOT}/README.md`, `${ROOT}/src`]);
-      // The OS drag owns the pointer now: the in-window drag is over.
-      expect(ghost()).toBeNull();
-      move(-5);
-      release();
-      expect(dragOut.dragOut).toHaveBeenCalledOnce();
-
-      // Remote SSH window on macOS hands the selected entries to OS file-promise drag-out.
-      dragOut.canDragOut.mockReturnValue(false);
-      dragOut.canDragOutRemote.mockReturnValue(true);
-      press();
-      move(40);
-      move(window.innerWidth + 5);
-      expect(dragOut.dragOutRemote).toHaveBeenCalledExactlyOnceWith({ kind: "remoteProject" }, [
-        { path: `${ROOT}/README.md`, name: "README.md", isDir: false },
-        { path: `${ROOT}/src`, name: "src", isDir: true },
-      ]);
-      expect(ghost()).toBeNull();
-      release();
-    } finally {
-      dragOut.canDragOut.mockReturnValue(false);
-      dragOut.canDragOutRemote.mockReturnValue(false);
-      dragOut.dragOut.mockClear();
-      dragOut.dragOutRemote.mockClear();
-    }
-  });
-
   it("hands a file to an OS drag over another window in front of this one (#11531)", async () => {
     const { row, rows } = setup();
     await waitFor(() => expect(rows()).toContain("README.md"));
@@ -1601,16 +1393,14 @@ describe("ProjectView", () => {
     tree.focus();
     fireEvent.keyDown(tree, { key: "F6", code: "F6", shiftKey: true });
     const dialog = await screen.findByRole("dialog", { name: "Rename" });
-    expect(dialog).toHaveTextContent("Rename file 'README.md' and its usages to:");
-    expect(within(dialog).getByRole("checkbox", { name: "Search for references" })).toBeChecked();
-    expect(within(dialog).getByRole("checkbox", { name: "Search in comments and strings" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Rename file 'README.md' to:");
     const input = within(dialog).getByRole("textbox", { name: "New name" });
     await waitFor(() => expect((input as HTMLInputElement).selectionEnd).toBe("README".length));
     fireEvent.change(input, { target: { value: "src" } });
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("'src' already exists");
-    expect(within(dialog).getByRole("button", { name: "Refactor" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Rename" })).toBeDisabled();
     fireEvent.change(input, { target: { value: "GUIDE.md" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Refactor" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(rows()).toContain("GUIDE.md"));
     expect(fs.nodes.has("/w/acme/GUIDE.md")).toBe(true);
     expect(screen.queryByRole("dialog", { name: "Rename" })).toBeNull();
@@ -1661,12 +1451,11 @@ describe("ProjectView", () => {
       fireEvent.keyDown(tree, { key: "F6", code: "F6" });
       const dialog = await screen.findByRole("dialog", { name: "Move" });
       expect(dialog).toHaveTextContent("Move file 'README.md'");
-      expect(within(dialog).getByRole("checkbox", { name: "Open moved files in editor" })).toBeInTheDocument();
       const target = within(dialog).getByRole("textbox", { name: "Target directory" });
       expect(target).toHaveValue(ROOT);
       expect(within(dialog).getByRole("alert")).toHaveTextContent("Already in this directory");
       fireEvent.change(target, { target: { value: "src" } });
-      fireEvent.click(within(dialog).getByRole("button", { name: "Refactor" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move" }));
       await waitFor(() => expect(fs.nodes.has("/w/acme/src/README.md")).toBe(true));
       expect(fs.nodes.has("/w/acme/README.md")).toBe(false);
       await waitFor(() => {
@@ -1683,7 +1472,7 @@ describe("ProjectView", () => {
     fireEvent.mouseDown(row("build"));
     await act(() => dropPaths([ROOT + "/README.md"], ROOT + "/src", false));
     const dialog = await screen.findByRole("dialog", { name: "Move" });
-    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Refactor" })));
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Move" })));
     await waitFor(() => {
       expect(
         useProjectTree
@@ -2225,147 +2014,6 @@ it("expands a .NET solution project node to show Dependencies and files (without
   }
 });
 
-it("offers the Solution view, lists logical projects/references/packages and opens solution item files", async () => {
-  act(() => setViewOption("showMembers", false));
-  fs = new MemoryFs(
-    {
-      "/w/acme/App.sln": "",
-      "/w/acme/README.md": "readme",
-      "/w/acme/src/App/App.csproj": "<Project />",
-      "/w/acme/src/App/Program.cs": "class Program {}",
-    },
-    ROOT,
-  );
-  setProjectFsForTests(fs, ROOT);
-  initProjectTree(ROOT, "acme");
-  const disposeRoot = registerProjectViewRoot({
-    id: "dotnetSolution:/w/acme/App.sln",
-    label: "Solution 'App'",
-    icon: "project-dotnet",
-    menuPath: "/w/acme/App.sln",
-    view: "solution",
-    generated: true,
-    children: [
-      {
-        id: "dotnetProject:/w/acme/src/App/App.csproj",
-        label: "App",
-        icon: "project-dotnet",
-        menuPath: "/w/acme/src/App/App.csproj",
-        children: [
-          {
-            id: "dependencies",
-            label: "Dependencies",
-            icon: "library",
-            children: [
-              {
-                id: "packages",
-                label: "Packages",
-                icon: "package",
-                children: [{ label: "Serilog", detail: "4.0.0", icon: "package", leaf: true }],
-              },
-            ],
-          },
-        ],
-      },
-      { label: "README.md", icon: "file", path: "/w/acme/README.md", file: true },
-    ],
-  });
-  try {
-    const title = renderHook(useProjectTitleMenu);
-    await waitFor(() => expect(title.result.current.items.some((i) => "id" in i && i.id === "solution")).toBe(true));
-    expect(title.result.current.items.find((i) => "id" in i && i.id === "solution")).toMatchObject({
-      label: "Solution",
-      checked: false,
-    });
-    act(() => {
-      const item = title.result.current.items.find((i) => "id" in i && i.id === "solution");
-      if (item && "run" in item) item.run?.();
-    });
-    expect(title.result.current.label).toBe("Solution");
-
-    const { row, rows } = setup();
-    await waitFor(() => expect(rows()).toContain("Solution 'App'"));
-    await waitFor(() => expect(rows()).toContain("App"));
-    expect(rows()).not.toContain("Program.cs");
-    fireEvent.doubleClick(row("App"));
-    await waitFor(() => expect(rows()).toContain("Dependencies"));
-    fireEvent.doubleClick(row("Dependencies"));
-    await waitFor(() => expect(rows()).toContain("Packages"));
-    fireEvent.doubleClick(row("Packages"));
-    await waitFor(() => expect(rows()).toContain("Serilog4.0.0"));
-    expect(rows()).not.toContain("Program.cs");
-    fireEvent.doubleClick(row("README.md"));
-    expect(openFile).toHaveBeenLastCalledWith("/w/acme/README.md", expect.objectContaining({ focus: true }));
-
-    act(() => disposeRoot());
-    await waitFor(() => expect(title.result.current.items.some((i) => "id" in i && i.id === "solution")).toBe(false));
-  } finally {
-    disposeRoot();
-    act(() => setViewMode("project"));
-  }
-});
-
-it("reveals a .NET Dependencies leaf in ProjectView for a csharp: decompiled URI", async () => {
-  fs = new MemoryFs(
-    {
-      "/w/acme/App.sln": "x",
-      "/w/acme/App/App.csproj": "<Project />",
-      "/w/acme/App/Program.cs": "class Program {}",
-    },
-    ROOT,
-  );
-  setProjectFsForTests(fs, ROOT);
-  initProjectTree(ROOT, "acme");
-  const disposeRoot = registerProjectViewRoot({
-    id: "dotnetSolution:/w/acme/App.sln",
-    label: "Solution 'App'",
-    icon: "project-dotnet",
-    menuPath: "/w/acme/App.sln",
-    beforeProject: true,
-    children: [
-      {
-        id: "dotnetProject:/w/acme/App/App.csproj",
-        label: "App",
-        icon: "project-dotnet",
-        path: "/w/acme/App",
-        menuPath: "/w/acme/App/App.csproj",
-        excludeNames: ["bin", "obj"],
-        children: [
-          {
-            id: "dependencies",
-            label: "Dependencies",
-            icon: "library",
-            children: [
-              {
-                id: "packages",
-                label: "Packages",
-                icon: "package",
-                children: [{ label: "Serilog", detail: "4.0.0", icon: "package", leaf: true }],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  });
-  try {
-    const { rows } = setup();
-    await waitFor(() => expect(rows()).toContain("Solution 'App'"));
-    act(() => {
-      expect(revealPath("csharp:/w/acme/App/App.csproj/decompiled/Serilog.Log.cs", true)).toBe(true);
-    });
-    await waitFor(() => {
-      expect(useProjectTree.getState().revealRequest).toBeNull();
-      const lead = useProjectTree.getState().lead;
-      expect(lead).not.toBeNull();
-      expect(selectModel(useProjectTree.getState()).byKey.get(lead!)?.label).toBe("Serilog");
-    });
-    expect(openFile).not.toHaveBeenCalled();
-  } finally {
-    disposeRoot();
-  }
-});
-
 it("shows a group node's own menu items (a .NET project's Dependencies) and no menu for a group without them", async () => {
   fs = new MemoryFs({ "/w/acme/App/App.csproj": "<Project />" }, ROOT);
   setProjectFsForTests(fs, ROOT);
@@ -2553,19 +2201,6 @@ it("draws a suffix segment's effect through the prefixed property too, which Web
   // The test DOM keeps a property it does not know as a plain field; WebKit applies it as `-webkit-text-decoration`.
   expect(Reflect.get(segment.style, "WebkitTextDecoration")).toBe(effect);
   act(() => setFileDecorations("test-effect", new Map()));
-});
-
-it("shows a decoration's display label and icon in place of the physical name", async () => {
-  const { row } = setup();
-  await waitFor(() => expect(row("src")).toBeTruthy());
-  act(() => setFileDecorations("test-label", new Map([[`${ROOT}/src`, { label: "Orders", icon: "db-postgres" }]])));
-  await waitFor(() => expect(row("Orders")).toBeTruthy());
-  const content = row("Orders").querySelector("[data-project-path]");
-  expect(content).toHaveAttribute("data-project-path", `${ROOT}/src`);
-  expect(content).toHaveAttribute("data-project-icon", "db-postgres");
-  expect(screen.queryByText("src")).not.toBeInTheDocument();
-  act(() => setFileDecorations("test-label", new Map()));
-  await waitFor(() => expect(row("src")).toBeTruthy());
 });
 
 it("marks file and folder symlinks with the link arrow, leaving real folders and files alone", async () => {

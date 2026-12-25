@@ -7,7 +7,7 @@ use ide_core::IdeResult;
 use std::path::Path;
 
 pub const DEFAULT_ID: &str = "default";
-pub const DEFAULT_NAME: &str = "Changes";
+pub(crate) const DEFAULT_NAME: &str = "Changes";
 
 impl ChangelistState {
     /// The default "Changes" list, active, with no file assignments.
@@ -73,23 +73,23 @@ pub fn save(file: &Path, state: &ChangelistState) -> IdeResult<()> {
     Ok(())
 }
 
-/// Adds `entries` (e.g. `/shelf/`) to `<dir>/.gitignore` unless already listed, so
-/// per-user state in the project folder stays out of version control (IDEA writes
-/// `.idea/.gitignore` the same way).
+/// Keeps Bashko's folder in a project out of version control: a new `.gitignore` there hides
+/// the whole folder, itself included. One that lists single entries gets the missing `entries`.
 pub fn ensure_ignored(dir: &Path, entries: &[&str]) -> IdeResult<()> {
     let file = dir.join(".gitignore");
-    let current = std::fs::read_to_string(&file).unwrap_or_default();
-    let missing: Vec<&str> = entries.iter().copied().filter(|e| !current.lines().any(|l| l.trim() == *e)).collect();
+    let mut text = std::fs::read_to_string(&file).unwrap_or_default();
+    let listed = |entry: &str| text.lines().any(|l| l.trim() == entry);
+    if listed("*") {
+        return Ok(());
+    }
+    let missing: Vec<&str> =
+        if text.trim().is_empty() { vec!["*"] } else { entries.iter().copied().filter(|e| !listed(e)).collect() };
     if missing.is_empty() {
         return Ok(());
     }
     std::fs::create_dir_all(dir)?;
-    let mut text = current;
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
-    }
-    if text.is_empty() {
-        text.push_str("# Per-user IDE state\n");
     }
     for e in missing {
         text.push_str(e);
@@ -102,6 +102,19 @@ pub fn ensure_ignored(dir: &Path, entries: &[&str]) -> IdeResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_ignore_file_hides_the_folder_and_an_old_one_is_completed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join(".gitignore");
+        let entries = ["/shelf/", "/changelists.json"];
+        ensure_ignored(tmp.path(), &entries).unwrap();
+        ensure_ignored(tmp.path(), &entries).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "*\n");
+        std::fs::write(&file, "/shelf/").unwrap();
+        ensure_ignored(tmp.path(), &entries).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "/shelf/\n/changelists.json\n");
+    }
 
     #[test]
     fn round_trip_and_repair() {
@@ -127,16 +140,6 @@ mod tests {
 
         std::fs::write(&file, r#"{"lists":[],"active":"x","files":{}}"#).unwrap();
         assert_eq!(load(&file).active, DEFAULT_ID);
-    }
-
-    #[test]
-    fn gitignore_entries_are_added_once() {
-        let tmp = tempfile::tempdir().unwrap();
-        ensure_ignored(tmp.path(), &["/shelf/"]).unwrap();
-        ensure_ignored(tmp.path(), &["/shelf/", "/changelists.json"]).unwrap();
-        let text = std::fs::read_to_string(tmp.path().join(".gitignore")).unwrap();
-        assert_eq!(text.matches("/shelf/").count(), 1);
-        assert!(text.contains("/changelists.json\n"));
     }
 
     #[test]

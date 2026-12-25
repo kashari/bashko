@@ -17,8 +17,6 @@ import { call, commands, isTauri, type DiffLaunch } from "@/platform/ipc";
 import { projectFolder, useProject } from "@/platform/project";
 import { installDiffWindowSave } from "./diffWindowSave";
 import { installInclusionSync } from "./inclusionSync";
-import { hasMachineRoute } from "@/platform/tauriCore";
-import { restoreRemote } from "@/platform/remote";
 import { usePlatform } from "@/platform/platformInfo";
 import { Spinner, T, isPopupOpen, lazyComponent } from "@/ui";
 import { ask, showError } from "@/workbench/messages";
@@ -35,16 +33,7 @@ import { OverlayHost } from "@/workbench/OverlayHost";
 import { TitleBar } from "@/workbench/TitleBar";
 import { WindowResizeHandles } from "@/workbench/WindowResizeHandles";
 import { useApplyTheme, windowBackgroundHex } from "@/workbench/theme";
-import {
-  DIFF_KIND,
-  diffInput,
-  diffTitle,
-  diffWindowShows,
-  loadSide,
-  openDiff,
-  type DiffData,
-  type DiffSide,
-} from "./diffInput";
+import { DIFF_KIND, diffInput, diffTitle, diffWindowShows, openDiff, type DiffData, type DiffSide } from "./diffInput";
 import { DiffFontZoomProvider } from "./diffFontZoom";
 import { saveStagedDocuments } from "./stagedDocument";
 import { refreshNow, useVcs } from "./store";
@@ -297,7 +286,6 @@ export function activateDiffWindow(parent: string): () => void {
   };
   void (async () => {
     await savingReady;
-    await restoreRemote();
     const project = await commands.projectCurrent();
     if (!project) throw new Error(tx("The diff’s project is no longer open"));
     // Settings only: restoring the project's editor session here would overwrite the main window's tabs.
@@ -373,7 +361,7 @@ export function installDiffEditorHost(): () => void {
 /** Opens one diff in a window of this project window; without desktop windows, `fallback` runs instead.
  * Resolves once the window is on its way (the caller may dismiss a diff dialog it replaces). */
 export async function showDiffWindow(data: DiffData, fallback: () => void): Promise<boolean> {
-  if (!isTauri() || hasMachineRoute()) {
+  if (!isTauri()) {
     fallback();
     return true;
   }
@@ -387,20 +375,12 @@ export async function showDiffWindow(data: DiffData, fallback: () => void): Prom
 }
 
 async function toDiffLaunch(data: DiffData): Promise<DiffLaunch> {
-  // Standalone windows receive self-contained text for agent snapshots.
-  const snapshot = async (side: DiffSide): Promise<DiffLaunch["left"]> =>
-    side.type === "agentBase" ? { type: "text", label: side.label, text: await loadSide(data.path, side) } : side;
-  const [left, middle, right, chain] = await Promise.all([
-    snapshot(data.left),
-    data.middle && snapshot(data.middle),
-    snapshot(data.right),
-    data.chain && Promise.all(data.chain.map(toDiffLaunch)),
-  ]);
+  const chain = data.chain && (await Promise.all(data.chain.map(toDiffLaunch)));
   return {
     path: data.path,
-    left,
-    middle,
-    right,
+    left: data.left,
+    middle: data.middle,
+    right: data.right,
     line: data.line,
     lineSide: data.lineSide,
     col: data.col,

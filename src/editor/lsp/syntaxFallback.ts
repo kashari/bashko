@@ -4,13 +4,12 @@
  * answers nothing over code with syntax errors). Everything here claims only
  * what the structure service is certain about; ambiguity becomes candidates.
  */
-import type { ChangeSpec, Text } from "@codemirror/state";
+import type { Text } from "@codemirror/state";
 import type { Location, Pos, Range, SymbolKind, SymbolMatch } from "@/bindings";
 import { call, commands } from "@/platform/ipc";
 import { structure, type Locals, type LocalSymbol, type NodeAt } from "@/editor/structure";
 import { comparePos, rangeContains, rangeToOffsets } from "./positions";
-import { isJvmLanguage, matchImports, narrowByImports, packageOf } from "./jvmImports";
-import { tx } from "@/platform/i18n";
+import { isJvmLanguage, narrowByImports, packageOf } from "./jvmImports";
 import { charAround } from "@/platform/codePoints";
 
 /** Subtle marker for answers that did not come from the language server. */
@@ -170,7 +169,7 @@ export async function indexDefinitions(path: string, name: string): Promise<Decl
  * family. `definitionsOnly` keeps symbols that carry their implementation (C/C++ prototypes
  * out), for Go to Implementation.
  */
-export async function projectIndexDefinitions(
+async function projectIndexDefinitions(
   path: string,
   name: string,
   role: UsageRole,
@@ -256,16 +255,6 @@ async function qualifiedNames(name: string, targets: readonly DeclarationTarget[
   };
 }
 
-/**
- * The project's class that `name` means in a JVM source file by its imports and package, for a
- * server that doesn't read the other JVM languages' sources. Empty when they name none.
- */
-export async function importedClassDefinitions(path: string, text: Text, name: string): Promise<DeclarationTarget[]> {
-  const classes = (await projectIndexDefinitions(path, name, "type")).filter((t) => t.kind !== "constructor");
-  if (!classes.length || classes.length > MAX_PACKAGE_READS) return [];
-  return matchImports(text.toString(), name, classes, await qualifiedNames(name, classes));
-}
-
 const IDENT = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
 const IDENT_PART = /[\p{L}\p{N}_$]/u;
 
@@ -312,107 +301,3 @@ export function localHighlights(locals: Locals): LocalHighlight[] | null {
 
 // ---------------------------------------------------------------------------
 // Rename
-
-/** Languages whose shorthand fields (`{ x }`, `S { x }`) name both a key and a variable;
- * the web containers host the same TS/JS inside their `<script>` blocks. */
-const SHORTHAND_LANGUAGES = new Set([
-  "javascript",
-  "javascriptreact",
-  "typescript",
-  "typescriptreact",
-  "rust",
-  "vue",
-  "svelte",
-  "html",
-  "jsp",
-]);
-const SHORTHAND_NODES = new Set([
-  "shorthand_property_identifier",
-  "shorthand_property_identifier_pattern",
-  "shorthand_field_identifier",
-]);
-
-interface RenameOccurrence {
-  range: Range;
-  /** `{ x }` shorthand: renaming must keep the key (`{ x: y }`). */
-  shorthand: boolean;
-}
-
-export function isShorthand(at: NodeAt | null): boolean {
-  if (!at) return false;
-  if (SHORTHAND_NODES.has(at.node.kind)) return true;
-  return at.ancestors[0]?.kind === "shorthand_field_initializer";
-}
-
-export interface LocalRenamePlan {
-  symbol: LocalSymbol;
-  occurrences: RenameOccurrence[];
-}
-
-type RenamePlanResult =
-  | { kind: "plan"; plan: LocalRenamePlan }
-  /** Not something the syntax fallback may rename; `message` says why. */
-  | { kind: "refused"; message: string }
-  | { kind: "unsupported" };
-
-/** Plans an in-file rename of the local at `pos` (definition + same-scope references). Call after `whenSynced`. */
-export async function planLocalRename(
-  doc: { doc: number; language: string },
-  pos: Pos,
-  signal?: AbortSignal,
-): Promise<RenamePlanResult> {
-  const support = await structure.support(doc.language);
-  if (!support.locals) return { kind: "unsupported" };
-  const locals = await structure.locals(doc.doc, pos, { signal });
-  if (locals.status === "noIdentifier") return { kind: "refused", message: "This element can't be renamed" };
-  if (locals.status === "notLocal")
-    return {
-      kind: "refused",
-      message: tx`Can't rename '${locals.name}' based on syntax: only local variables can be renamed this way`,
-    };
-  const { symbol } = locals;
-  const ranges = [symbol.definition, ...symbol.references].sort((a, b) => comparePos(a.start, b.start));
-  const shorthand = SHORTHAND_LANGUAGES.has(doc.language)
-    ? await Promise.all(ranges.map((r) => structure.nodeAt(doc.doc, r, { signal }).then(isShorthand)))
-    : ranges.map(() => false);
-  return {
-    kind: "plan",
-    plan: { symbol, occurrences: ranges.map((range, i) => ({ range, shorthand: shorthand[i]! })) },
-  };
-}
-
-/** CodeMirror changes renaming every occurrence; shorthands keep their key. Null when the text no longer matches. */
-export function renameChanges(doc: Text, plan: LocalRenamePlan, newName: string): ChangeSpec[] | null {
-  const out: ChangeSpec[] = [];
-  for (const o of plan.occurrences) {
-    const { from, to } = rangeToOffsets(doc, o.range);
-    if (doc.sliceString(from, to) !== plan.symbol.name) return null;
-    out.push({ from, to, insert: o.shorthand ? `${plan.symbol.name}: ${newName}` : newName });
-  }
-  return out;
-}
-
-/** Why a syntax-based rename needs confirmation (empty: safe to apply). */
-export async function renameRisks(
-  doc: number,
-  plan: LocalRenamePlan,
-  newName: string,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const risks: string[] = [];
-  const { symbol } = plan;
-  if (!symbol.certain)
-    risks.push(
-      `'${symbol.name}' is declared ${symbol.conflicts.length + 1} times in this scope; occurrences were assigned by position.`,
-    );
-  const clashes = (await structure.identifiers(doc, newName, { signal })).filter(
-    (o) => !o.qualified && rangeContains(symbol.scope, o.range.start),
-  );
-  if (clashes.length)
-    risks.push(
-      `'${newName}' is already used in this scope (${clashes.length} ${clashes.length === 1 ? "occurrence" : "occurrences"}).`,
-    );
-  return risks;
-}
-
-export const VALID_NAME = IDENT;

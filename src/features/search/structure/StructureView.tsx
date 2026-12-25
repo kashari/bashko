@@ -36,10 +36,7 @@ import {
 } from "./outline";
 import {
   getOutlineNodes,
-  inheritedOption,
   isMarkdownOutline,
-  releaseInheritedMembers,
-  requestInheritedMembers,
   setStructureExpansion,
   useStructureExpansion,
   useLiveOutline,
@@ -50,15 +47,9 @@ import {
 import styles from "./StructureView.module.css";
 import { tx } from "@/platform/i18n";
 
-function viewOptionItems(
-  items: readonly OutlineItem[],
-  widgets: boolean,
-  inheritedSupported: boolean,
-  language: string | null,
-): MenuItem[] {
+function viewOptionItems(items: readonly OutlineItem[], language: string | null): MenuItem[] {
   const o = useStructureOptions.getState();
   const python = language === "python";
-  const inherited = inheritedOption(language);
   const visibility = !python && hasVisibility(items);
   const sort: MenuItem[] = [
     { kind: "header", label: "Sort" },
@@ -87,18 +78,6 @@ function viewOptionItems(
       checked: o.showNonPublic,
       run: () => useStructureOptions.setState({ showNonPublic: !o.showNonPublic }),
     });
-  if (python || inheritedSupported)
-    filters.push({
-      label: python ? "Inherited" : "Show Inherited",
-      checked: o[inherited],
-      run: () => useStructureOptions.setState({ [inherited]: !o[inherited] }),
-    });
-  if (widgets)
-    filters.push({
-      label: "Show Only Widgets",
-      checked: o.showOnlyWidgets,
-      run: () => useStructureOptions.setState({ showOnlyWidgets: !o.showOnlyWidgets }),
-    });
   return filters.length ? [...sort, { kind: "separator" }, { kind: "header", label: "Show" }, ...filters] : sort;
 }
 
@@ -113,7 +92,7 @@ function WidgetBadge({ name }: { name: string }) {
 
 const navigate = (path: string, node: OutlineNode, focus: boolean) => {
   const p = node.item.selection_range.start;
-  void openLocation(node.inherited?.path ?? path, { line: p.line, col: p.col }, { focus });
+  void openLocation(path, { line: p.line, col: p.col }, { focus });
 };
 
 /** A symbol row; inherited members are greyed and name their supertype. */
@@ -131,14 +110,11 @@ function SymbolRow({
   const path = useOutline((s) => s.path);
   const markdown = useOutline(isMarkdownOutline);
   return (
-    <span className={clsx(styles.node, dim && styles.ancestor, node.inherited && styles.inherited)}>
+    <span className={clsx(styles.node, dim && styles.ancestor)}>
       {markdown ? null : node.item.kind === "widget" ? (
         <WidgetBadge name={node.item.name} />
       ) : (
-        <SymbolBadge
-          kind={badgeKind(node.item.kind, node.inherited?.path ?? path, node.item.flavor)}
-          className={styles.badge}
-        />
+        <SymbolBadge kind={badgeKind(node.item.kind, path, node.item.flavor)} className={styles.badge} />
       )}
       <HighlightedText
         className={clsx(styles.name, isWidgetBuild(node.item) && styles.widgetBuild)}
@@ -147,7 +123,6 @@ function SymbolRow({
         tone={selected ? "accent" : "strong"}
       />
       {node.item.detail && <span className={styles.detail}>{node.item.detail}</span>}
-      {node.inherited && <span className={styles.detail}>{`↑${node.inherited.owner}`}</span>}
     </span>
   );
 }
@@ -217,7 +192,7 @@ function TextStructureView() {
   const markdown = useOutline(isMarkdownOutline);
   const doc = useOutline((s) => s.doc);
   const expansion = useStructureExpansion((s) => (doc === null ? undefined : s.byDoc.get(doc)));
-  const nodes = useOutlineNodes(true);
+  const nodes = useOutlineNodes();
   const tree = useRef<TreeHandle>(null);
   const revealing = useRef(false);
 
@@ -307,9 +282,7 @@ export function StructureHeaderActions() {
 function StructureViewOptions() {
   const language = useOutline((s) => s.language);
   const markdown = useOutline(isMarkdownOutline);
-  const inheritedSupported = useOutline((s) => s.inheritedSupported);
-  const flutter = useOutline((s) => s.flutter);
-  const items = useOutline((s) => s.flutter ?? s.items);
+  const items = useOutline((s) => s.items);
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -335,7 +308,7 @@ function StructureViewOptions() {
       <Menu
         open={showMenu}
         anchor={anchor}
-        items={showMenu ? viewOptionItems(items ?? [], !!flutter, inheritedSupported, language) : []}
+        items={showMenu ? viewOptionItems(items ?? [], language) : []}
         onClose={() => setOpen(false)}
         placement="bottom-end"
         aria-label="View Options"
@@ -375,7 +348,7 @@ export function FileStructureOverlay() {
 
 const POPUP_ROW = 22;
 
-type TemporaryFilter = "showFields" | "showNonPublic" | "showInherited";
+type TemporaryFilter = "showFields" | "showNonPublic";
 interface AutoFilter {
   key: TemporaryFilter;
   queryLength: number;
@@ -383,22 +356,19 @@ interface AutoFilter {
 interface PopupFilters {
   showFields: boolean;
   showNonPublic: boolean;
-  showInherited: boolean;
 }
-const TEMPORARY_FILTERS: readonly TemporaryFilter[] = ["showFields", "showNonPublic", "showInherited"];
+const TEMPORARY_FILTERS: readonly TemporaryFilter[] = ["showFields", "showNonPublic"];
 
 function effectivePopupFilters(options: PopupFilters, autoFilters: readonly AutoFilter[]): PopupFilters {
   const enabled = (key: TemporaryFilter) => autoFilters.some((entry) => entry.key === key);
   return {
     showFields: options.showFields || enabled("showFields"),
     showNonPublic: options.showNonPublic || enabled("showNonPublic"),
-    showInherited: options.showInherited || enabled("showInherited"),
   };
 }
 
 function FileStructureDialog() {
   useLiveOutline("popup");
-  useEffect(() => () => releaseInheritedMembers(), []);
   const rowHeight = useRowHeight(POPUP_ROW);
   const path = useOutline((s) => s.path);
   const items = useOutline((s) => s.items);
@@ -410,15 +380,13 @@ function FileStructureDialog() {
   const narrowDown = useStructureOptions((s) => s.narrowDown);
   const showFields = useStructureOptions((s) => s.showFields);
   const showNonPublic = useStructureOptions((s) => s.showNonPublic);
-  const showInherited = useStructureOptions((s) => s.showInherited);
-  const inheritedSupported = useOutline((s) => s.inheritedSupported);
   const [query, setQuery] = useState("");
   const [autoFilters, setAutoFilters] = useState<AutoFilter[]>([]);
   const effectiveOptions = useMemo(
-    () => effectivePopupFilters({ showFields, showNonPublic, showInherited }, autoFilters),
-    [showFields, showNonPublic, showInherited, autoFilters],
+    () => effectivePopupFilters({ showFields, showNonPublic }, autoFilters),
+    [showFields, showNonPublic, autoFilters],
   );
-  const nodes = useOutlineNodes(false, effectiveOptions);
+  const nodes = useOutlineNodes(effectiveOptions);
   const [showOptions, setShowOptions] = useState(false);
   // IDEA opens the popup fully expanded.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -456,7 +424,6 @@ function FileStructureDialog() {
   }, [query, hasQuery, caretKey, filter.preferred, filter.nodes]);
 
   const close = () => {
-    releaseInheritedMembers();
     useFileStructurePopup.setState({ open: false });
   };
   const choose = (node: OutlineNode | undefined) => {
@@ -475,7 +442,6 @@ function FileStructureDialog() {
   const availableFilters: Record<TemporaryFilter, boolean> = {
     showFields: hasFields(items ?? []),
     showNonPublic: !python && hasVisibility(items ?? []),
-    showInherited: inheritedSupported,
   };
   const changeQuery = (nextQuery: string) => {
     setQuery(nextQuery);
@@ -485,11 +451,6 @@ function FileStructureDialog() {
       // IDEA restores every auto-click whose query was at least this long, newest first.
       nextAuto = autoFilters.filter((entry) => entry.queryLength < nextQuery.length);
       if (nextAuto.length !== autoFilters.length) {
-        if (
-          autoFilters.some((entry) => entry.key === "showInherited") &&
-          !nextAuto.some((entry) => entry.key === "showInherited")
-        )
-          releaseInheritedMembers();
         setAutoFilters(nextAuto);
         return;
       }
@@ -500,13 +461,12 @@ function FileStructureDialog() {
     }
     const persisted = useStructureOptions.getState();
     let options = effectivePopupFilters(persisted, nextAuto);
-    const hasMatch = () => filterOutline(getOutlineNodes(false, options), nextQuery, narrowDown).best !== null;
+    const hasMatch = () => filterOutline(getOutlineNodes(options), nextQuery, narrowDown).best !== null;
     if (!hasMatch()) {
       for (const key of TEMPORARY_FILTERS) {
         if (options[key] || !availableFilters[key]) continue;
         nextAuto = [{ key, queryLength: nextQuery.length }, ...nextAuto];
         options = effectivePopupFilters(persisted, nextAuto);
-        if (key === "showInherited") requestInheritedMembers();
         if (hasMatch()) break;
       }
     }
@@ -515,7 +475,6 @@ function FileStructureDialog() {
   const changeFilter = (key: TemporaryFilter, value: boolean) => {
     // A manual edit takes ownership of the checkbox; later backspaces must not undo it.
     setAutoFilters((entries) => entries.filter((entry) => entry.key !== key));
-    if (key === "showInherited") releaseInheritedMembers();
     useStructureOptions.setState({ [key]: value });
   };
 
@@ -602,13 +561,6 @@ function FileStructureDialog() {
               label="Show non-public"
               checked={effectiveOptions.showNonPublic}
               onChange={(v) => changeFilter("showNonPublic", v)}
-            />
-          )}
-          {inheritedSupported && (
-            <Checkbox
-              label="Show inherited members"
-              checked={effectiveOptions.showInherited}
-              onChange={(v) => changeFilter("showInherited", v)}
             />
           )}
         </div>

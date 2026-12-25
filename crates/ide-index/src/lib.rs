@@ -19,7 +19,6 @@ use std::time::Duration;
 mod data;
 mod filter;
 mod matching;
-pub mod python_library;
 mod store;
 mod worker;
 
@@ -62,17 +61,6 @@ pub struct SymbolMatch {
     pub score: u32,
     /// Matched UTF-16 indices within `name`.
     pub indices: MatchIndices,
-}
-
-/// A class declaration of the index and the base names written in its source.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClassDecl {
-    pub path: PathBuf,
-    pub name: String,
-    /// Selection range: the class name's identifier.
-    pub range: Range,
-    /// Bare base names, as written (`class X(pkg.mod.Base)` keeps `Base`).
-    pub bases: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -301,34 +289,6 @@ impl ProjectIndex {
         )
     }
 
-    /// Every class declaration of the indexed project (content roots included) with the
-    /// base names written in its source, in path order. The UI builds an inheritance
-    /// graph from it, so it needs no language server's type hierarchy.
-    pub fn inheritance(&self) -> Vec<ClassDecl> {
-        let data = self.shared.data.read();
-        let classes: usize = data
-            .files
-            .iter()
-            .flatten()
-            .map(|e| (e.sym_start..e.sym_start + e.sym_len).filter(|&i| data.syms.kind(i) == SymbolKind::Class).count())
-            .sum();
-        let mut out = Vec::with_capacity(classes);
-        for entry in data.files.iter().flatten() {
-            for i in entry.sym_start..entry.sym_start + entry.sym_len {
-                if data.syms.kind(i) != SymbolKind::Class {
-                    continue;
-                }
-                out.push(ClassDecl {
-                    path: entry.path.to_path_buf(),
-                    name: data.syms.name(i).to_owned(),
-                    range: data.syms.range(i),
-                    bases: data.syms.bases(i).split('\0').filter(|b| !b.is_empty()).map(str::to_owned).collect(),
-                });
-            }
-        }
-        out
-    }
-
     /// Bounded file inventory for background plugin indexers; honors the same
     /// project/exclude scope as search, leaves VCS-ignored files out and never
     /// walks the filesystem.
@@ -340,7 +300,7 @@ impl ProjectIndex {
     }
 
     /// Like [`Self::files_with_extensions`], for the files whose path `matches` accepts.
-    pub fn files_where(&self, matches: impl Fn(&Path) -> bool, limit: usize) -> Vec<PathBuf> {
+    pub(crate) fn files_where(&self, matches: impl Fn(&Path) -> bool, limit: usize) -> Vec<PathBuf> {
         self.shared
             .data
             .read()
@@ -742,27 +702,6 @@ impl ProjectIndex {
     }
 }
 
-/// Files outside the project index, such as the entries of library archives, matched and scored
-/// like the index's own files.
-pub struct FileList {
-    data: data::IndexData,
-}
-
-impl FileList {
-    /// `files` as (path, the path matched and shown); their order breaks ties between equal matches.
-    pub fn new(files: impl IntoIterator<Item = (PathBuf, String)>) -> Self {
-        let mut data = data::IndexData::default();
-        for (path, rel) in files {
-            data.insert(data::FileEntry::new(path, rel, data::FileRecord::default()).0, Vec::new());
-        }
-        Self { data }
-    }
-
-    pub fn find_files(&self, query: &str, limit: usize) -> Vec<FileMatch> {
-        matching::find_files(&self.data, &matching::Recents::new(&[]), query, None, limit)
-    }
-}
-
 impl Drop for ProjectIndex {
     fn drop(&mut self) {
         self.shared.cancel();
@@ -776,7 +715,7 @@ impl Drop for ProjectIndex {
 mod tests;
 
 /// Synthetic in-memory index for benchmarks (`benches/index.rs`); not a stable API.
-#[cfg(any(test, feature = "bench-support"))]
+#[cfg(test)]
 pub mod bench_support {
     use super::*;
     use crate::data::{FileEntry, FileRecord, IndexData, StoredSymbol};

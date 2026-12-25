@@ -17,11 +17,9 @@ import {
   strokeOf,
 } from "@/platform/keymap";
 import { useProject } from "@/platform/project";
-import { enableRemote } from "@/platform/remote";
 import { isPopupOpen } from "@/ui";
-import { NEW_PROJECTS_PAGE, settingsActions } from "./actions";
+import { settingsActions } from "./actions";
 import { loadBuiltinPages, preloadBuiltinRegistry, unloadBuiltinPages } from "./dialog/LazySettingsDialog";
-import { trackIconThemePages } from "./iconThemePages";
 import { validateSettings } from "./model/schema";
 import {
   closeSettings,
@@ -30,9 +28,7 @@ import {
   selectNextPage,
   selectPage,
   selectPreviousPage,
-  setNewProjects,
   setQuery,
-  settingsTitle,
   useSettingsDialog,
 } from "./model/staging";
 import { trackRuntimeSettings } from "./runtime";
@@ -48,7 +44,6 @@ const LAUNCH_EVENT = "openidea://launch";
 
 interface SettingsLaunch {
   page?: string;
-  newProjects: boolean;
 }
 
 function navigate(page: string | undefined) {
@@ -59,13 +54,12 @@ function navigate(page: string | undefined) {
 
 async function takeLaunch(): Promise<SettingsLaunch | null> {
   const launch = await commands.windowTakeLaunch().catch(() => null);
-  return launch && { page: launch.settingsPage ?? undefined, newProjects: launch.newProjects };
+  return launch && { page: launch.settingsPage ?? undefined };
 }
 
-/** A launch for the open window: its page, and the mode when it asks for new projects. */
+/** A launch for the open window: its page. */
 export function relaunchSettings(launch: SettingsLaunch | null) {
   if (!launch) return;
-  if (launch.newProjects) setNewProjects(true);
   navigate(launch.page);
 }
 
@@ -154,7 +148,6 @@ export function activateSettingsWindow(parent: string): () => void {
     openSettings(undefined, { globalBase: useSettingsDialog.getState().globalBase });
     try {
       const [init] = await Promise.all([commands.windowTakeSettingsInit(), preloadBuiltinRegistry().catch(() => null)]);
-      if (init.remote) enableRemote(init.remote);
       const globalBase = validateSettings(init.globalSettings);
       if (init.project) {
         useProject.setState({ project: init.project, settings: init.project.settings });
@@ -163,42 +156,20 @@ export function activateSettingsWindow(parent: string): () => void {
       }
       const launch = init.launch && {
         page: init.launch.settingsPage ?? undefined,
-        newProjects: init.launch.newProjects,
       };
-      const targetPage =
-        launch?.page ?? (launch?.newProjects ? NEW_PROJECTS_PAGE : useSettingsDialog.getState().pageId);
+      const targetPage = launch?.page ?? useSettingsDialog.getState().pageId;
       await loadBuiltinPages({ pageId: targetPage }).catch((e) => logError("cannot register settings pages", e));
       relaunchSettings(launch);
       rebaseSettings(globalBase);
-      if (init.remote) {
-        // Reconcile remote-host settings asynchronously without blocking first paint on SSH.
-        // `rebaseSettings` updates only `base` / `globalBase` and leaves any staged edits intact.
-        const remoteGlobalPromise = init.remote.commands.includes("settings_get_global")
-          ? commands.settingsGetGlobal().catch(() => null)
-          : Promise.resolve(null);
-        void Promise.all([commands.projectCurrent(), remoteGlobalPromise])
-          .then(([fresh, remoteGlobal]) => {
-            if (!useSettingsDialog.getState().open) return;
-            const nextGlobal = remoteGlobal ? validateSettings(remoteGlobal) : globalBase;
-            if (fresh) {
-              useProject.setState({ project: fresh, settings: fresh.settings });
-            }
-            if (fresh || remoteGlobal) {
-              rebaseSettings(nextGlobal);
-            }
-          })
-          .catch(() => {});
-      }
     } finally {
       useSettingsDialog.setState({ pagesLoading: false });
     }
   })();
   bootstrap.catch((e) => logError("settings window startup failed", e));
   const disposers = [
-    trackRuntimeSettings({ registerQuickLists: false }),
-    trackIconThemePages(),
+    trackRuntimeSettings(),
     unloadBuiltinPages,
-    registerActions(settingsActions((page, newProjects) => relaunchSettings({ page, newProjects: !!newProjects }))),
+    registerActions(settingsActions((page) => relaunchSettings({ page }))),
     // Mouse side buttons and the keymap's back / forward keys navigate the page
     // history (the workbench dispatcher does not run in this window).
     registerActions([
@@ -215,11 +186,6 @@ export function activateSettingsWindow(parent: string): () => void {
     installWindowKeys(),
     useSettingsDialog.subscribe((s, prev) => {
       if (prev.open && !s.open) void getCurrentWebviewWindow().close();
-      if (s.newProjects !== prev.newProjects) {
-        void getCurrentWebviewWindow()
-          .setTitle(settingsTitle(s.newProjects))
-          .catch(() => {});
-      }
     }),
   ];
   return () => disposers.reverse().forEach((d) => d());

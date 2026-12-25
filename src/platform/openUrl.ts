@@ -1,5 +1,4 @@
 import { isTauri } from "./ipc";
-import { isWebMode } from "./webBridge";
 
 const OPENABLE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
@@ -151,7 +150,7 @@ export async function openExternalUrl(url: string, options?: OpenExternalUrlOpti
       return;
     }
   }
-  if (!isTauri() || isWebMode()) {
+  if (!isTauri()) {
     window.open(url, "_blank", "noopener");
     return;
   }

@@ -4,7 +4,6 @@ import { COMBINED_DIFF_KIND, combinedOf, type CombinedDiffData } from "./allInOn
 import { auxiliaryWindow } from "@/platform/auxWindow";
 import { call, commands, isTauri, type LineEnding } from "@/platform/ipc";
 import { tx } from "@/platform/i18n";
-import { DIFF_REVIEW_KIND } from "@/workbench/review/diffSession";
 import { workflowSettings } from "@/platform/workflowSettings";
 import { editorService, type EditorInput } from "@/workbench/contributions";
 import { baseName, effectiveKind } from "./model";
@@ -17,7 +16,7 @@ import {
   type ChainTag,
   type ChangeNode,
 } from "./changes";
-import { currentRepoRoot, repoOf, statusOf, vcsKindOf } from "./store";
+import { currentRepoRoot, statusOf } from "./store";
 import { repositoryPath } from "./repositoryPaths";
 import { stagingAreaOn } from "./staging";
 import { stagingVersions } from "./stagingVersions";
@@ -25,7 +24,7 @@ import type { StagingRange } from "./stagingRange";
 
 type GitDiffSide =
   /** File content at a git revision (`HEAD`, `:0` = index, a commit id, `<id>^`). */
-  | { type: "rev"; rev: string; path?: string; label?: string; svn?: { repo: string; path: string } }
+  | { type: "rev"; rev: string; path?: string; label?: string }
   /** The working file (unsaved editor buffer included). */
   | { type: "worktree"; label?: string; labelDetail?: string };
 
@@ -47,7 +46,6 @@ export type DiffSide =
       gitlinkSource?: GitDiffSide;
     }
   /** The file at the start of an agent task, read when this diff is displayed. */
-  | { type: "agentBase"; task: string; label: string; beforeTask?: boolean }
   /** A Local History revision. */
   | { type: "history"; id: string; label: string };
 
@@ -119,15 +117,13 @@ export function oneSided(data: Pick<DiffData, "left" | "right">): boolean {
 export function sideKey(s: DiffSide): string {
   switch (s.type) {
     case "rev":
-      return s.svn ? `svn:${s.rev}:${s.svn.repo}:${s.svn.path}` : `rev:${s.rev}:${s.path ?? ""}`;
+      return `rev:${s.rev}:${s.path ?? ""}`;
     case "worktree":
       return "wt";
     case "file":
       return `file:${s.path}`;
     case "text":
       return `text:${s.label}:${textHash(s.text)}`;
-    case "agentBase":
-      return s.beforeTask ? `agentBefore:${s.task}` : `agentBase:${s.task}`;
     case "history":
       return `hist:${s.id}`;
   }
@@ -152,7 +148,6 @@ export function sideLabel(s: DiffSide): string {
     case "file":
       return s.label ?? s.path;
     case "text":
-    case "agentBase":
     case "history":
       return s.label;
   }
@@ -187,18 +182,12 @@ export function diffInputAtCaret(input: EditorInput): EditorInput {
   return { ...input, data: { ...data, line: caret.line, col: caret.col, lineSide: caret.side } };
 }
 
-// Review sessions are bound to the opening window and released on last close.
-export function isReviewDiff(data: DiffData) {
-  return data.context?.kind === DIFF_REVIEW_KIND;
-}
-
 export function diffInput(data: DiffData): EditorInput {
   return {
     kind: DIFF_KIND,
     key: diffKey(data),
     path: data.path,
     data,
-    ...(isReviewDiff(data) && { skipReopen: true }),
   };
 }
 
@@ -452,60 +441,32 @@ export function commitFileDiffData(
 export function revisionChangeDiffData(change: RevisionChange, root = currentRepoRoot()): DiffData {
   const path = joinRoot(change.path, root);
   const { before, after } = change;
-  const svnPath = (path: string) =>
-    root && path.startsWith("/") && vcsKindOf(root) === "subversion" ? { svn: { repo: root, path } } : {};
   const left: DiffSide = before
     ? {
         type: "rev",
         rev: before,
         path: change.oldPath ? joinRoot(change.oldPath, root) : undefined,
         label: before.slice(0, 8),
-        ...svnPath(change.oldPath ?? change.path),
       }
     : { type: "text", text: "", label: "(does not exist)", absent: true };
   const right: DiffSide = after
-    ? { type: "rev", rev: after, label: after.slice(0, 8), ...svnPath(change.path) }
+    ? { type: "rev", rev: after, label: after.slice(0, 8) }
     : { type: "text", text: "", label: "(deleted)", absent: true };
   return { path, left, right };
 }
 
-// The editor may mount twice, and F7 probes a file before displaying it. Share the
-// immutable snapshot only for the lifetime of this side of the diff.
-const agentBases = new WeakMap<DiffSide, { path: string; text: Promise<string | null> }>();
-
 export async function readDiffSide(path: string, side: DiffSide): Promise<string | null> {
   switch (side.type) {
     case "rev":
-      if (side.svn) return call(commands.svnRepositoryFileAt(side.svn.repo, side.svn.path, side.rev));
       return call(commands.vcsFileAt(side.path ?? path, side.rev));
     case "worktree": {
       const text = await readWorkingText(path);
-      // A working copy's folder (a row for its properties) has no text on disk: its side is
-      // its properties, as the working copy reads them.
-      if (text === null && vcsKindOf(repoOf(path)) !== "git") {
-        return call(commands.vcsFileAt(path, "WT")).catch(() => null);
-      }
       return text;
     }
     case "file":
       return readWorkingText(side.path);
     case "text":
       return side.absent ? null : side.text;
-    case "agentBase": {
-      const cached = agentBases.get(side);
-      if (cached?.path === path) return cached.text;
-      const req = side.beforeTask
-        ? typeof commands.agentBeforeText === "function"
-          ? call(commands.agentBeforeText(side.task, path))
-          : Promise.resolve(null)
-        : call(commands.agentBaseText(side.task, path, null));
-      const text = req.catch(() => {
-        agentBases.delete(side);
-        return null;
-      });
-      agentBases.set(side, { path, text });
-      return text;
-    }
     case "history":
       return call(commands.historyContent(side.id));
   }
@@ -523,7 +484,6 @@ export async function loadSide(path: string, side: DiffSide): Promise<string> {
 export async function loadSideMode(path: string, side: DiffSide): Promise<string | null> {
   switch (side.type) {
     case "rev":
-      if (side.svn) return null;
       return call(commands.vcsFileMode(side.path ?? path, side.rev)).catch(() => null);
     case "worktree":
       return call(commands.vcsFileMode(path, "WT")).catch(() => null);

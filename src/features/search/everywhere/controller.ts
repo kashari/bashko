@@ -16,14 +16,12 @@ import type {
   SymbolMatch,
   WorkspaceSymbol,
 } from "@/platform/ipc";
-import type { SearchCategory, SettingsSearchEntry } from "@/workbench/contributions";
-import { isClassFile } from "@/platform/classFiles";
+import type { SettingsSearchEntry } from "@/workbench/contributions";
 import { archiveDiskPath } from "@/platform/fileManager";
 import { basename } from "../common/open";
 import { parseLocationQuery } from "../common/query";
 import { passesFilter, type ResolvedFilter } from "./filters";
 import {
-  isCustomTab,
   ALL_TAB_LIMIT,
   RECENT_LIMIT,
   TAB_LIMIT,
@@ -72,7 +70,6 @@ export interface SeDeps {
   now(): number;
   /** Whether `path` is in a root-based named scope ("Project Test Files" …). */
   inFileSet?(set: ProjectFileSet, path: string): boolean;
-  categories?(): readonly SearchCategory[];
 }
 
 interface SeRequest {
@@ -106,7 +103,7 @@ const TEXT_MIN_QUERY = 2;
 function sectionLimit(tab: SeTab, section: SectionId, extra: number): number {
   if (section === "recent" || section === "recentActions") return RECENT_LIMIT + extra;
   const limit = (tab === "all" ? ALL_TAB_LIMIT : TAB_LIMIT) + extra;
-  return isCustomTab(section) ? Math.min(200, limit) : limit;
+  return limit;
 }
 
 /** Files by score, a file before a directory of the same score (IDEA's Go to File). */
@@ -132,16 +129,6 @@ export class SeController {
     private readonly onChange: (s: SeSnapshot) => void,
   ) {}
 
-  invalidateCategories() {
-    for (const id of this.sections.keys())
-      if (isCustomTab(id)) {
-        this.cancelSection(id);
-        this.sections.delete(id);
-        this.signatures.delete(id);
-      }
-    this.notify();
-  }
-
   /** External Libraries changed: Files with non-project items lists their archives. */
   invalidateLibraryFiles() {
     this.signatures.delete("files");
@@ -157,15 +144,11 @@ export class SeController {
     this.req = { query: req.query, tab: req.tab };
     const parsed = parseLocationQuery(req.query, this.deps.root());
     const text = parsed.text.trim();
-    // `File.kt:42` is a location only where a result opens at it; text, actions,
-    // and plugin categories match the query as typed (`localhost:8080`).
+    // `File.kt:42` is a location only where a result opens at it; text and actions match the query as typed.
     const raw = req.query.trim();
     const directoriesOnly = (req.tab === "all" || req.tab === "files") && raw.endsWith("/") && text.length > 1;
-    const queryOf = (id: SectionId) => (LITERAL_SECTIONS.has(id) || isCustomTab(id) ? raw : text);
-    const wanted =
-      isCustomTab(req.tab) && !this.deps.categories?.().some((c) => c.id === req.tab)
-        ? []
-        : sectionsFor(directoriesOnly ? "files" : req.tab, !(req.tab === "all" ? text : queryOf(req.tab)));
+    const queryOf = (id: SectionId) => (LITERAL_SECTIONS.has(id) ? raw : text);
+    const wanted = sectionsFor(directoriesOnly ? "files" : req.tab, !(req.tab === "all" ? text : queryOf(req.tab)));
     this.started = this.deps.now();
     this.elapsed = null;
 
@@ -190,7 +173,7 @@ export class SeController {
       if (this.signatures.get(id) === sig && this.sections.has(id)) continue;
       this.signatures.set(id, sig);
       this.cancelSection(id);
-      const prev = directoriesOnly || isCustomTab(id) ? undefined : this.sections.get(id);
+      const prev = directoriesOnly ? undefined : this.sections.get(id);
       this.sections.set(id, {
         stale: !!prev?.items.length,
         items: prev?.items ?? [],
@@ -279,50 +262,6 @@ export class SeController {
   ) {
     const { text, limit, req } = q;
     try {
-      if (isCustomTab(id)) {
-        const category = this.deps.categories?.().find((c) => c.id === id);
-        if (!category) {
-          this.set(id, gen, [], false, false);
-          return;
-        }
-        const page = await category.search(this.track(id), req.query, limit);
-        const root = this.deps.root();
-        const items: SeItem[] = page.items.slice(0, limit).map((item): SeItem => {
-          const key = `${id}:${item.id}`;
-          if (item.target.kind === "location") {
-            const loc = item.target.value;
-            return {
-              kind: "symbol",
-              key,
-              name: item.title,
-              display: item.title,
-              symbolKind: "function",
-              container: item.description,
-              path: loc.path,
-              rel: root && loc.path.startsWith(`${root}/`) ? loc.path.slice(root.length + 1) : loc.path,
-              line: loc.range.start.line,
-              col: loc.range.start.col,
-              indices: [],
-            };
-          }
-          const target = item.target.value;
-          const action = category.command(target.id);
-          return {
-            kind: "action",
-            key,
-            id: action?.id ?? key,
-            title: item.title,
-            run: action ? (ctx) => action.run({ ctx, arg: target.arg ?? undefined }) : undefined,
-            description: item.description ?? undefined,
-            category: item.description ?? undefined,
-            enabled: !!action && this.deps.isEnabled(action),
-            indices: [],
-            score: 0,
-          };
-        });
-        this.set(id, gen, items, page.hasMore && limit < 200, false);
-        return;
-      }
       switch (id) {
         case "recent": {
           const paths = await this.deps.recentFiles();
@@ -400,9 +339,8 @@ export class SeController {
               folder: false,
               archive: basename(archiveDiskPath(m.path)),
             }));
-            // Ranked with the project's files (theirs first on equal scores); `.class` entries after every other file.
-            const isClass = (e: Match) => isClassFile(e.m.path);
-            return [...matches, ...library.filter((e) => !isClass(e))].sort(byScore).concat(library.filter(isClass));
+            // Ranked with the project's files (theirs first on equal scores).
+            return [...matches, ...library].sort(byScore);
           };
           let matches = await withLibraries(text, await search(text));
           const bare = matches.length ? null : withoutWildcards(text, this.deps.root());

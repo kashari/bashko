@@ -60,14 +60,8 @@ pub fn set_askpass_env(env: Vec<(String, String)>) {
     *ASKPASS.write().unwrap_or_else(|e| e.into_inner()) = env;
 }
 
-/// The environment [`set_askpass_env`] installed, for other tools that start `ssh`
-/// (`svn+ssh://`).
-pub fn askpass_env() -> Vec<(String, String)> {
-    ASKPASS.read().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
 /// Called once per git child with its id, success flag, and stderr.
-pub type GitCommandObserver = std::sync::Arc<dyn Fn(u64, bool, &str) + Send + Sync>;
+pub(crate) type GitCommandObserver = std::sync::Arc<dyn Fn(u64, bool, &str) + Send + Sync>;
 
 static COMMAND_OBSERVER: std::sync::RwLock<Option<(&'static str, GitCommandObserver)>> = std::sync::RwLock::new(None);
 
@@ -412,10 +406,6 @@ fn quoted_against_globbing(arg: &str) -> Option<String> {
 
 /// Builds a `git` command with the environment every invocation needs.
 pub(crate) fn command(root: &Path) -> IdeResult<Command> {
-    command_with_transport(root, false)
-}
-
-fn command_with_transport(root: &Path, settings_transport: bool) -> IdeResult<Command> {
     let restricted = !crate::execution_allowed();
     let binary = if restricted {
         detected_git().ok_or_else(|| IdeError::unavailable("git executable not found"))?.to_path_buf()
@@ -423,9 +413,7 @@ fn command_with_transport(root: &Path, settings_transport: bool) -> IdeResult<Co
         git_binary()?
     };
     let mut cmd = Command::new(&binary);
-    if restricted && settings_transport {
-        restrict_repository_programs(&mut cmd);
-    } else if restricted {
+    if restricted {
         restrict(&mut cmd);
     }
     cmd.current_dir(root)
@@ -729,7 +717,7 @@ pub(crate) fn filter_overrides(root: &Path, cancel: &CancellationToken) -> IdeRe
 /// `git config --null --list`. Fails when one of them cannot be emptied this way: git splits
 /// `-c name=value` at the first `=`, and a name that is not UTF-8 does not reach git as it is
 /// on every platform.
-pub fn filter_overrides_from(config: &[u8]) -> IdeResult<Vec<String>> {
+pub(crate) fn filter_overrides_from(config: &[u8]) -> IdeResult<Vec<String>> {
     let mut overrides = Vec::new();
     for record in config.split(|b| *b == 0) {
         let key = record.split(|b| *b == b'\n').next().unwrap_or_default();
@@ -800,18 +788,7 @@ fn suppress_credential_prompts(cmd: &mut Command) {
     }
 }
 
-pub(crate) fn settings_transport(
-    root: &Path,
-    args: &[&str],
-    cancel: &CancellationToken,
-    prompts: bool,
-) -> IdeResult<Output> {
-    let max = if prompts { usize::MAX } else { 1 << 20 };
-    run_capture(root, args, None, cancel, max, Credentials::SettingsSync { prompts }, &[])
-}
-
 enum Credentials {
-    SettingsSync { prompts: bool },
     Interactive,
     Saved,
 }
@@ -828,10 +805,10 @@ fn run_capture(
     if cancel.is_cancelled() {
         return Err(IdeError::cancelled());
     }
-    let mut cmd = command_with_transport(root, matches!(credentials, Credentials::SettingsSync { .. }))?;
+    let mut cmd = command(root)?;
     match credentials {
-        Credentials::Interactive | Credentials::SettingsSync { prompts: true } => {}
-        Credentials::Saved | Credentials::SettingsSync { prompts: false } => suppress_credential_prompts(&mut cmd),
+        Credentials::Interactive => {}
+        Credentials::Saved => suppress_credential_prompts(&mut cmd),
     }
     add_args(&mut cmd, args).envs(env.iter().copied());
     let refresh = IndexRefresh::before(root, args, env);

@@ -488,8 +488,6 @@ describe("untitled editor input", () => {
           quitting: false,
           windows: 1,
           confirmExit: false,
-          confirmTerminate: false,
-          processes: [],
           dirty: Number(slot.model.getMeta().dirty),
           project: "project",
         },
@@ -498,8 +496,6 @@ describe("untitled editor input", () => {
           prepareClose: () => ctrl!.prepareClose(),
           saveAll: () => ctrl!.saveAll(),
           disableConfirmExit: async () => {},
-          disableConfirmTerminate: async () => {},
-          runningProcesses: async () => [],
           onSaveFailed,
         },
       );

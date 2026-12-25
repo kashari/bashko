@@ -228,7 +228,7 @@ impl GitignoreStack {
     }
 
     /// Re-reads `.git/info/exclude` and the global excludes file.
-    pub fn reload_repo_level(&self) {
+    pub(crate) fn reload_repo_level(&self) {
         if let (Some(root), Some(map)) = (&self.repo_root, REPO_LEVEL.lock().as_mut()) {
             map.retain(|dir, _| !dir.starts_with(root));
         }
@@ -237,13 +237,13 @@ impl GitignoreStack {
     }
 
     /// Forgets the cached rules of `dir` and every directory below it.
-    pub fn invalidate_tree(&self, dir: &Path) {
+    pub(crate) fn invalidate_tree(&self, dir: &Path) {
         self.invalidate_trees([dir]);
     }
 
     /// [`invalidate_tree`](Self::invalidate_tree) for many directories at once: every cache is
     /// walked once, whatever the number of directories.
-    pub fn invalidate_trees<'a>(&self, dirs: impl IntoIterator<Item = &'a Path>) {
+    pub(crate) fn invalidate_trees<'a>(&self, dirs: impl IntoIterator<Item = &'a Path>) {
         let dirs: Vec<&Path> = dirs.into_iter().collect();
         if dirs.is_empty() {
             return;
@@ -418,7 +418,7 @@ impl GitignoreStack {
     /// ignored ancestors do not count. Lets a directory like `target/` (itself
     /// ignored) still emit its own create/remove so the tree can show it
     /// appearing marked as ignored, while files inside it stay filtered out.
-    pub fn is_ignored_self(&self, path: &Path, is_dir: bool) -> bool {
+    pub(crate) fn is_ignored_self(&self, path: &Path, is_dir: bool) -> bool {
         if let Some(parent) = path.parent()
             && let Some(nested) = self.nested_for(parent)
         {

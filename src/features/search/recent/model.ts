@@ -5,7 +5,6 @@ import type { CodeToken } from "@/editor/lsp/markdown";
 import { basename, relDir, symbolDisplayName } from "../common/open";
 import type { RecentLocation } from "../common/locations";
 import { matchText } from "../common/rank";
-import { materializedLibraryContainer } from "@/platform/libraryOrigin";
 import { isVirtualUri, virtualContainer } from "@/platform/virtualDocs";
 import { toolWindowTitle } from "@/workbench/toolwindows/title";
 
@@ -59,7 +58,7 @@ export function filterRecentFiles(
       path,
       rel,
       name,
-      dir: isVirtualUri(path) ? virtualContainer(path) : (materializedLibraryContainer(path) ?? relDir(rel)),
+      dir: isVirtualUri(path) ? virtualContainer(path) : relDir(rel),
       indices,
     });
   }

@@ -4,33 +4,20 @@
  */
 import type { Action } from "@/platform/actions";
 import type { FileMatch, LineMatch, SymbolMatch, TypeFlavor, WorkspaceSymbol } from "@/platform/ipc";
-import { searchCategories, type SearchCategoryId, type SettingsSearchEntry } from "@/workbench/contributions";
+import { type SettingsSearchEntry } from "@/workbench/contributions";
 import { tx } from "@/platform/i18n";
 import { basename, isTypeKind, relDir, symbolDisplayName } from "../common/open";
 import { byScore, matchText } from "../common/rank";
 import { wordMatch } from "@/ui";
-import { materializedLibraryContainer } from "@/platform/libraryOrigin";
 import { isVirtualUri, virtualContainer } from "@/platform/virtualDocs";
 
-export type SeTab = "all" | "classes" | "files" | "symbols" | "actions" | "text" | SearchCategoryId;
-export const isCustomTab = (tab: string): tab is SearchCategoryId => tab.startsWith("plugin:");
-export function searchTabs(): ReadonlyArray<{ id: SeTab; label: string }> {
-  return [...TABS, ...searchCategories().map((c) => ({ id: c.id, label: c.title }))];
-}
+export type SeTab = "all" | "classes" | "files" | "symbols" | "actions" | "text";
 export function sectionTitle(id: SectionId): string {
-  return isCustomTab(id) ? (searchCategories().find((c) => c.id === id)?.title ?? "") : SECTION_TITLES[id];
+  return SECTION_TITLES[id];
 }
-export type SectionId =
-  | "recent"
-  | "recentActions"
-  | "classes"
-  | "files"
-  | "symbols"
-  | "actions"
-  | "text"
-  | SearchCategoryId;
+export type SectionId = "recent" | "recentActions" | "classes" | "files" | "symbols" | "actions" | "text";
 
-const TABS: ReadonlyArray<{ id: SeTab; label: string }> = [
+export const TABS: ReadonlyArray<{ id: SeTab; label: string }> = [
   { id: "all", label: "All" },
   { id: "classes", label: "Classes" },
   { id: "files", label: "Files" },
@@ -49,7 +36,7 @@ const SECTION_ORDER: readonly SectionId[] = [
   "text",
 ];
 
-const SECTION_TITLES: Record<Exclude<SectionId, SearchCategoryId>, string> = {
+const SECTION_TITLES: Record<SectionId, string> = {
   recent: "Recent Files",
   recentActions: "Recent Actions",
   classes: "Classes",
@@ -61,7 +48,6 @@ const SECTION_TITLES: Record<Exclude<SectionId, SearchCategoryId>, string> = {
 
 /** Sections a tab queries, for a non-empty and an empty query. */
 export function sectionsFor(tab: SeTab, emptyQuery: boolean): SectionId[] {
-  if (isCustomTab(tab)) return [tab];
   if (emptyQuery) {
     switch (tab) {
       case "all":
@@ -301,8 +287,7 @@ const dedupeKey = (path: string, line: number, name: string) => `${path}\u0000${
 /** A library class (`jdt://`, `jar:`, or java-analyzer cache) by its archive or JDK module, e.g. `spring-boot-4.1.1.jar`. */
 function libraryLocation(path: string): string {
   if (isVirtualUri(path)) return virtualContainer(path).split(" › ")[0] ?? path;
-  const container = materializedLibraryContainer(path);
-  return container ? (container.split(" › ")[0] ?? container) : path;
+  return path;
 }
 
 export function mergeSymbols(
@@ -592,7 +577,7 @@ export function buildRows(
     for (const id of MIXED) if (sections.get(id)?.hasMore) rows.push({ kind: "more", key: `+${id}`, section: id });
     return rows;
   }
-  for (const id of [...SECTION_ORDER, ...[...sections.keys()].filter(isCustomTab)]) {
+  for (const id of SECTION_ORDER) {
     const s = sections.get(id);
     if (!s || !s.items.length) continue;
     if (opts.headers) rows.push({ kind: "section", key: `#${id}`, section: id, title: sectionTitle(id) });
@@ -664,7 +649,7 @@ export function topResultSettled(sections: ReadonlyMap<SectionId, SectionState>,
     const top = mixItems(sections, mix.trim())[0]?.weight ?? -Infinity;
     return MIXED.every((id) => !sections.get(id)?.loading || (id === "text" && top > TEXT_WEIGHT));
   }
-  for (const id of [...SECTION_ORDER, ...[...sections.keys()].filter(isCustomTab)]) {
+  for (const id of SECTION_ORDER) {
     const s = sections.get(id);
     if (!s) continue;
     if (s.loading) return false;

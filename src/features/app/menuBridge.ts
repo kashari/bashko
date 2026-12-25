@@ -7,7 +7,6 @@
  * native accelerator of every keymap binding, which the macOS menu shows as a key
  * equivalent while the JS keymap stays the only dispatcher (see src-tauri/src/menu.rs).
  */
-import { hasMachineRoute } from "@/platform/tauriCore";
 import { executeActionFrom, getAction, isActionEnabled, useActions } from "@/platform/actions";
 import { getContext, useContextKeys } from "@/platform/context";
 import { keysWithPrefix, t, tx, useI18n } from "@/platform/i18n";
@@ -23,12 +22,10 @@ import {
 import { auxiliaryWindow } from "@/platform/auxWindow";
 import { useProject } from "@/platform/project";
 import { hiddenMenuEntries, onWorkflowSettingsChange } from "@/platform/workflowSettings";
-import { useOtherVcsRoots } from "@/platform/gitEnabled";
-import { syncRemoteRecentMenu } from "@/platform/remote";
 import { useContributions, useMenuSlotItems, useStandaloneEditor } from "@/workbench/contributions";
 import { useDistractionFree } from "@/workbench/distractionFree";
 import { useFullscreen } from "@/workbench/zenMode";
-import { javaFileNameOf, menuLabelParams } from "@/workbench/menuLabels";
+import { menuLabelParams } from "@/workbench/menuLabels";
 import { orderStatusItems } from "@/workbench/StatusBar";
 import { statusWidgetRows } from "@/workbench/statusBarWidgets";
 import { useToolWindowLayouts } from "@/workbench/toolwindows/layouts";
@@ -170,7 +167,7 @@ export function buildMenuConfig(os: HostOs): MenuConfig {
     accelerators: menuAccelerators(),
     dynamic: dynamicMenuItems(),
     checked: toggledActions(),
-    hidden: hiddenMenuEntries(undefined, useOtherVcsRoots.getState().present),
+    hidden: hiddenMenuEntries(),
   };
 }
 
@@ -213,11 +210,9 @@ export function dynamicMenuItems(): Record<string, DynamicItem[]> {
   const slots = Object.fromEntries(
     Object.entries(useMenuSlotItems.getState().slots).map(([slot, items]) => [
       slot,
-      slot.startsWith("pluginTools/")
-        ? items.map(({ action, label }) => ({ action, arg: null, label: getAction(action)?.title ?? label }))
-        : items
-            .map((i) => ({ action: i.action, arg: i.arg ?? null, label: i.verbatim ? i.label : tx(i.label) }))
-            .sort((a, b) => a.label.localeCompare(b.label)),
+      items
+        .map((i) => ({ action: i.action, arg: i.arg ?? null, label: i.verbatim ? i.label : tx(i.label) }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
     ]),
   );
   return { ...slots, toolWindows, toolWindowLayouts: namedLayouts, statusBarWidgets: statusBarWidgetItems() };
@@ -249,7 +244,7 @@ export function disabledMenuActions(ids: Iterable<string>, unregistered = false)
 }
 
 export function installMenuBridge(): () => void {
-  if (!isTauri() || hasMachineRoute()) return () => {};
+  if (!isTauri()) return () => {};
   let disposed = false;
   let unlisten: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -323,7 +318,6 @@ export function installMenuBridge(): () => void {
     .catch(() => {});
 
   push(true);
-  syncRemoteRecentMenu();
   const onFocus = () => {
     push(true);
     pushEnablement(true);
@@ -355,10 +349,7 @@ export function installMenuBridge(): () => void {
     }),
     useToolWindowLayouts.subscribe(() => push()),
     useMenuSlotItems.subscribe(() => push()),
-    useContextKeys.subscribe((s, prev) => {
-      pushEnablement();
-      if (javaFileNameOf(s.editorPath) !== javaFileNameOf(prev.editorPath)) push();
-    }),
+    useContextKeys.subscribe(() => pushEnablement()),
     useActions.subscribe(() => pushEnablement()),
     // Project membership and names also change the Open Recent list.
     useProject.subscribe((s, prev) => {
@@ -372,8 +363,6 @@ export function installMenuBridge(): () => void {
       (w) => w.vcs.git.enabled,
       () => push(),
     ),
-    // A working copy of another system keeps it while Git integration is off.
-    useOtherVcsRoots.subscribe(() => push()),
   ];
   return () => {
     disposed = true;

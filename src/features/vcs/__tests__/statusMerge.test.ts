@@ -274,7 +274,7 @@ describe("refreshes during a steady stream of watcher batches", () => {
       status: "ok",
       data: paths.includes("/ws/module") ? [staged, link] : [],
     }));
-    useVcs.setState({ status: [keep, parent], kinds: { "/ws": "git", "/ws/module": "git" } });
+    useVcs.setState({ status: [keep, parent] });
     return [staged, link, parent];
   }
 
@@ -318,15 +318,6 @@ describe("refreshes during a steady stream of watcher batches", () => {
     expect(commands.vcsStatusPaths).toHaveBeenCalledWith(["/ws/module"]);
     expect(commands.vcsStatus).not.toHaveBeenCalled();
     expect(useVcs.getState().status).toEqual(expected);
-  });
-
-  it.each(["/ws", "/ws/module"])("uses a full refresh when %s is a Subversion working copy", async (svn) => {
-    nestedRepos();
-    useVcs.setState((s) => ({ kinds: { ...s.kinds, [svn]: "subversion" } }));
-    scheduleRepoRefresh("/ws/module", 200);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(commands.vcsStatus).toHaveBeenCalledOnce();
-    expect(commands.vcsStatusPaths).not.toHaveBeenCalled();
   });
 
   it("keeps a nested repository's changes when its vcsChanged lands between batches", async () => {

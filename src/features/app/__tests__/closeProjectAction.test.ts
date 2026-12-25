@@ -67,8 +67,6 @@ beforeEach(async () => {
     ask: vi.fn(async () => ({ button: "cancel", checked: false })),
     saveAll: vi.fn(async () => {}),
     disableConfirmExit: vi.fn(async () => {}),
-    disableConfirmTerminate: vi.fn(async () => {}),
-    runningProcesses: vi.fn(async () => []),
     onSaveFailed: vi.fn(),
   };
   useProject.setState({ project: { root: "/project", name: "project" }, lightEdit: false, settings: {} } as never);

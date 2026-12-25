@@ -33,7 +33,7 @@ impl Encoding {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct DocText {
+pub(crate) struct DocText {
     text: String,
     /// Byte offset of the start of each line; always non-empty.
     lines: Vec<usize>,
@@ -50,6 +50,7 @@ impl DocText {
         &self.text
     }
 
+    #[cfg(test)]
     pub fn line_count(&self) -> usize {
         self.lines.len()
     }
@@ -80,7 +81,7 @@ impl DocText {
     }
 
     /// Byte offset of a UTF-16 position, clamped to the document.
-    pub fn byte_offset(&self, pos: Pos) -> usize {
+    pub(crate) fn byte_offset(&self, pos: Pos) -> usize {
         let line = pos.line as usize;
         if line >= self.lines.len() {
             return self.text.len();
@@ -124,7 +125,7 @@ impl DocText {
     }
 
     /// Converts an IDE (UTF-16) position into the server's encoding.
-    pub fn ide_to_lsp(&self, enc: Encoding, pos: Pos) -> lsp_types::Position {
+    pub(crate) fn ide_to_lsp(&self, enc: Encoding, pos: Pos) -> lsp_types::Position {
         if enc == Encoding::Utf16 {
             return lsp_types::Position::new(pos.line, pos.col);
         }
@@ -134,37 +135,23 @@ impl DocText {
     }
 
     /// Converts a server position into IDE (UTF-16) coordinates.
-    pub fn lsp_to_ide(&self, enc: Encoding, pos: lsp_types::Position) -> Pos {
+    pub(crate) fn lsp_to_ide(&self, enc: Encoding, pos: lsp_types::Position) -> Pos {
         if enc == Encoding::Utf16 {
             return Pos::new(pos.line, pos.character);
         }
         convert_line_col(self.line(pos.line as usize), pos, enc)
     }
-
-    /// The identifier-like word touching `pos`, for rename fallbacks.
-    pub fn word_range_at(&self, pos: Pos) -> Option<Range> {
-        let line = self.line(pos.line as usize);
-        let byte = col_to_byte(line, pos.col as usize, Encoding::Utf16);
-        let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-        let start = line[..byte].char_indices().rev().take_while(|&(_, c)| is_word(c)).last().map_or(byte, |(i, _)| i);
-        let end = line[byte..].char_indices().find(|&(_, c)| !is_word(c)).map_or(line.len(), |(i, _)| byte + i);
-        if start == end {
-            return None;
-        }
-        let col = |b: usize| units(&line[..b], Encoding::Utf16) as u32;
-        Some(Range::new(Pos::new(pos.line, col(start)), Pos::new(pos.line, col(end))))
-    }
 }
 
 /// Converts a server column on `line` (given in `enc`) to UTF-16.
-pub fn convert_line_col(line: &str, pos: lsp_types::Position, enc: Encoding) -> Pos {
+pub(crate) fn convert_line_col(line: &str, pos: lsp_types::Position, enc: Encoding) -> Pos {
     let byte = col_to_byte(line, pos.character as usize, enc);
     Pos::new(pos.line, units(&line[..byte], Encoding::Utf16) as u32)
 }
 
 /// Byte index of column `col` (in `enc` units) within `line`, clamped and
 /// snapped to a char boundary.
-pub fn col_to_byte(line: &str, col: usize, enc: Encoding) -> usize {
+pub(crate) fn col_to_byte(line: &str, col: usize, enc: Encoding) -> usize {
     let mut acc = 0;
     for (i, c) in line.char_indices() {
         if acc >= col {
@@ -189,7 +176,7 @@ pub fn units(s: &str, enc: Encoding) -> usize {
 }
 
 /// Converts a range of `[start, end)` in `enc` units within `s` to UTF-16 units.
-pub fn convert_offsets(s: &str, start: usize, end: usize, enc: Encoding) -> (u32, u32) {
+pub(crate) fn convert_offsets(s: &str, start: usize, end: usize, enc: Encoding) -> (u32, u32) {
     if enc == Encoding::Utf16 {
         return (start as u32, end as u32);
     }
@@ -260,14 +247,6 @@ mod tests {
         assert_eq!(d.lsp_to_ide(Encoding::Utf16, lsp_types::Position::new(0, 3)), p);
         assert_eq!(convert_offsets("😀ab", 4, 6, Encoding::Utf8), (2, 4));
         assert_eq!(convert_offsets("😀ab", 1, 3, Encoding::Utf32), (2, 4));
-    }
-
-    #[test]
-    fn word_at() {
-        let d = DocText::new("let foo_bar = 1;");
-        assert_eq!(d.word_range_at(Pos::new(0, 6)), Some(r(0, 4, 0, 11)));
-        assert_eq!(d.word_range_at(Pos::new(0, 11)), Some(r(0, 4, 0, 11)));
-        assert_eq!(d.word_range_at(Pos::new(0, 12)), None);
     }
 
     /// Line starts a full tail rescan would produce for `text`.

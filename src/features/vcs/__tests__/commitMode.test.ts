@@ -49,28 +49,6 @@ const ids = (tabs: { id: string }[]) => tabs.map((t) => t.id);
 describe("Git and Commit tool window tabs", () => {
   const base = { combine: false, shelfCount: 0, stashCount: 0, tab: "log", logTabs: [] };
 
-  it("puts Local Changes, Shelf and Stash into the Git window only with the modal commit interface", () => {
-    expect(ids(gitTabs({ ...base, modal: false }))).toEqual(["log", "console", "worktrees"]);
-    expect(ids(gitTabs({ ...base, modal: true }))).toEqual(["changes", "stashes", "log", "console", "worktrees"]);
-    // IntelliJ's weights: Incoming (30) before Shelf (40) and Log (50).
-    expect(ids(gitTabs({ ...base, modal: false, noGit: true, hasSvn: true }))).toEqual(["incoming", "log", "console"]);
-    expect(ids(gitTabs({ ...base, modal: true, noGit: true, hasSvn: true, shelfCount: 1 }))).toEqual([
-      "changes",
-      "incoming",
-      "shelf",
-      "log",
-      "console",
-    ]);
-    expect(ids(gitTabs({ ...base, modal: true, shelfCount: 2 }))).toEqual([
-      "changes",
-      "shelf",
-      "stashes",
-      "log",
-      "console",
-      "worktrees",
-    ]);
-  });
-
   it("combines stashes and shelves into one tab", () => {
     expect(stashTabs({ ...base, combine: true, shelfCount: 2, stashCount: 1 })).toEqual([
       { id: "stashes", label: "Stashes and Shelves", count: 3 },

@@ -25,12 +25,12 @@ impl<T> Default for Held<T> {
 }
 
 impl<T> Held<T> {
-    pub(crate) fn hold(&self) {
+    pub fn hold(&self) {
         self.state.lock().holds += 1;
     }
 
     /// Runs `f` now, or in order once the last hold ends.
-    pub(crate) fn run(&self, target: &T, f: Deferred<T>) {
+    pub fn run(&self, target: &T, f: Deferred<T>) {
         {
             let mut state = self.state.lock();
             if state.holds > 0 || state.flushing {
@@ -43,7 +43,7 @@ impl<T> Held<T> {
 
     /// Ends a hold. The last one runs what was queued, and what arrives meanwhile, before
     /// anything runs directly again.
-    pub(crate) fn release(&self, target: &T) {
+    pub fn release(&self, target: &T) {
         {
             let mut state = self.state.lock();
             state.holds -= 1;

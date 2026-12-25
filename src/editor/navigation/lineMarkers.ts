@@ -5,7 +5,6 @@
  * type hierarchy). Pure; the gutter itself is `implementationGutter`.
  */
 import type { Location } from "@/platform/ipc";
-import { phpTypeName, targetLabel } from "@/editor/lsp/files";
 
 const TYPE_DECLARATION =
   /\b(?:class|interface|trait|object|struct|enum|record|impl)\s+([\p{L}_$][\p{L}\p{N}_$]*)|^\s*type\s+([\p{L}_][\p{L}\p{N}_]*)(?:\[[^\]]*\])?\s+(?:interface|struct)\b/u;
@@ -93,23 +92,4 @@ function bodyHolds(code: readonly CodeLine[], line: number, end: number, col: nu
     if (text?.trim() && indent(text) <= own && !/^\s*[)\]]/.test(text)) return false;
   }
   return true;
-}
-
-/** Name of the type a target sits in: the type declaration around it, else the file name. */
-function enclosingTypeName(lines: readonly string[] | null | undefined, target: Location): string {
-  const found = enclosingType(lines, target);
-  if (found) return found;
-  const file = target.path.split(/[\\/]/).pop() ?? target.path;
-  return file.replace(/\.[^.]+$/, "");
-}
-
-/** Display name of a target: the type itself for type markers, the type around it for methods. */
-export function targetName(lines: readonly string[] | null | undefined, target: Location, method: boolean): string {
-  if (!method) {
-    const { line, col } = target.range.start;
-    const text = lines?.[line] ?? "";
-    const name = phpTypeName(target.path, text, col) ?? targetLabel(text, col);
-    if (name) return name;
-  }
-  return enclosingTypeName(lines, target);
 }

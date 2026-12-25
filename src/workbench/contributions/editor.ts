@@ -851,18 +851,3 @@ export function registerEditorBanner(banner: EditorBannerContribution): () => vo
       return { banners };
     });
 }
-
-// File templates contributed by plugins, consumed by the templates feature.
-
-/**
- * Flush contributed document indexes before workspace usages or refactoring. A refactoring
- * refuses (throws) while an index is incomplete; usages go ahead and resolve `false`, so the
- * results can say they may be incomplete.
- */
-type DocumentIndexPurpose = "usages" | "refactor";
-type DocumentIndexSync = (path: string, purpose: DocumentIndexPurpose) => Promise<boolean | void>;
-const documentIndexSync = new Set<DocumentIndexSync>();
-export async function synchronizeDocumentIndexes(path: string, purpose: DocumentIndexPurpose): Promise<boolean> {
-  const complete = await Promise.all([...documentIndexSync].map((sync) => sync(path, purpose)));
-  return complete.every((c) => c !== false);
-}

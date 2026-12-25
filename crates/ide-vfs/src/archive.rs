@@ -17,10 +17,11 @@ use std::time::SystemTime;
 
 /// File extensions browsed as zip archives: IDEA's, and the zip-based packages of
 /// Python (`whl`) and .NET (`nupkg`).
-pub const ARCHIVE_EXTENSIONS: &[&str] = &["jar", "zip", "war", "ear", "aar", "srcjar", "apk", "egg", "whl", "nupkg"];
+pub(crate) const ARCHIVE_EXTENSIONS: &[&str] =
+    &["jar", "zip", "war", "ear", "aar", "srcjar", "apk", "egg", "whl", "nupkg"];
 
 /// Separator between the archive and the entry path (`/jdk/lib/src.zip!/java.base/…`).
-pub const ARCHIVE_SEPARATOR: char = '!';
+pub(crate) const ARCHIVE_SEPARATOR: char = '!';
 
 /// Parsed archives kept open.
 const CACHE_SIZE: usize = 8;
@@ -64,7 +65,7 @@ fn tar_archive<'a>(kind: TarKind, file: impl Read + 'a) -> tar::Archive<Box<dyn 
 
 /// `(archive, entry)` for `<archive>!` (entry `""`) or `<archive>!/<entry>`;
 /// `None` for ordinary paths. The entry is `/`-separated without leading or trailing `/`.
-pub fn split_archive_path(path: &Path) -> Option<(PathBuf, String)> {
+pub(crate) fn split_archive_path(path: &Path) -> Option<(PathBuf, String)> {
     let s = path.to_str()?;
     for (i, _) in s.match_indices(ARCHIVE_SEPARATOR) {
         let rest = &s[i + 1..];
@@ -86,7 +87,7 @@ pub fn is_archive_path(path: &Path) -> bool {
 }
 
 /// The root of `archive` as a browsable folder: `<archive>!`.
-pub fn archive_root(archive: &Path) -> PathBuf {
+pub(crate) fn archive_root(archive: &Path) -> PathBuf {
     let mut s = archive.as_os_str().to_owned();
     s.push("!");
     PathBuf::from(s)
@@ -285,21 +286,9 @@ fn archive(path: &Path) -> IdeResult<Arc<Archive>> {
     Ok(parsed)
 }
 
-/// The file entries of an archive (`/`-separated), read from its central directory (a tar's
-/// headers) without the browsing cache: listing every library archive for search must not evict
-/// the archives being browsed.
-pub fn archive_file_names(path: &Path) -> IdeResult<Vec<String>> {
-    let file = File::open(path)?;
-    let nodes = match tar_kind(path) {
-        Some(kind) => tar_nodes(kind, &file)?,
-        None => zip_nodes(&mut zip::ZipArchive::new(file).map_err(|e| zip_error(path, e))?)?,
-    };
-    Ok(nodes.into_iter().filter(|(_, n)| !n.dir).map(|(name, _)| name).collect())
-}
-
 /// Lists one folder of an archive (`dir` = `""` for its root): directories
 /// first, then files, in natural order. Entries are never ignored or excluded.
-pub fn read_archive_dir(archive_path: &Path, dir: &str) -> IdeResult<Vec<FileEntry>> {
+pub(crate) fn read_archive_dir(archive_path: &Path, dir: &str) -> IdeResult<Vec<FileEntry>> {
     let a = archive(archive_path)?;
     let dir = dir.trim_matches('/');
     let node = a
@@ -377,7 +366,7 @@ pub(crate) fn entry_size(archive_path: &Path, entry: &str) -> IdeResult<(u64, f6
 }
 
 /// The contents of a file inside an archive, and the archive's mtime (ms).
-pub fn read_archive_entry(archive_path: &Path, entry: &str) -> IdeResult<(Vec<u8>, f64)> {
+pub(crate) fn read_archive_entry(archive_path: &Path, entry: &str) -> IdeResult<(Vec<u8>, f64)> {
     let max = crate::MAX_OPEN_SIZE;
     let (bytes, mtime) = with_archive_entry(archive_path, entry, |reader, size| {
         let mut bytes = Vec::with_capacity(size.min(max) as usize);

@@ -1,6 +1,6 @@
 /**
  * Closing a project returns to the Welcome screen, and a recent project opens from there into the
- * workbench. The backend's project handling is stubbed at the IPC layer; `crates/ide-host/tests`
+ * workbench. The backend's project handling is stubbed at the IPC layer; `crates/bashko-host/tests`
  * covers opening and closing real projects.
  */
 import { doubleShift, expect, ipcCalls, stubDesktop, test } from "./fixtures";

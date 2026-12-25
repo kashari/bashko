@@ -79,17 +79,16 @@ pub struct TextSnapshot {
 }
 
 /// Language of a file from its path and first line (hashbangs).
-pub type DetectLanguage = dyn Fn(&Path, Option<&str>) -> LanguageId + Send + Sync;
+pub(crate) type DetectLanguage = dyn Fn(&Path, Option<&str>) -> LanguageId + Send + Sync;
 
 /// CodeMirror mode of a file replacing its language's own one; `None` keeps it.
-pub type DetectUiMode = dyn Fn(&Path, &LanguageId) -> Option<String> + Send + Sync;
+pub(crate) type DetectUiMode = dyn Fn(&Path, &LanguageId) -> Option<String> + Send + Sync;
 
 struct DocumentPatch<'a> {
     base_version: u32,
     changes: ChangeSet,
     applied: &'a [AppliedChange],
     edits: &'a [ByteEdit],
-    workspace_edit: bool,
 }
 
 /// Registry of open documents keyed by path, with ref-counting so split
@@ -98,11 +97,8 @@ struct DocumentPatch<'a> {
 /// Every document has its own lock; operations on one document are serialized
 /// and observers see them in version order.
 pub struct Documents {
-    /// Workspace transactions hold this across preflight/commit/rollback; ordinary
-    /// operations re-enter it while accessing the individual document locks.
+    /// Opening, saving and closing hold this while accessing the individual document locks.
     operations: ReentrantMutex<()>,
-    workspace_edits: Arc<Mutex<workspace_edit::History>>,
-    workspace_edit_active: std::sync::atomic::AtomicBool,
     registry: Mutex<Registry>,
     observers: RwLock<Vec<Arc<dyn DocumentObserver>>>,
     sink: SharedSink,
@@ -166,8 +162,6 @@ pub trait DocumentObserver: Send + Sync {
     fn saved(&self, _doc: DocId, _path: &Path, _text: &str, _bytes: &[u8]) {}
     fn closed(&self, _doc: DocId, _path: &Path) {}
 }
-
-mod workspace_edit;
 
 type Slot = Arc<Mutex<DocState>>;
 
@@ -378,8 +372,6 @@ impl Documents {
     pub fn new(sink: SharedSink, detect_language: Box<DetectLanguage>) -> Self {
         Self {
             operations: ReentrantMutex::new(()),
-            workspace_edits: Arc::default(),
-            workspace_edit_active: std::sync::atomic::AtomicBool::new(false),
             registry: Mutex::default(),
             observers: RwLock::default(),
             sink,
@@ -467,7 +459,7 @@ impl Documents {
     /// Reads clean files below `folders` again when the encoding configured for them is no longer
     /// the one they were decoded with. Files with unsaved changes or an encoding the user chose
     /// keep theirs.
-    pub fn reload_encodings_under(&self, folders: &[PathBuf]) {
+    pub(crate) fn reload_encodings_under(&self, folders: &[PathBuf]) {
         if folders.is_empty() {
             return;
         }
@@ -588,18 +580,6 @@ impl Documents {
         configured_fallback(&defaults, path, editorconfig.as_ref()).map(|f| f.encoding.to_owned())
     }
 
-    /// Bounded closed-file snapshots use the same project defaults as open documents.
-    pub fn load_file_bounded(&self, path: &Path, max_bytes: usize) -> IdeResult<ide_vfs::LoadedText> {
-        let defaults = self.file_defaults();
-        let editorconfig = self.editorconfig_for(path, &defaults);
-        let mut loaded =
-            ide_vfs::load_text_bounded(path, configured_fallback(&defaults, path, editorconfig.as_ref()), max_bytes)?;
-        if !loaded.binary && defaults.native_to_ascii_for(path) {
-            loaded.text = ide_vfs::decode_properties_escapes(&loaded.text);
-        }
-        Ok(loaded.with_code_insight_limit(defaults.max_code_insight_bytes))
-    }
-
     pub fn load_file_as(&self, path: &Path, encoding: &str, native_to_ascii: bool) -> IdeResult<ide_vfs::LoadedText> {
         Self::load_as(path, encoding, native_to_ascii)
             .map(|loaded| loaded.with_code_insight_limit(self.max_code_insight_bytes()))
@@ -658,6 +638,19 @@ impl Documents {
             .get(&doc)
             .map(|e| e.slot.clone())
             .ok_or_else(|| IdeError::not_found(format!("document {doc} is not open")))
+    }
+
+    /// Holds the workspace `operations` lock until `release` delivers a message.
+    /// For `bashko-host` integration tests only.
+    #[doc(hidden)]
+    pub fn test_hold_operations_until(
+        &self,
+        ready: &std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    ) {
+        let _operation = self.operations.lock();
+        let _ = ready.send(());
+        let _ = release.recv();
     }
 
     /// Locks a document, failing if it was closed concurrently.
@@ -1121,63 +1114,9 @@ impl Documents {
             }
             let base_version = st.doc.version();
             let (set, applied, bytes) = st.doc.apply_edits_detailed(edits)?;
-            self.patched(
-                doc,
-                st,
-                DocumentPatch { base_version, changes: set, applied: &applied, edits: &bytes, workspace_edit: false },
-                None,
-            );
+            self.patched(doc, st, DocumentPatch { base_version, changes: set, applied: &applied, edits: &bytes }, None);
             self.set_dirty(doc, st, true);
             Ok(st.doc.version())
-        })
-    }
-
-    /// [`apply_edits`](Self::apply_edits) only if the document is still at
-    /// `version` (checked under the document's lock). `Ok(None)` when it
-    /// changed since; nothing is applied then.
-    pub fn apply_edits_at(&self, doc: DocId, version: u32, edits: &[TextEdit]) -> IdeResult<Option<u32>> {
-        self.versioned_edits(doc, version, edits, false)
-    }
-
-    /// [`apply_edits_at`](Self::apply_edits_at) for a background caller (a plugin
-    /// event, not a command in the editor): the editor gets no Undo entry for it,
-    /// and it isn't reported back as a local change.
-    pub fn apply_background_edits_at(&self, doc: DocId, version: u32, edits: &[TextEdit]) -> IdeResult<Option<u32>> {
-        self.versioned_edits(doc, version, edits, true)
-    }
-
-    fn versioned_edits(
-        &self,
-        doc: DocId,
-        version: u32,
-        edits: &[TextEdit],
-        background: bool,
-    ) -> IdeResult<Option<u32>> {
-        self.with_doc(doc, |st| {
-            if st.doc.version() != version {
-                return Ok(None);
-            }
-            if st.read_only {
-                return Err(read_only_error(&st.path));
-            }
-            if edits.is_empty() {
-                return Ok(Some(version));
-            }
-            let (set, applied, bytes) = st.doc.apply_edits_detailed(edits)?;
-            self.patched(
-                doc,
-                st,
-                DocumentPatch {
-                    base_version: version,
-                    changes: set,
-                    applied: &applied,
-                    edits: &bytes,
-                    workspace_edit: background,
-                },
-                None,
-            );
-            self.set_dirty(doc, st, true);
-            Ok(Some(st.doc.version()))
         })
     }
 
@@ -1188,8 +1127,6 @@ impl Documents {
             base_version: patch.base_version,
             version: st.doc.version(),
             changes: patch.changes.changes,
-            workspace_edit: patch.workspace_edit
-                || self.workspace_edit_active.load(std::sync::atomic::Ordering::Relaxed),
         });
     }
 
@@ -1214,12 +1151,7 @@ impl Documents {
         }
         let base_version = st.doc.version();
         let (applied, edits) = st.doc.apply_detailed(base_version, &set)?;
-        self.patched(
-            doc,
-            st,
-            DocumentPatch { base_version, changes: set, applied: &applied, edits: &edits, workspace_edit: false },
-            provider,
-        );
+        self.patched(doc, st, DocumentPatch { base_version, changes: set, applied: &applied, edits: &edits }, provider);
         Ok(true)
     }
 
@@ -1843,7 +1775,7 @@ impl Documents {
     }
 
     /// Replaces a virtual document and reports its text provider within the same document lock.
-    pub fn replace_virtual_from(
+    pub(crate) fn replace_virtual_from(
         &self,
         doc: DocId,
         text: &str,

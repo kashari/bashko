@@ -1,5 +1,4 @@
 import { isCancelled, isTauri } from "@/platform/ipc";
-import { hostSupports } from "@/platform/hostCommands";
 import { onWorkflowSettingsChange, workflowSettings } from "@/platform/workflowSettings";
 import { cancelIncomingCheck, fetchIncomingRemotes, inspectIncomingRefs } from "./incomingRequest";
 import { errorMessage, logConsole } from "./ops";
@@ -59,7 +58,6 @@ export async function fetchIncoming(
 }
 
 async function checkIncoming(roots: readonly string[], stale: () => boolean) {
-  if (!hostSupports("vcs_check_incoming")) return;
   const interrupted = () => stale() || !!useVcs.getState().remoteBusy;
   for (const root of roots) {
     if (interrupted()) break;
@@ -89,9 +87,9 @@ async function checkIncoming(roots: readonly string[], stale: () => boolean) {
 }
 
 /** The roots the incoming check fetches: Git's (a working copy of another system has no remote refs). */
-export function incomingRoots(s: Pick<VcsState, "roots" | "unavailableRoots" | "root" | "kinds">): string[] {
+function incomingRoots(s: Pick<VcsState, "roots" | "unavailableRoots" | "root">): string[] {
   const roots = s.roots.length ? s.roots : s.unavailableRoots.length ? [] : s.root ? [s.root] : [];
-  return roots.filter((root) => (s.kinds[root] ?? "git") === "git");
+  return roots;
 }
 
 export function installIncomingCheck(): () => void {

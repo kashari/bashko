@@ -52,7 +52,7 @@ fn run_paths(r: &Repo, args: &[&str], paths: &[String]) -> IdeResult<()> {
 }
 
 /// The annotate ignore list at the worktree root: git's conventional `blame.ignoreRevsFile`.
-pub const BLAME_IGNORE_REVS_FILE: &str = ".git-blame-ignore-revs";
+pub(crate) const BLAME_IGNORE_REVS_FILE: &str = ".git-blame-ignore-revs";
 
 /// The file `blame.ignoreRevsFile` names, resolved from the worktree root as git does (it may not
 /// exist). The value comes from the gitoxide config snapshot, which Restricted Mode still parses,
@@ -738,7 +738,13 @@ pub(crate) fn move_index_entries(
 }
 
 impl Repo {
-    /// [`Backend::file_moved`](crate::Backend::file_moved) for Git, limited to the entries at
+    /// Files the app deleted: those that were only added leave the index too.
+    pub fn files_deleted(&self, paths: &[PathBuf]) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        forget_deleted_added(self, paths)
+    }
+
+    /// Moves the index entries at `from` to `to` as `git mv` does, limited to the entries at
     /// `only` when given (an undo takes back just what the move carried). Returns where the
     /// moved entries went.
     pub fn move_index_entries(

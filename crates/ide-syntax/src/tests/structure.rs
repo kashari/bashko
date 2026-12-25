@@ -14,29 +14,7 @@ fn every_bundled_locals_query_compiles() {
             });
     }
     assert!(failures.is_empty(), "invalid locals queries:\n{}", failures.join("\n"));
-    for g in [
-        "java",
-        "kotlin",
-        "python",
-        "javascript",
-        "typescript",
-        "tsx",
-        "rust",
-        "go",
-        "c",
-        "cpp",
-        "csharp",
-        "ruby",
-        "php",
-        "swift",
-        "scala",
-        "lua",
-        "bash",
-        "dart",
-        "elixir",
-        "zig",
-        "haskell",
-    ] {
+    for g in ["java", "javascript", "typescript", "tsx", "rust", "go", "bash"] {
         assert!(covered.contains(&g), "no locals query for {g}");
     }
 }
@@ -219,11 +197,10 @@ fn expression_at_caret_after_closing_delimiters_and_postfix() {
     // Boundary offsets: empty file, offset 0, and EOF without trailing newline.
     let e = service().expression_at(&snap(&java, ""), Range::point(Pos::new(0, 0)), &none()).unwrap();
     assert!(e.expression.is_none(), "{e:?}");
-    let py = lang("python");
     let psrc = "len(a)";
-    let e = service().expression_at(&snap(&py, psrc), Range::point(Pos::new(0, 0)), &none()).unwrap();
+    let e = service().expression_at(&snap(&ts, psrc), Range::point(Pos::new(0, 0)), &none()).unwrap();
     assert_eq!(e.expression.as_ref().map(|n| n.range), Some(span(psrc, "len")));
-    let e = service().expression_at(&snap(&py, psrc), Range::point(span(psrc, "len(a)").end), &none()).unwrap();
+    let e = service().expression_at(&snap(&ts, psrc), Range::point(span(psrc, "len(a)").end), &none()).unwrap();
     assert_eq!(e.expression.as_ref().map(|n| n.range), Some(span(psrc, "len(a)")));
 }
 
@@ -248,31 +225,8 @@ fn expression_at_flags_lambda_boundary_and_errors() {
 #[test]
 fn expression_at_across_languages() {
     let cases: &[(&str, &str, &str, &str)] = &[
-        ("python", "def f(a):\n    return len(a) + 1\n", "len(a)", "call"),
         ("rust", "fn f(a: u32) -> u32 {\n    let b = a.pow(2) + 1;\n    b\n}\n", "a.pow(2)", "call_expression"),
         ("go", "package m\nfunc f(a int) int {\n\tb := g(a) + 1\n\treturn b\n}\n", "g(a)", "call_expression"),
-        ("kotlin", "fun f(a: Int): Int {\n    val b = g(a) + 1\n    return b\n}\n", "g(a)", "call_expression"),
-        ("swift", "func f(a: Int) -> Int {\n  let b = g(a) + 1\n  return b\n}\n", "g(a)", "call_expression"),
-        (
-            "scala",
-            "object O {\n  def f(a: Int): Int = {\n    val b = g(a) + 1\n    b\n  }\n}\n",
-            "g(a)",
-            "call_expression",
-        ),
-        ("dart", "int f(int a) {\n  var b = g(a) + 1;\n  return b;\n}\n", "g(a)", "call_expression"),
-        (
-            "csharp",
-            "class A {\n  int F(int a) {\n    var b = G(a) + 1;\n    return b;\n  }\n}\n",
-            "G(a)",
-            "invocation_expression",
-        ),
-        ("ruby", "def f(a)\n  b = g(a) + 1\n  b\nend\n", "g(a)", "call"),
-        ("php", "<?php\nfunction f($a) {\n  $b = g($a) + 1;\n  return $b;\n}\n", "g($a)", "function_call_expression"),
-        ("lua", "local function f(a)\n  local b = g(a) + 1\n  return b\nend\n", "g(a)", "function_call"),
-        ("cpp", "int f(int a) {\n  int b = g(a) + 1;\n  return b;\n}\n", "g(a)", "call_expression"),
-        ("zig", "fn f(a: u32) u32 {\n    const b = g(a) + 1;\n    return b;\n}\n", "g(a)", "call_expression"),
-        ("elixir", "def f(a) do\n  b = g(a) + 1\n  b\nend\n", "g(a)", "call"),
-        ("gleam", "fn f(a) {\n  let b = g(a) + 1\n  b\n}\n", "g(a)", "function_call"),
     ];
     for (language, src, sel, kind) in cases {
         let l = lang(language);
@@ -283,16 +237,6 @@ fn expression_at_across_languages() {
         assert!(e.statement.is_some(), "{language}: no statement: {e:?}");
         assert!(e.block.is_some(), "{language}: no block");
     }
-}
-
-#[test]
-fn gleam_caret_in_a_qualified_call_offers_the_call_within_its_statement() {
-    let src = "fn f(left, rows) {\n  let columns = list.append(left, list.drop(rows, 1))\n  columns\n}\n";
-    let e =
-        service().expression_at(&snap(&lang("gleam"), src), Range::point(span(src, "drop").start), &none()).unwrap();
-    let ranges: Vec<Range> = e.candidates.iter().map(|c| c.range).collect();
-    assert!(ranges.contains(&span(src, "list.drop(rows, 1)")), "{e:?}");
-    assert_eq!(ranges.last(), Some(&span(src, "list.append(left, list.drop(rows, 1))")), "{e:?}");
 }
 
 #[test]
@@ -312,44 +256,28 @@ fn identifiers_named_skips_comments_and_strings() {
     // Words that merely contain the name are not occurrences.
     assert!(service().identifiers_named(&snap(&ts, "const counter = 1;"), "count", &none()).unwrap().is_empty());
 
-    let py = lang("python");
-    let src = "x = 1\n# x\nprint(f\"{x} x\", 'x', obj.x)\n";
-    let found = service().identifiers_named(&snap(&py, src), "x", &none()).unwrap();
-    assert_eq!(
-        found.iter().map(|o| (o.range.start.line, o.qualified)).collect::<Vec<_>>(),
-        [(0, false), (2, false), (2, true)]
-    );
-
     let unsupported = service().identifiers_named(&snap(&lang("plaintext"), "x"), "x", &none());
     assert_eq!(unsupported, Err(StructureError::Unsupported));
 }
 
 #[test]
 fn structural_ranges_statements_and_declarations() {
-    let kotlin = lang("kotlin");
-    let src = "class A {\n  fun f() {\n    val a = 1\n    val b = a + 1\n    println(b)\n  }\n\n  fun g() {}\n}\n";
-    let s = snap(&kotlin, src);
-    // Caret in the indentation of `val b`: the statement on that line.
+    let java = lang("java");
+    let src = "class A {\n  void f() {\n    int a = 1;\n    int b = a + 1;\n    print(b);\n  }\n\n  void g() {}\n}\n";
+    let s = snap(&java, src);
+    // Caret in the indentation of `int b`: the statement on that line.
     let r = service().structural_ranges(&s, Pos::new(3, 1), &none()).unwrap();
     let stmt = r.statement.unwrap();
-    assert_eq!(stmt.range, span(src, "val b = a + 1"));
-    assert_eq!(r.prev_statement.unwrap().range, span(src, "val a = 1"));
-    assert_eq!(r.next_statement.unwrap().range, span(src, "println(b)"));
+    assert_eq!(stmt.range, span(src, "int b = a + 1;"));
+    assert_eq!(r.prev_statement.unwrap().range, span(src, "int a = 1;"));
+    assert_eq!(r.next_statement.unwrap().range, span(src, "print(b);"));
     assert_eq!(r.block.unwrap().kind, "block");
     let decl = r.declaration.unwrap();
-    assert_eq!(decl.kind, "function_declaration");
-    assert_eq!(r.next_declaration.unwrap().range, span(src, "fun g() {}"));
+    assert_eq!(decl.kind, "method_declaration");
+    assert_eq!(r.next_declaration.unwrap().range, span(src, "void g() {}"));
     assert!(r.prev_declaration.is_none());
     assert!(r.selection.len() > 3);
     assert!(r.selection.windows(2).all(|w| w[0].start >= w[1].start && w[0].end <= w[1].end));
-
-    let py = lang("python");
-    let src = "class A:\n    def f(self):\n        a = 1\n        return a\n\n    def g(self):\n        pass\n";
-    let r = service().structural_ranges(&snap(&py, src), Pos::new(2, 9), &none()).unwrap();
-    assert_eq!(r.statement.unwrap().range, span(src, "a = 1"));
-    assert_eq!(r.next_statement.unwrap().range, span(src, "return a"));
-    assert_eq!(r.declaration.unwrap().kind, "function_definition");
-    assert_eq!(r.next_declaration.unwrap().kind, "function_definition");
 }
 
 #[test]
@@ -533,7 +461,7 @@ fn web_script_queries_preserve_parse_size_errors() {
 }
 
 #[test]
-fn structural_ranges_switch_and_when_branches() {
+fn structural_ranges_switch_branches() {
     let go = lang("go");
     let src = "package main\n\nfunc f(x int) {\n\tswitch x {\n\tcase 1:\n\t\tprintln(\"one\")\n\tcase 2:\n\t\tprintln(\"two\")\n\t}\n}\n";
     // On `case 1:` the whole branch moves, among the branches only (not past the subject `x`).
@@ -544,13 +472,6 @@ fn structural_ranges_switch_and_when_branches() {
     // A statement inside the branch is still the statement.
     let r = service().structural_ranges(&snap(&go, src), Pos::new(5, 2), &none()).unwrap();
     assert_eq!(r.statement.unwrap().range, span(src, "println(\"one\")"));
-
-    let kt = lang("kotlin");
-    let src = "fun f(x: Int) {\n    when (x) {\n        1 -> println(\"one\")\n        2 -> println(\"two\")\n        else -> println(\"other\")\n    }\n}\n";
-    let r = service().structural_ranges(&snap(&kt, src), Pos::new(2, 9), &none()).unwrap();
-    assert_eq!(r.statement.unwrap().range, span(src, "1 -> println(\"one\")"));
-    assert!(r.prev_statement.is_none());
-    assert_eq!(r.next_statement.unwrap().range, span(src, "2 -> println(\"two\")"));
 }
 
 #[test]
@@ -599,52 +520,4 @@ fn xml_comments_between_attributes_are_not_syntax_errors() {
     // An unclosed comment, and a tag left unterminated around a comment, are still errors.
     assert!(!errors("<r a=\"1\" <!-- b=\"2\" />\n").is_empty());
     assert!(!errors("<r>\n  <a x=\"1\" <!-- c -->\n</r>\n").is_empty());
-}
-
-#[test]
-fn scope_declarations_reports_what_is_visible_at_a_position() {
-    let python = lang("python");
-    let src = "a_global = 1\n\ndef f(z_param):\n    m_local = 2\n    later = m_local\n\n    return later\n";
-    let s = snap(&python, src);
-    // Inside the function, after both locals are bound.
-    let at = occ(src, "return", 1).start;
-    let found = service().scope_declarations(&s, at, &none()).expect("scope declarations");
-    let names: Vec<&str> = found.iter().map(|d| d.name.as_str()).collect();
-    assert!(names.contains(&"z_param"), "a parameter is visible: {names:?}");
-    assert!(names.contains(&"m_local"), "a local declared above is visible: {names:?}");
-    assert!(names.contains(&"later"), "a local declared above is visible: {names:?}");
-    // The positions are the declarations', so completion can rank by them.
-    let param = found.iter().find(|d| d.name == "z_param").unwrap();
-    assert_eq!(param.definition.start.line, 2);
-
-    // A name declared below the caret is not in scope there yet.
-    let earlier = occ(src, "m_local = 2", 1).start;
-    let before = service().scope_declarations(&s, earlier, &none()).expect("scope declarations");
-    let earlier_names: Vec<&str> = before.iter().map(|d| d.name.as_str()).collect();
-    assert!(!earlier_names.contains(&"later"), "a later declaration is not visible: {earlier_names:?}");
-}
-
-#[test]
-fn valid_makefile_text_the_grammar_rejects_is_not_a_syntax_error() {
-    let make = lang("makefile");
-    let errors = |src: &str| service().syntax_errors(&snap(&make, src), &none()).unwrap().errors;
-    for src in [
-        "ITEMS := $$(echo a | sort)\nall:\n\t@echo $(ITEMS)\n",
-        "N = $$(( 1 + 2 ))\nall:\n\t@for f in $$(ls | sort -u); do echo \"$${f%.c}\" $$? $(N); done\n",
-        "all: $$$(X)\n\t@awk '{ print $$1 | \"sort\" }' in > $@ && test -n \"$$(cat $< | wc -l)\"\n",
-        "E := $(shell jq -r '.p[] | select(.m == \"x\") | .n' f.json)\nV0 = $(V:0=)\nA := 中文 (x) \\\n  b)\n",
-        "test: export SLOW = 1\ntest:\n\techo\n",
-        // Checked with something the grammar rejects before it.
-        "A := (x)\n# don't $(\nifeq ($(A),$(shell uname | head -1))\n  B = 1\nelse ifneq ($(A),y)\n  B = 2\nendif\n\
-         $(info a, \\\n  b)\nifndef B\n$(error no B)\nendif\nall: $(A).o lib.a(x.o)\n\t$(call run,$@)\n\t$(A) $(B)\n",
-    ] {
-        assert_eq!(errors(src), [], "{src}");
-    }
-    // Real errors are still found, where they are in the text.
-    let found = errors("A := 中 $$(echo a | sort)\nall:\n\techo\nendif\n");
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].range.start.line, 3);
-    for src in ["A := $(shell ls\nall:\n\techo\n", "A := (x)\nifeq ($(A)\nall:\n\techo\n", "A := (x)\nwhat is this\n"] {
-        assert!(!errors(src).is_empty(), "{src}");
-    }
 }

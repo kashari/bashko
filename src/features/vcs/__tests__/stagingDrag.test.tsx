@@ -26,7 +26,6 @@ vi.mock("@/platform/ipc", async (importOriginal) => {
 vi.mock("../DiffEditor", () => ({ DiffEditor: () => <div /> }));
 
 import { useProject } from "@/platform/project";
-import { FILES_DRAG, dragSession } from "@/ui";
 import { ChangesTree } from "../CommitView";
 import { buildChangeTree } from "../changes";
 import { initialChangelists, useChangelists } from "../changelists";
@@ -121,7 +120,6 @@ describe("dragging changed files between Staged Changes and Unstaged Changes", (
       root: "/p",
       repo: "/p",
       roots: ["/p"],
-      kinds: { "/p": "git" },
       heads: {},
       status: [stagedFile, unstagedFile, extraUnstaged],
     });
@@ -326,83 +324,6 @@ describe("dragging changed files between Staged Changes and Unstaged Changes", (
     expect(backend.stage).toHaveBeenCalledWith(["/p/src/Unstaged.kt"]);
   });
 
-  it("rejects non-Git files, conflicted files, and Project view file drags", async () => {
-    useVcs.setState({
-      roots: ["/p", "/svn"],
-      kinds: { "/p": "git", "/svn": "subversion" },
-      status: [
-        stagedFile,
-        unstagedFile,
-        file("conflict.kt", "conflicted", "conflicted"),
-        { path: "/svn/Svn.kt", relPath: "Svn.kt", staged: null, unstaged: "modified", renamedFrom: null },
-      ],
-    });
-    render(<ChangesTree mode="commit" />);
-    const stagedGroup = rowByLabel("Staged Changes");
-    const unstagedGroup = rowByLabel("Unstaged Changes");
-
-    // Conflicted file rejected on both groups.
-    startHover(rowByLabel("conflict.kt"), stagedGroup);
-    expect(isHighlighted(stagedGroup)).toBe(false);
-    await act(async () => finishDrop());
-    startHover(rowByLabel("conflict.kt"), unstagedGroup);
-    expect(isHighlighted(unstagedGroup)).toBe(false);
-    await act(async () => finishDrop());
-
-    // Subversion file rejected on both groups.
-    startHover(rowByLabel("Svn.kt"), stagedGroup);
-    expect(isHighlighted(stagedGroup)).toBe(false);
-    await act(async () => finishDrop());
-    startHover(rowByLabel("Svn.kt"), unstagedGroup);
-    expect(isHighlighted(unstagedGroup)).toBe(false);
-    await act(async () => finishDrop());
-
-    // Non-CHANGES_DRAG (Project view FILES_DRAG) rejected on both groups.
-    const session = dragSession({ type: FILES_DRAG, payload: "/p/src/Unstaged.kt", paths: ["/p/src/Unstaged.kt"] });
-    document.elementFromPoint = () => stagedGroup;
-    expect(session.move(10, 10)).toBe(false);
-    expect(isHighlighted(stagedGroup)).toBe(false);
-    expect(session.drop(10, 10)).toBe(false);
-
-    expect(backend.stage).not.toHaveBeenCalled();
-    expect(backend.unstage).not.toHaveBeenCalled();
-  });
-
-  it("filters out untracked non-Git files in Unversioned Files via the index check", async () => {
-    useCommit.setState({ showUnversionedSeparatelyStaging: true });
-    useVcs.setState({
-      roots: ["/p", "/svn"],
-      kinds: { "/p": "git", "/svn": "subversion" },
-      status: [
-        stagedFile,
-        unstagedFile,
-        file("src/GitNew.kt", null, "untracked"),
-        { path: "/svn/SvnNew.kt", relPath: "SvnNew.kt", staged: null, unstaged: "untracked", renamedFrom: null },
-      ],
-    });
-    render(<ChangesTree mode="commit" />);
-
-    const unversionedHeader = rowByLabel("Unversioned Files");
-    const stagedGroup = rowByLabel("Staged Changes");
-
-    // Expand Unversioned Files to drag the untracked Subversion file directly.
-    act(() => {
-      fireEvent.mouseDown(treeItemByLabel("Unversioned Files").querySelector("[data-tree-toggle]")!);
-    });
-    const svnUntracked = rowByLabel("SvnNew.kt");
-    startHover(svnUntracked, stagedGroup);
-    expect(isHighlighted(stagedGroup)).toBe(false);
-    await act(async () => finishDrop());
-    expect(backend.stage).not.toHaveBeenCalled();
-
-    // Dragging the shared Unversioned Files header stages only the Git untracked file.
-    startHover(unversionedHeader, stagedGroup);
-    expect(isHighlighted(stagedGroup)).toBe(true);
-    await act(async () => finishDrop());
-    expect(backend.stage).toHaveBeenCalledTimes(1);
-    expect(backend.stage).toHaveBeenCalledWith(["/p/src/GitNew.kt"]);
-  });
-
   it("works when Group By Staging State is enabled without the staging area setting", async () => {
     useStagingSettings(false, true);
     useCommit.setState({ groupByStaging: true });
@@ -472,12 +393,12 @@ describe("stagingDropPlan edge cases", () => {
     const stagedGroup = roots.find((n) => n.group === "staged")!;
     const unstagedGroup = roots.find((n) => n.group === "unstaged")!;
 
-    expect(stagingDropPlan([unstagedGroup], "staged", status, () => true)).toEqual({
+    expect(stagingDropPlan([unstagedGroup], "staged", status)).toEqual({
       side: "staged",
       count: 3,
       paths: ["/p/src/NewName.kt", "/p/src/OldName.kt", "/p/src/Ephemeral.kt", "/p/src/Intent.kt"],
     });
-    expect(stagingDropPlan([stagedGroup], "unstaged", status, () => true)).toEqual({
+    expect(stagingDropPlan([stagedGroup], "unstaged", status)).toEqual({
       side: "unstaged",
       count: 1,
       paths: ["/p/src/Ephemeral.kt"],
@@ -491,7 +412,7 @@ describe("stagingDropPlan edge cases", () => {
       files: [file("src/Old.kt", "modified", "modified")],
       path: "/p/src/Old.kt",
     };
-    expect(stagingDropPlan([amendNode], "staged", undefined, () => true)).toBeNull();
-    expect(stagingDropPlan([amendNode], "unstaged", undefined, () => true)).toBeNull();
+    expect(stagingDropPlan([amendNode], "staged", undefined)).toBeNull();
+    expect(stagingDropPlan([amendNode], "unstaged", undefined)).toBeNull();
   });
 });

@@ -89,13 +89,6 @@ describe("New popup", () => {
     expect(newPopupRows(items, "py")[0]!.matches).toEqual([0, 1]);
   });
 
-  it("asks for the file name in a dialog outside the project view", () => {
-    const file = newMenuItems(`${ROOT}/src`, { outsideTree: true })[0] as { label: string; run: () => void };
-    expect(file.label).toBe("File");
-    file.run();
-    expect(executeAction).toHaveBeenCalledWith("templates.new.file", { directory: `${ROOT}/src` });
-  });
-
   it("opens with a fresh request each time", () => {
     openNewPopup({ x: 1, y: 2 }, []);
     const first = useNewPopup.getState().request!.seq;

@@ -108,7 +108,7 @@ impl DeletionUndo {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DeletedFile {
+pub(crate) struct DeletedFile {
     path: ide_core::IpcPath,
     id: String,
 }
@@ -173,8 +173,8 @@ impl HistoryState {
     }
 }
 
-pub const DEFAULT_MAX_AGE_DAYS: u32 = 5;
-pub const DEFAULT_MAX_BYTES: u64 = 512 * 1024 * 1024;
+pub(crate) const DEFAULT_MAX_AGE_DAYS: u32 = 5;
+pub(crate) const DEFAULT_MAX_BYTES: u64 = 512 * 1024 * 1024;
 /// Label of the snapshot taken before a file is deleted.
 pub const DELETED: &str = "Deleted";
 /// The label of a file's content from before its first edit ([`LocalHistory::record_original`]).

@@ -66,8 +66,7 @@ fn current_items(app: &AppHandle) -> Option<Vec<RenderedItem>> {
     let state = app.try_state::<AppState>()?;
     let menu_state = app.try_state::<MenuState>()?;
     let home = dirs::home_dir();
-    let recent =
-        menu::dock_recent(&state.recent.list(), &menu_state.remote_recent.lock(), &open_projects(app), home.as_deref());
+    let recent = menu::dock_recent(&state.recent.list(), &open_projects(app), home.as_deref());
     Some(menu::dock_items(&menu_state.config.lock(), &recent))
 }
 
@@ -79,13 +78,7 @@ fn open_projects(app: &AppHandle) -> Vec<PathBuf> {
         .into_keys()
         .filter(|label| windows::auxiliary_parent(label).is_none())
         .filter_map(|label| {
-            windows::window_project_path(app, &label).or_else(|| {
-                let launch = windows_state.pending(&label)?;
-                match launch.remote {
-                    Some(remote) => Some(crate::remote_dev::remote_location(&remote.target, &remote.path).into()),
-                    None => launch.project.map(Into::into),
-                }
-            })
+            windows::window_project_path(app, &label).or_else(|| windows_state.pending(&label)?.project.map(Into::into))
         })
         .collect()
 }

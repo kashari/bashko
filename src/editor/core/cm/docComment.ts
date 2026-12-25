@@ -418,7 +418,7 @@ export function pythonDocStub(text: string, owner: SyntaxNode, format: PythonDoc
  * format-specific sections, and the closing quotes. Shared by Enter in a docstring and the
  * intention that inserts a whole docstring below a function header.
  */
-export function pythonDocstringLines(
+function pythonDocstringLines(
   text: string,
   owner: SyntaxNode,
   format: PythonDocFormat,

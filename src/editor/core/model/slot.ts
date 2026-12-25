@@ -45,7 +45,6 @@ import { keepRevealed, revealAnchor } from "../cm/revealAnchor";
 import { gutterMenuItems, inGutterMenuArea } from "../gutterMenu";
 import { offerMakeWritable } from "../fileAttributes";
 import { restoresVcsText, type DocModel } from "./document";
-import type { WorkspaceHistoryTarget } from "./workspaceHistory";
 import { isNavigation } from "./navHistory";
 
 export interface SlotHost {
@@ -111,8 +110,6 @@ export function releaseKeptViews(): number {
 
 export class EditorSlot {
   private stored: EditorState;
-  private historyTarget: WorkspaceHistoryTarget;
-  private detachHistory: () => void;
   /** The view while the tab is visible. */
   view: EditorView | null = null;
   /** The view kept, detached from the document, while the tab is hidden. */
@@ -144,14 +141,6 @@ export class EditorSlot {
     private host: SlotHost,
     init?: { from?: EditorSlot; reveal?: Reveal },
   ) {
-    this.historyTarget = {
-      path: model.path,
-      state: () => this.currentState(),
-      dispatch: (tr) => {
-        if (this.live) this.live.dispatch(tr);
-        else this.stored = tr.state;
-      },
-    };
     const source = init?.from;
     const secondary = !model.slots.size
       ? [...model.attachments]
@@ -187,7 +176,6 @@ export class EditorSlot {
     else if (source) this.scroll = source.scroll;
     if (init?.reveal) this.pendingReveal = init.reveal;
     model.addSlot(this);
-    this.detachHistory = model.manager.workspaceHistory.attach(this.historyTarget, !history);
   }
 
   get ctx(): EditorDocContext {
@@ -257,7 +245,6 @@ export class EditorSlot {
   private slotExtensions() {
     return [
       usePlatform.getState().os === "linux" ? alignScrollOnWayland : [],
-      this.model.manager.workspaceHistory.extension(this.historyTarget),
       documentSynced.of(() => this.model.sync.whenIdle()),
       EditorView.updateListener.of((u) => {
         for (const l of this.listeners) l(u);
@@ -391,7 +378,6 @@ export class EditorSlot {
 
   dispose() {
     if (this.disposed) return;
-    this.detachHistory();
     this.unmount(false);
     this.release();
     this.disposed = true;

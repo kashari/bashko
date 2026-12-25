@@ -5,8 +5,7 @@ import { executeAction } from "@/platform/actions";
 import { useT, useTx } from "@/platform/i18n";
 import { isTauri } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
-import { remoteStageLabel as stageLabel, useRemoteProgress } from "@/platform/remote";
-import { Icon, IconButton, Menu, ProgressBar, Spinner, type MenuItem, Button, T } from "@/ui";
+import { Icon, IconButton, Menu, Spinner, type MenuItem, Button, T } from "@/ui";
 import { useSettingsPages } from "@/workbench/contributions";
 import { ErrorBoundary, Slot } from "@/workbench/ErrorBoundary";
 import { useAppIcon } from "@/platform/appIcon";
@@ -27,7 +26,6 @@ const PAGE_LABELS = { projects: "Projects", customize: "Customize", plugins: "Pl
 const GEAR_MENU: MenuItem[] = [
   { kind: "action", action: "file.settings" },
   { kind: "action", action: "settings.keymap" },
-  { kind: "action", action: "plugins.installFromDisk" },
   { kind: "separator" },
   { kind: "action", action: "help.keymapReference" },
   { kind: "action", action: "help.showLog" },
@@ -112,21 +110,14 @@ function useFolderDrop(): boolean {
 /** A project opening at startup or in a new window; a remote one shows how far connecting is. */
 function Reopening({ location }: { location: string }) {
   const tx = useTx();
-  const progress = useRemoteProgress((s) => s.progress);
   const name = location.slice(location.lastIndexOf("/") + 1);
-  const percent = progress?.fraction == null ? "" : ` ${Math.round(progress.fraction * 100)}%`;
   return (
     <div className={styles.reopening} role="status">
       <div className={styles.reopeningTitle}>
         <Spinner size={16} />
         <span>{tx`Opening ${name}…`}</span>
       </div>
-      {progress && (
-        <div className={styles.reopeningStage}>
-          <span>{tx(stageLabel(progress.stage)) + percent}</span>
-          <ProgressBar value={progress.fraction} aria-label={tx(stageLabel(progress.stage))} />
-        </div>
-      )}
+
       <Button size="small" onClick={cancelReopen}>
         <T>Cancel</T>
       </Button>
@@ -140,9 +131,6 @@ export function WelcomeView() {
   const tx = useTx();
   const version = useRecent((s) => s.version);
   const reopening = useSession((s) => s.reopening);
-  // A remote project connecting with no dialog or list row to show it (a new window's).
-  const connecting = useRemoteProgress((s) => s.location);
-  const listOpening = useRecent((s) => s.opening);
   const opening = useProject((s) => s.opening);
   const Plugins = useSettingsPages((s) => s.pages.get(PLUGINS_PAGE)?.component);
   const [page, setPage] = useState<WelcomePage>("projects");
@@ -154,7 +142,6 @@ export function WelcomeView() {
   }, []);
 
   if (reopening) return <Reopening location={reopening} />;
-  if (connecting && !listOpening) return <Reopening location={connecting} />;
 
   return (
     <div className={styles.welcome}>

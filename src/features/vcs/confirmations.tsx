@@ -10,10 +10,9 @@ import { ipcPath, isSameOrInside } from "@/platform/paths";
 import { loadSettings } from "@/platform/project";
 import { workflowSettings } from "@/platform/workflowSettings";
 import { ask } from "@/workbench/messages";
-import { addFilesTitle, effectiveKind, relTo, rootOf, stripSlash, vcsNameOf } from "./model";
+import { addFilesTitle, effectiveKind, relTo, rootOf, stripSlash } from "./model";
 import { runOp } from "./ops";
 import { refreshNow, useVcs } from "./store";
-import { createUnityMetadataStaging } from "./unityMetadata";
 
 /** Status paths affected by `paths` (a deleted folder covers its content). */
 function matching(paths: readonly string[], kind: "untracked" | "deleted"): string[] {
@@ -40,11 +39,7 @@ export async function rememberSetting(key: string, value: unknown) {
   }
 }
 
-async function confirmFiles(
-  op: FileOperation["kind"],
-  files: string[],
-  system: string,
-): Promise<{ ok: boolean; remember: boolean }> {
+async function confirmFiles(op: FileOperation["kind"], files: string[]): Promise<{ ok: boolean; remember: boolean }> {
   const { root, roots } = useVcs.getState();
   const add = op === "created";
   const n = files.length;
@@ -52,29 +47,14 @@ async function confirmFiles(
     .slice(0, 10)
     .map((f) => relTo(rootOf(f, roots) ?? root ?? "", f))
     .join("\n");
-  const git = system === "Git";
   const question = add
-    ? git
-      ? n === 1
-        ? tx("Do you want to add the following file to Git?")
-        : tx`Do you want to add the following ${n} files to Git?`
-      : n === 1
-        ? tx`Do you want to add the following file to ${system}?`
-        : tx`Do you want to add the following ${n} files to ${system}?`
-    : git
-      ? n === 1
-        ? tx("Do you want to remove the following file from Git?")
-        : tx`Do you want to remove the following ${n} files from Git?`
-      : n === 1
-        ? tx`Do you want to remove the following file from ${system}?`
-        : tx`Do you want to remove the following ${n} files from ${system}?`;
-  const title = add
-    ? git
-      ? "Add File to Git"
-      : tx`Add File to ${system}`
-    : git
-      ? "Remove File from Git"
-      : tx`Remove File from ${system}`;
+    ? n === 1
+      ? tx("Do you want to add the following file to Git?")
+      : tx`Do you want to add the following ${n} files to Git?`
+    : n === 1
+      ? tx("Do you want to remove the following file from Git?")
+      : tx`Do you want to remove the following ${n} files from Git?`;
+  const title = add ? "Add File to Git" : "Remove File from Git";
   const r = await ask({
     title,
     body: `${question}\n${list}${n > 10 ? "\n…" : ""}`,
@@ -85,7 +65,7 @@ async function confirmFiles(
   return { ok: r.button === "ok", remember: r.checked };
 }
 
-async function handle(op: FileOperation, metadata: ReturnType<typeof createUnityMetadataStaging>) {
+async function handle(op: FileOperation) {
   const vcs = useVcs.getState();
   if (!vcs.available || !vcs.root || !isTauri()) return;
   const conf = workflowSettings().vcs.confirmation;
@@ -95,49 +75,39 @@ async function handle(op: FileOperation, metadata: ReturnType<typeof createUnity
     .map((p) => stripSlash(ipcPath(p)))
     .filter((p) => rootOf(p, vcs.roots) || isSameOrInside(p, vcs.root!));
   if (!paths.length) return;
-  const addition = metadata.begin(op.kind === "created" ? paths : []);
+  const { root } = vcs;
+  const current = () => useVcs.getState().root === root;
   await refreshNow();
-  if (!addition.current()) return;
-  const files = matching(paths, op.kind === "created" ? "untracked" : "deleted");
+  if (!current()) return;
+  const kind = op.kind === "created" ? "untracked" : "deleted";
+  let files = matching(paths, kind);
   if (!files.length) return;
-  const confirmed = addition.include(files);
-  const { roots, kinds } = useVcs.getState();
-  const system = vcsNameOf(confirmed, roots, kinds);
   if (mode === "ask") {
-    const { ok, remember } = await confirmFiles(op.kind, confirmed, system);
-    if (!addition.current()) return;
+    const { ok, remember } = await confirmFiles(op.kind, files);
+    if (!current()) return;
     if (remember) {
       const key = op.kind === "created" ? "vcs.confirmation.onCreate" : "vcs.confirmation.onDelete";
       await rememberSetting(key, ok ? "silently" : "never");
     }
     if (!ok) return;
+    // Staged or changed again while the question was open: leave those alone.
+    files = matching(files, kind);
+    if (!files.length) return;
   }
-  const stageFiles = await addition.beforeStage(files);
-  if (!addition.current() || !stageFiles.length) return;
-  const n = stageFiles.length;
-  const ok = await runOp(
+  const n = files.length;
+  await runOp(
     op.kind === "created"
-      ? addFilesTitle(n, system)
-      : system === "Git"
-        ? n === 1
-          ? tx("Remove 1 file from Git")
-          : tx`Remove ${n} files from Git`
-        : n === 1
-          ? tx`Remove 1 file from ${system}`
-          : tx`Remove ${n} files from ${system}`,
+      ? addFilesTitle(n, "Git")
+      : n === 1
+        ? tx("Remove 1 file from Git")
+        : tx`Remove ${n} files from Git`,
     async () => {
-      await call(commands.vcsStage(stageFiles));
+      await call(commands.vcsStage(files));
       return true;
     },
   );
-  await addition.finished(!!ok);
 }
 
 export function installFileConfirmations(): () => void {
-  const metadata = createUnityMetadataStaging();
-  const stopFiles = onFileOperation((op) => void handle(op, metadata));
-  return () => {
-    stopFiles();
-    metadata.dispose();
-  };
+  return onFileOperation((op) => void handle(op));
 }

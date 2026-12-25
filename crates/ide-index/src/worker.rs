@@ -2270,9 +2270,7 @@ mod metric_tests {
                 "pub struct Config;\nimpl Config {\n    fn load() {}\n    fn save() {}\n}\nfn main() {}\n",
             ),
             ("src/deep/config.rs", "pub trait Loader { fn load(&self); }\n"),
-            ("py/model.py", "class Child(Base, pkg.mod.Other):\n    def run(self):\n        pass\n"),
-            ("kt/Single.kt", "object Single {\n    fun café() {}\n}\nabstract class Shape\n"),
-            ("c/proto.c", "void f(void);\nvoid f(void) {}\n"),
+            ("java/Single.java", "class Single {\n    void café() {}\n}\n"),
             ("docs/ünïcode notes.txt", "text"),
             (".ignore", "gen/\n"),
             ("gen/hidden.rs", "fn hidden() {}\n"),
@@ -2300,9 +2298,8 @@ mod metric_tests {
             index.data.read().files.iter().flatten().map(|e| e.rel.to_string()).collect()
         };
         assert_eq!(order(&warm), order(&scanned));
-        // The fixture reaches every optional symbol column.
         let all = found.2.join("\n");
-        for part in ["container: Some(", "bases: [\"", "flavor: Some(", "definition: false", "ignored: true"] {
+        for part in ["container: Some(", "ignored: true"] {
             assert!(all.contains(part), "{part} in {all}");
         }
         // Later edits and compaction read the adopted arena like an interned one.
@@ -2315,14 +2312,14 @@ mod metric_tests {
                 let (entry, symbols) = crate::data::FileEntry::new(root.join(rel), rel.to_owned(), record);
                 d.insert(entry, symbols);
             };
-            let model = record_of(&d, "py/model.py");
-            let kotlin = record_of(&d, "kt/Single.kt");
-            put(&mut d, "added/model.py", model);
-            put(&mut d, "src/config.rs", kotlin);
+            let model = record_of(&d, "java/Single.java");
+            let empty = record_of(&d, "empty.rs");
+            put(&mut d, "added/Single.java", model);
+            put(&mut d, "src/config.rs", empty);
             let mut unchanged = record_of(&d, "src/deep/config.rs");
             unchanged.mtime += 1;
             put(&mut d, "src/deep/config.rs", unchanged);
-            d.remove(&root.join("py/model.py")).expect("removed");
+            d.remove(&root.join("java/Single.java")).expect("removed");
             d.shrink();
         }
         let edited = contents(&warm);

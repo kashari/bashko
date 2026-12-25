@@ -118,10 +118,6 @@
   padding: 6px 16px;
   color: var(--fg-faint);
 }
-.close {
-  flex: none;
-  align-self: center;
-}
 
 .phoneSearch {
   flex: none;
@@ -136,8 +132,4 @@
 }
 :global(:root[data-form-factor="phone"]) .row {
   min-height: var(--h-button);
-}
-:global(:root[data-form-factor="phone"]) .close {
-  width: var(--h-button);
-  height: var(--h-button);
 }

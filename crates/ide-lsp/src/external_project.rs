@@ -8,14 +8,14 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-pub type ExcludesFn = dyn Fn() -> Vec<String> + Send + Sync;
+pub(crate) type ExcludesFn = dyn Fn() -> Vec<String> + Send + Sync;
 const COMMAND: &str = "typescript.tsserverRequest";
 const LIMIT: usize = 10_000;
 const SCAN_LIMIT: usize = 100_000;
 /// tsserver turns its language service off past 20 MiB of JavaScript in a project.
 const SCRIPT_BYTES_LIMIT: u64 = 16 << 20;
 /// What contributed JavaScript may add to [`SCRIPT_BYTES_LIMIT`] while staying under tsserver's limit.
-pub const LIBRARY_SCRIPT_BYTES_LIMIT: u64 = 4 << 20;
+pub(crate) const LIBRARY_SCRIPT_BYTES_LIMIT: u64 = 4 << 20;
 const REFRESH_DELAY: Duration = Duration::from_millis(300);
 /// Bounds the loading phase reported after registering a project.
 const LOADING_LIMIT: Duration = Duration::from_secs(60);
@@ -24,7 +24,7 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// Files outside the sources that trees without `tsconfig.json` / `jsconfig.json` know, and how
 /// they are checked: one contributor's part ([`LspManager::set_script_libraries`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ScriptLibraries {
+pub(crate) struct ScriptLibraries {
     /// Absolute `.d.ts` / `.js` files.
     pub files: Vec<PathBuf>,
     /// TypeScript's own libraries as file names ([`script_lib_file`]) instead of the target's,
@@ -41,25 +41,6 @@ pub(crate) struct State {
     files: Vec<PathBuf>,
     libraries: Vec<PathBuf>,
     options: Value,
-}
-
-/// The file of a `compilerOptions.lib` name (`ES2020`, `dom.iterable`): tsserver resolves names
-/// only in configuration files. `None` for a name TypeScript never had.
-pub fn script_lib_file(name: &str) -> Option<String> {
-    let name = name.to_ascii_lowercase();
-    let (base, part) = name.split_once('.').map_or((name.as_str(), None), |(base, part)| (base, Some(part)));
-    let base = match base {
-        "es6" => "es2015",
-        "es7" => "es2016",
-        base => base,
-    };
-    let known = matches!(base, "es5" | "esnext" | "dom" | "webworker" | "scripthost" | "decorators")
-        || base.strip_prefix("es20").is_some_and(|y| y.len() == 2 && y.bytes().all(|b| b.is_ascii_digit()));
-    let part_ok = part.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase()));
-    (known && part_ok).then(|| match part {
-        Some(part) => format!("lib.{base}.{part}.d.ts"),
-        None => format!("lib.{base}.d.ts"),
-    })
 }
 
 /// Existing files of `libraries`, sorted; JavaScript only up to [`LIBRARY_SCRIPT_BYTES_LIMIT`].
@@ -219,27 +200,8 @@ impl LspManager {
         *self.excludes_hook.write() = Some(Arc::from(hook));
     }
 
-    /// Replaces what `source` contributes to the trees of this project without `tsconfig.json` /
-    /// `jsconfig.json`, and applies it to the running servers; the default value removes it.
-    pub fn set_script_libraries(&self, source: &str, libraries: ScriptLibraries) {
-        {
-            let mut all = self.script_libraries.lock();
-            if all.get(source).map_or(libraries == ScriptLibraries::default(), |old| *old == libraries) {
-                return;
-            }
-            if libraries == ScriptLibraries::default() {
-                all.remove(source);
-            } else {
-                all.insert(source.to_owned(), libraries);
-            }
-        }
-        for server in self.external_project_servers() {
-            self.queue_external_refresh(server);
-        }
-    }
-
     /// The contributions of every source as one.
-    pub fn script_libraries(&self) -> ScriptLibraries {
+    pub(crate) fn script_libraries(&self) -> ScriptLibraries {
         let all = self.script_libraries.lock();
         let lib: BTreeSet<&String> = all.values().flat_map(|l| &l.lib).collect();
         ScriptLibraries {
@@ -459,21 +421,6 @@ mod tests {
         );
         std::fs::File::create(dir.path().join("src/Big.vue")).unwrap().set_len(SCRIPT_BYTES_LIMIT + 1).unwrap();
         assert!(source_files(dir.path(), dir.path(), vec![], &["vue".into()], LIMIT).is_empty());
-    }
-
-    #[test]
-    fn lib_names_become_file_names() {
-        for (name, file) in [
-            ("ES2020", "lib.es2020.d.ts"),
-            ("es6", "lib.es2015.d.ts"),
-            ("DOM.Iterable", "lib.dom.iterable.d.ts"),
-            ("esnext", "lib.esnext.d.ts"),
-        ] {
-            assert_eq!(script_lib_file(name).as_deref(), Some(file));
-        }
-        for name in ["", "es", "ES20", "node", "../dom", "dom.", "dom./x", "es2020.d.ts"] {
-            assert_eq!(script_lib_file(name), None, "{name}");
-        }
     }
 
     #[test]

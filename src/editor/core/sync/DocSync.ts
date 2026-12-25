@@ -35,7 +35,7 @@ interface SyncTransport {
 
 interface SyncHost {
   /** Apply a change set (in local-text coordinates) to every view, annotated as remote. */
-  applyRemote(changes: ChangeSet, workspaceEdit?: boolean): void;
+  applyRemote(changes: ChangeSet): void;
   /** A locally produced batch accepted by the versioned backend. */
   onLocalCommitted?(baseVersion: number, version: number, changes: ChangeSet): void;
   /** The local buffer has no pending edits or resync. */
@@ -75,7 +75,6 @@ export function toTextChanges(cs: ChangeSet): TextChange[] {
 }
 
 interface RemotePatch {
-  workspaceEdit?: boolean;
   baseVersion: number;
   version: number;
   changes: TextChange[];
@@ -373,7 +372,7 @@ export class DocSync {
     }
     if (p.empty) return;
     this.localText = p.apply(this.localText);
-    this.host.applyRemote(p, patch.workspaceEdit);
+    this.host.applyRemote(p);
   }
 
   /** Last resort: adopt the backend text, dropping unacknowledged local changes. */

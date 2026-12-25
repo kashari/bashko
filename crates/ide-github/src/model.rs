@@ -144,7 +144,7 @@ impl RawSummary {
 }
 
 /// Fields requested from `gh pr list`.
-pub const LIST_FIELDS: &str = "number,title,author,state,isDraft,headRefName,baseRefName,createdAt,updatedAt,labels,reviewDecision,url,additions,deletions";
+pub(crate) const LIST_FIELDS: &str = "number,title,author,state,isDraft,headRefName,baseRefName,createdAt,updatedAt,labels,reviewDecision,url,additions,deletions";
 
 pub fn parse_list(json: &str) -> serde_json::Result<Vec<PullRequestSummary>> {
     let raw: Vec<RawSummary> = serde_json::from_str(json)?;
@@ -170,7 +170,7 @@ struct RawBranchRef {
 }
 
 /// Fields requested from `gh repo view`.
-pub const REPO_FIELDS: &str =
+pub(crate) const REPO_FIELDS: &str =
     "nameWithOwner,url,defaultBranchRef,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerPermission";
 
 /// `gh repo view --json` with [`REPO_FIELDS`].
@@ -188,7 +188,7 @@ pub fn parse_repo(json: &str) -> serde_json::Result<GhRepo> {
 }
 
 /// What a failed gh command's message means for the Pull Requests view.
-pub fn classify_failure(message: &str) -> GhAvailability {
+pub(crate) fn classify_failure(message: &str) -> GhAvailability {
     let lower = message.to_ascii_lowercase();
     let message = message.trim().to_owned();
     if lower.contains("gh auth login")
@@ -211,7 +211,7 @@ pub fn classify_failure(message: &str) -> GhAvailability {
 }
 
 /// The remote whose URL points at `owner/name` (any GitHub URL form), if any.
-pub fn remote_for<'a>(remotes: &'a [ide_vcs::Remote], name_with_owner: &str) -> Option<&'a ide_vcs::Remote> {
+pub(crate) fn remote_for<'a>(remotes: &'a [ide_vcs::Remote], name_with_owner: &str) -> Option<&'a ide_vcs::Remote> {
     let want = name_with_owner.to_ascii_lowercase();
     remotes.iter().find(|r| {
         let url = r.url.trim_end_matches('/').to_ascii_lowercase();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   buildModel: vi.fn(),
@@ -27,10 +27,7 @@ vi.mock("@/ui", async (original) => ({
 vi.mock("../DiffEditor", () => ({ DiffEditor: () => <div /> }));
 
 import { useProject } from "@/platform/project";
-import { useBuildPresentation } from "@/platform/projectPresentation";
 import { useProjectRoots } from "@/platform/projectRoots";
-import { useContextMenuStore, type MenuItem } from "@/ui/Menu";
-import { ChangesTree } from "../CommitView";
 import { resolveChangeModules } from "../changeModules";
 import { setGroupByModule, useCommit } from "../commitStore";
 import { useVcs } from "../store";
@@ -43,72 +40,7 @@ const change = (path: string) => ({
   renamedFrom: null,
 });
 
-function groupByItems(): Record<string, boolean> {
-  act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "View Options" }));
-  });
-  const items = useContextMenuStore.getState().menu!.items as Array<MenuItem & { label?: string; checked?: boolean }>;
-  act(() => useContextMenuStore.setState({ menu: null }));
-  const end = items.findIndex((i) => i.kind === "separator");
-  return Object.fromEntries(
-    items
-      .slice(0, end < 0 ? undefined : end)
-      .filter((i) => i.kind !== "header" && i.label)
-      .map((i) => [i.label!, !!i.checked]),
-  );
-}
-
-function runItem(label: string) {
-  act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "View Options" }));
-  });
-  const item = useContextMenuStore.getState().menu!.items.find((i) => "label" in i && i.label === label) as {
-    run: () => void;
-  };
-  act(() => {
-    item.run();
-    useContextMenuStore.setState({ menu: null });
-  });
-}
-
 describe("resolveChangeModules", () => {
-  it("collects modules from detected roots, attached members, workspace projects, and build models", () => {
-    const modules = resolveChangeModules({
-      projectRoot: "/w",
-      projectName: "workspace",
-      workspaceProjects: ["/w/base", "/w/basemdm"],
-      detected: [{ path: "src/main/java", kind: "source", detectedFrom: "pom.xml" }],
-      attached: [
-        {
-          root: "/w/basemdm",
-          structure: {} as never,
-          detected: [{ path: "sub/src/main/java", kind: "source", detectedFrom: "sub/pom.xml" }],
-        },
-      ],
-      build: {
-        modules: new Map([
-          ["/w/base", "maven"],
-          ["/w/basemdm", "maven"],
-          ["/w/basemdm/sub", "gradle"],
-        ]),
-        moduleNames: new Map([
-          ["/w/base", "base-core"],
-          ["/w/basemdm", "BASEMDM"],
-          ["/w/basemdm/sub", "sub-gradle"],
-          ["/w/scala", "scala-svc"],
-        ]),
-        spring: false,
-      },
-    });
-    expect(modules).toEqual([
-      { path: "/w", name: "workspace", tool: undefined },
-      { path: "/w/base", name: "base-core", tool: "maven" },
-      { path: "/w/basemdm", name: "BASEMDM", tool: "maven" },
-      { path: "/w/basemdm/sub", name: "sub-gradle", tool: "gradle" },
-      { path: "/w/scala", name: "scala-svc", tool: undefined },
-    ]);
-  });
-
   it("omits standalone excluded roots (linked worktrees, venvs) from change modules", () => {
     const modules = resolveChangeModules({
       projectRoot: "/w",
@@ -176,7 +108,6 @@ describe("Group By › Module in ChangesTree", () => {
         gradle: [],
       },
     });
-    useBuildPresentation.setState({ modules: new Map(), moduleNames: new Map(), spring: false });
     useCommit.setState({
       groupByDir: false,
       groupByStaging: false,
@@ -211,27 +142,6 @@ describe("Group By › Module in ChangesTree", () => {
 
   afterEach(() => {
     cleanup();
-  });
-
-  it("offers Module in View Options, toggles and persists it, and renders module nodes with module icons", async () => {
-    render(<ChangesTree mode="commit" />);
-    expect(await screen.findByText("base")).toBeInTheDocument();
-    expect(groupByItems()).toEqual({
-      Directory: false,
-      Repository: true,
-      Module: false,
-      "Staging State": false,
-    });
-
-    runItem("Module");
-    expect(useCommit.getState().groupByModule).toBe(true);
-    expect(localStorage.getItem("openidea.vcs.groupByModule")).toBe("true");
-    expect(groupByItems().Module).toBe(true);
-
-    const mdmModuleLabel = await screen.findByText("BASEMDM");
-    const mdmModuleRow = mdmModuleLabel.closest('[role="treeitem"]') as HTMLElement;
-    expect(mdmModuleRow.querySelector('[data-testid="icon-module"]')).not.toBeNull();
-    expect(mdmModuleRow.textContent).toContain("basemdm");
   });
 
   it("persists groupByModule across store reloads", async () => {

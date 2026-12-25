@@ -50,7 +50,6 @@ import {
 } from "../cm/languages";
 import { foldEffect } from "@codemirror/language";
 import { backendFolds, compactFoldFits, setBackendFolds, type BackendFold } from "../cm/folding";
-import { SCRIPT_RANGE_LANGUAGES, setScriptRanges } from "../cm/scriptRanges";
 import { setSyntaxHighlights } from "../cm/syntaxHighlight";
 import {
   appearanceEffects,
@@ -74,7 +73,6 @@ import { localAppearanceField, setMethodLines, softWrapActive } from "../cm/pref
 import type { EditorSlot } from "./slot";
 import { tx } from "@/platform/i18n";
 import { logError } from "@/platform/errorLog";
-import { WorkspaceHistory } from "./workspaceHistory";
 import { useDocMeta, useOutline, type Banner, type DocMeta } from "./docMeta";
 
 export type { DocMeta } from "./docMeta";
@@ -417,7 +415,7 @@ export class DocModel {
         snapshot: () => manager.backend.snapshot(this.doc),
       },
       {
-        applyRemote: (cs, grouped) => this.applyRemote(cs, grouped),
+        applyRemote: (cs) => this.applyRemote(cs),
         onLocalCommitted: (baseVersion, version, changes) => {
           const eventChanges: Array<{ from: number; to: number; insert: string }> = [];
           changes.iterChanges((from, to, _fromB, _toB, inserted) => {
@@ -587,8 +585,6 @@ export class DocModel {
     if (this.meta.language === "go" && this.slots.size === 1 && !this.initialFolds) this.scheduleRefresh(0);
     if (this.highlights?.counter === this.changeCounter)
       slot.reconfigure([setSyntaxHighlights.of(this.highlights.value)]);
-    if (this.scriptRanges?.counter === this.changeCounter)
-      slot.reconfigure([setScriptRanges.of(this.scriptRanges.value)]);
   }
 
   removeSlot(slot: EditorSlot) {
@@ -655,15 +651,15 @@ export class DocModel {
     this.scheduleRefresh();
   }
 
-  private applyRemote(cs: ChangeSet, grouped = false) {
+  private applyRemote(cs: ChangeSet) {
     this.modified.map(cs);
     this.changeCounter++;
     const prevOverLimit = this.overInsightLimit;
     const primary = this.primarySlot();
     for (const s of this.slots)
-      s.applyExternal(cs, [remoteChange.of(true), Transaction.addToHistory.of(!grouped && s === primary)]);
+      s.applyExternal(cs, [remoteChange.of(true), Transaction.addToHistory.of(s === primary)]);
     // Without a tab, the first attached view keeps backend edits (Replace in Files…) undoable.
-    let first = !grouped && !primary;
+    let first = !primary;
     for (const a of this.attachments) {
       a.applyExternal(cs, [remoteChange.of(true), Transaction.addToHistory.of(first)]);
       first = false;
@@ -684,7 +680,6 @@ export class DocModel {
     this.desc = this.large ? null : findLanguageDescription(uiMode, this.path);
     this.language = loadedSupport(this.desc);
     this.highlights = null;
-    this.scriptRanges = null;
     this.highlightRetries = 0;
     this.setMeta({ language, uiMode: uiMode ?? this.desc?.name ?? null });
     for (const s of this.slots) {
@@ -711,7 +706,6 @@ export class DocModel {
   detectedIndent: { insertSpaces: boolean; size?: number } | null = null;
   /** Last tree-sitter highlighting, for slots opened before the next refresh. */
   private highlights: { counter: number; value: SyntaxHighlights } | null = null;
-  private scriptRanges: { counter: number; value: number[] } | null = null;
   /** Fold-by-default has been applied (first folding ranges of the document). */
   private initialFolds = false;
   /** Signature of settings that require contributions to be rebuilt. */
@@ -885,14 +879,12 @@ export class DocModel {
       this.desc = null;
       this.language = null;
       this.highlights = null;
-      this.scriptRanges = null;
       if (!this.closed && this.paths.size) useOutline.setState(this.perPath([]));
       this.setMeta({ banner });
       for (const s of this.slots) {
         s.reconfigure([
           compartments.language.reconfigure([]),
           setSyntaxHighlights.of({ kinds: [], data: [] }),
-          setScriptRanges.of([]),
           setBackendFolds.of([]),
           setMethodLines.of([]),
         ]);
@@ -936,13 +928,12 @@ export class DocModel {
     if (this.closed || this.large) return;
     const counter = this.changeCounter;
     const backend = this.manager.backend;
-    const [folds, outline, highlights, , scriptRanges] = await Promise.allSettled([
+    const [folds, outline, highlights] = await Promise.allSettled([
       backend.folding(this.doc),
       backend.outline(this.doc),
       !this.desc || GRAMMAR_SUPPLEMENTED.has(this.meta.language) ? backend.highlights(this.doc) : null,
       // Compact folds render the original statement with the Go syntax mode.
       this.meta.language === "go" && !this.initialFolds ? this.loadLanguage() : null,
-      SCRIPT_RANGE_LANGUAGES.has(this.meta.language) ? backend.scriptRanges(this.doc) : null,
     ]);
     if (this.closed || this.large) return;
     if (counter !== this.changeCounter) {
@@ -964,10 +955,6 @@ export class DocModel {
       // installed/usable, e.g. behind a cold start or a remote sync): the empty answer
       // must not stick until the next edit, so re-ask a few times.
       else if (!this.desc) this.scheduleHighlightsRetry();
-    }
-    if (scriptRanges.status === "fulfilled" && scriptRanges.value) {
-      this.scriptRanges = { counter, value: scriptRanges.value };
-      for (const s of this.slots) s.reconfigure([setScriptRanges.of(scriptRanges.value)]);
     }
     if (outline.status === "fulfilled") {
       useOutline.setState(this.perPath(outline.value));
@@ -1183,12 +1170,6 @@ export interface ManagerHost {
 type OpeningEvent = { doc: DocId; version: number | null; apply: (model: DocModel) => void };
 
 export class DocumentManager {
-  readonly workspaceHistory = new WorkspaceHistory(
-    async () => {
-      await Promise.all([...this.byId.values()].map((m) => m.sync.whenIdle()));
-    },
-    (n) => this.notify(n),
-  );
   /** Every spelling of an open document's path; a file open under two (a symlink) has one model for both. */
   readonly byPath = new Map<string, DocModel>();
   /** One model per backend document. */
@@ -1223,7 +1204,6 @@ export class DocumentManager {
 
   start() {
     this.disposers.push(
-      this.workspaceHistory.start(),
       this.backend.onPatched((e) => this.deliver(e.doc, e.version, (m) => m.sync.remote(e))),
       this.backend.onLanguage?.((e) => this.modelsOf(e.doc).forEach((m) => m.setLanguage(e.language, e.uiMode))) ??
         (() => {}),

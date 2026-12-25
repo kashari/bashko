@@ -7,7 +7,7 @@ import { useProject } from "@/platform/project";
  * Writes one setting, defaulting to the open project's settings when available,
  * and rejects if persisting fails.
  */
-export async function saveVcsSettingOrThrow(
+async function saveVcsSettingOrThrow(
   key: string,
   value: unknown,
   scope: SettingsScope = useProject.getState().project ? "project" : "global",

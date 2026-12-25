@@ -49,7 +49,7 @@ const URI_FIELDS: [&str; 9] =
 /// (`file:///H:/项目/…`), which `lsp_types::Uri` rejects, failing the whole response. Java's own
 /// `file:/a/b` (groovy-language-server) becomes `file:///a/b`, as the IDE writes it. Other
 /// strings stay as sent: an edit's `newText` may well start with `file:` (YAML, `.env`).
-pub fn encode_loose_file_uris(value: &mut Value) {
+pub(crate) fn encode_loose_file_uris(value: &mut Value) {
     match value {
         Value::Array(items) => items.iter_mut().for_each(encode_loose_file_uris),
         Value::Object(map) => {
@@ -116,7 +116,7 @@ pub fn path_to_uri_string(path: &Path) -> String {
     out
 }
 
-pub fn path_to_uri(path: &Path) -> lsp_types::Uri {
+pub(crate) fn path_to_uri(path: &Path) -> lsp_types::Uri {
     let s = path_to_uri_string(path);
     lsp_types::Uri::from_str(&s).unwrap_or_else(|_| {
         // Unreachable for encoded paths; keep a syntactically valid fallback.
@@ -155,7 +155,7 @@ pub fn uri_to_path(uri: &str) -> Option<PathBuf> {
 
 /// The IDE identity of a document URI: its path for `file:` URIs, else the
 /// URI itself (a virtual document such as `jdt://contents/…`) plus the URI.
-pub fn uri_target(uri: &str) -> (PathBuf, Option<String>) {
+pub(crate) fn uri_target(uri: &str) -> (PathBuf, Option<String>) {
     match uri_to_path(uri) {
         Some(p) => (p, None),
         None => (PathBuf::from(uri), Some(uri.to_owned())),

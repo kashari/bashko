@@ -28,7 +28,7 @@ import {
 import { authorLabel, relTo } from "../model";
 import { branchesByRepo } from "../multiRoot";
 import { LogPathsEditor, chooseLogPaths } from "../PathFilterDialog";
-import { currentRepo, repoName, useVcs, useVcsKind } from "../store";
+import { currentRepo, repoName, useVcs } from "../store";
 import { useDropdownMenu, useLogRepositories, useReadOnlyLog } from "./logHooks";
 import { fetchLogUsers, groupLogUsers, knownLogUsers } from "./logUsers";
 import { toggle } from "./shared";
@@ -106,8 +106,6 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
   const [branches, setBranches] = useState(selectedBranches);
   const refsVersion = useVcs((s) => s.refsVersion);
   const root = useVcs((s) => s.root);
-  // A Subversion log is searched by message or revision number (`123`, `r123`).
-  const svn = useVcsKind() === "subversion";
   const repositories = useLogRepositories();
   const readOnly = useReadOnlyLog();
   useGitLog((s) => s.selection);
@@ -412,7 +410,7 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
           className={styles.textFilter}
           value={text}
           onChange={setText}
-          placeholder={svn ? "Text or revision" : "Text or hash"}
+          placeholder={"Text or hash"}
           aria-label="Filter by message"
           toggles={[
             {
@@ -612,10 +610,6 @@ export function viewOptionsMenu(o: LogOptions): MenuItem[] {
         toggle("Author", o, "showAuthor"),
         toggle("Date", o, "showDate"),
         toggle("Hash", o, "showHash"),
-        // Subversion's revisions; a Git-only project has none to show.
-        ...(useVcs.getState().roots.some((root) => useVcs.getState().kinds[root] === "subversion")
-          ? [toggle("Revision", o, "showRevision")]
-          : []),
         toggle("Signature", o, "showSignature"),
         toggle("GitHub Commit Checks", o, "showGitHubChecks"),
         { kind: "separator" },

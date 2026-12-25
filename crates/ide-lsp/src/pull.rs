@@ -233,11 +233,10 @@ impl LspManager {
             let items = match report.get("kind").and_then(Value::as_str) {
                 Some("unchanged") => None,
                 _ => {
-                    let mut items = crate::handler::lenient_diagnostics(
+                    let items = crate::handler::lenient_diagnostics(
                         &t.server.name,
                         report.get("items").cloned().unwrap_or(json!([])),
                     );
-                    self.drop_blade_markup_checks(&t.server.name, &t.path, &mut items);
                     Some(items)
                 }
             };
@@ -256,23 +255,19 @@ impl LspManager {
         items: Vec<lsp::Diagnostic>,
         enc: crate::text::Encoding,
     ) {
-        if let Some(event) = self.diagnostics_event(server, path, items, enc) {
-            server.emit(&self.sink, event);
-        }
+        server.emit(&self.sink, self.diagnostics_event(server, path, items, enc));
     }
 
-    /// The UI event for `items`, or `None` when they belong to no host file.
+    /// The UI event for `items`.
     pub(crate) fn diagnostics_event(
         &self,
         server: &Server,
         path: PathBuf,
         items: Vec<lsp::Diagnostic>,
         enc: crate::text::Encoding,
-    ) -> Option<IdeEvent> {
-        self.injected_diagnostics(server, &path, enc, items).map(|(path, items)| IdeEvent::Diagnostics {
-            path: path.into(),
-            source: server.name.clone(),
-            items,
-        })
+    ) -> IdeEvent {
+        let conv = self.conv(enc);
+        let items = items.into_iter().map(|d| crate::convert::diagnostic(&conv, &path, d, &server.name)).collect();
+        IdeEvent::Diagnostics { path: path.into(), source: server.name.clone(), items }
     }
 }

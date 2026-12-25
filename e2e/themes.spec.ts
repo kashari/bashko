@@ -38,19 +38,8 @@ async function settings(page: Page) {
 }
 
 for (const palette of palettes) {
-  test(`${palette.label}: settings, editor, terminal, popup and reload`, async ({ workbench: page }, info) => {
+  test(`${palette.label}: settings, editor, popup and reload`, async ({ workbench: page }, info) => {
     const editor = await openFromTree(page, "build.gradle.kts");
-    await page.keyboard.press("Alt+F12");
-    await expect(page.locator(".xterm")).toBeVisible();
-    // Use only synthetic ANSI output; no shell, network or native PTY is involved.
-    await page.evaluate(async () => {
-      const path = "/src/features/terminal/store.ts";
-      const { activeSession } = await import(/* @vite-ignore */ path);
-      const session = activeSession();
-      session.term.clear();
-      session.term.writeln("Synthetic theme regression — no PTY");
-      session.term.writeln("\x1b[31merror\x1b[0m  \x1b[33mwarning\x1b[0m  \x1b[32msuccess\x1b[0m  \x1b[34minfo\x1b[0m");
-    });
     const dialog = await settings(page);
     await choose(page, "Theme", palette.label);
     await dialog.getByRole("button", { name: "Apply", exact: true }).click();
@@ -76,15 +65,6 @@ for (const palette of palettes) {
     await expect(editor).toHaveCSS("background-color", palette.bg);
     await expect(editor).toHaveCSS("color", palette.fg);
     await expect(editor.locator(".cm-gutters")).toHaveCSS("background-color", palette.bg);
-    await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const path = "/src/features/terminal/store.ts";
-          const { activeSession } = await import(/* @vite-ignore */ path);
-          return activeSession().term.options.theme.background;
-        }),
-      )
-      .toBe(palette.id === "solarized-light" ? "#fdf6e3" : "#002b36");
     await editor
       .locator(".cm-line")
       .first()
@@ -210,20 +190,4 @@ test("Settings › Appearance › Theme previews the highlighted theme until Can
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(html).toHaveAttribute("data-theme", "light");
   await expect(html).not.toHaveAttribute("data-color-theme");
-});
-
-test("a theme plugin's editor colours are selectable under any UI theme", async ({ workbench: page }) => {
-  const editor = await openFromTree(page, "build.gradle.kts");
-  const dialog = await settings(page);
-  // The sample theme plugin ("Harbor Night Theme") contributes its theme and its editor colours.
-  await choose(page, "Editor color scheme", "Harbor Night");
-  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
-  await page.keyboard.press("Escape");
-  // The editor takes the plugin theme's colours, the interface stays on Islands Light.
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(page.locator("html")).not.toHaveAttribute("data-plugin-theme");
-  await expect(editor).toHaveCSS("background-color", "rgb(20, 23, 28)");
-  const keyword = () =>
-    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--syn-keyword").trim());
-  await expect.poll(keyword).toBe("#e0a46e");
 });

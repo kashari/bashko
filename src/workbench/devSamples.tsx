@@ -2,7 +2,7 @@
  * Plain-browser development aid (`pnpm dev` without Tauri): injects a fake
  * project so the workbench and features render for visual review. Features
  * fall back to in-memory backends in this mode. Never loaded under Tauri or
- * in production builds (except `--mode perf`, used by the performance harness).
+ * in production builds.
  */
 import { useProject } from "@/platform/project";
 

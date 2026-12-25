@@ -1,5 +1,4 @@
 import { writeClipboardText } from "@/platform/clipboard";
-import { gateByVcsKind } from "./vcsKind";
 import { useBookmarkPopups } from "@/features/search/bookmarks/store";
 import { commitBookmarkPath, parseCommitBookmark } from "./logBookmarks";
 import { canApplyCommits, commitKey, commitRepo } from "./multiRoot";
@@ -103,7 +102,7 @@ function focusLogTextFilter() {
 }
 
 /** The commit an action refers to: its argument (commit or id), else the Git Log selection. */
-export function commitArg(arg: unknown): Commit | null {
+function commitArg(arg: unknown): Commit | null {
   const { commits, selected } = useGitLog.getState();
   if (arg && typeof arg === "object" && "id" in arg && "summary" in arg) return arg as Commit;
   const id = typeof arg === "string" ? arg : selected;
@@ -916,5 +915,5 @@ export function registerHistoryActions(): () => void {
       },
     },
   ];
-  return registerActions(gateByVcsKind(actions));
+  return registerActions(actions);
 }

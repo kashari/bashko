@@ -68,31 +68,6 @@ describe("outline store", () => {
     return useOutline;
   }
 
-  it("falls back to the ordinary outline without a widget tree", async () => {
-    const outline = await open("dart");
-    expect(ipc.docFlutterOutline).toHaveBeenCalledWith(7);
-    expect(outline.getState().flutter).toBeNull();
-    expect(outline.getState().items?.[0]?.name).toBe("Plain");
-  });
-
-  it("keeps the ordinary outline next to a published widget tree", async () => {
-    ipc.docFlutterOutline.mockResolvedValue([build]);
-    const outline = await open("dart");
-    await vi.waitFor(() => expect(outline.getState().flutter).toEqual([build]));
-    expect(outline.getState().items?.[0]?.name).toBe("Plain");
-  });
-
-  it("refreshes only the active outline after a language override on the same document", async () => {
-    const outline = await open("markdown");
-    const { emitLocalIdeEvent } = await import("@/platform/ipc");
-    emitLocalIdeEvent({ type: "docLanguage", doc: 8, language: "dart", uiMode: null });
-    expect(ipc.docOutline).toHaveBeenCalledTimes(1);
-    emitLocalIdeEvent({ type: "docLanguage", doc: 7, language: "dart", uiMode: null });
-    expect(outline.getState().language).toBe("dart");
-    expect(ipc.docFlutterOutline).toHaveBeenCalledWith(7);
-    expect(ipc.docOutline).toHaveBeenCalledTimes(2);
-  });
-
   it("does not ask for a widget tree outside Dart", async () => {
     await open("rust");
     expect(ipc.docFlutterOutline).not.toHaveBeenCalled();

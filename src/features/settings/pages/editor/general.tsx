@@ -116,6 +116,17 @@ const GENERAL = editorPage({
       ],
     },
     {
+      title: "Language Servers",
+      items: [
+        {
+          t: "check",
+          key: `${P}.languageServers`,
+          label: "Mark errors and color names with language servers",
+          hint: "A server starts when you open a file it understands and stops a few minutes after the last one closes.",
+        },
+      ],
+    },
+    {
       title: "Large Files",
       items: [
         {

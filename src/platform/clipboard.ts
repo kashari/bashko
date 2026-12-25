@@ -2,10 +2,8 @@ import { call, commands, isTauri } from "./ipc";
 import { ipcPath } from "./paths";
 import { toBase64 } from "./base64";
 import { usePlatform } from "./platformInfo";
-import { hasMachineRoute } from "./tauriCore";
-import { isWebMode } from "./webBridge";
 
-export const hasDesktopClipboard = () => isTauri() && !isWebMode() && !hasMachineRoute();
+export const hasDesktopClipboard = () => isTauri();
 
 /** Native menu actions and async work can outlive WebKit's user activation. */
 export async function writeClipboardText(text: string): Promise<void> {
@@ -75,7 +73,6 @@ export function pasteClipboardFiles(
 ): boolean {
   const transfer = event.clipboardData;
   if (
-    hasMachineRoute() ||
     event.defaultPrevented ||
     !transfer ||
     (transfer.getData("text/plain") && formatFiles === rawPaths) ||

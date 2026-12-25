@@ -10,9 +10,7 @@ import {
   type WorkspaceCreated,
 } from "@/platform/ipc";
 import { choosePath, choosePaths } from "@/platform/choosePath";
-import { useRemote } from "@/platform/remote";
 import { ask } from "@/workbench/messages";
-import { openRemoteProject } from "@/workbench/projectWindow";
 import { confirmProjectTrust } from "@/platform/projectTrust";
 import { basename, dirname, useProject } from "@/platform/project";
 import { tx } from "@/platform/i18n";
@@ -83,19 +81,6 @@ function WorkspaceDialog({ mode, onClose }: { mode: "create" | "manage"; onClose
       }
     };
   }, []);
-  // The proposed location is often taken by the workspace created there before.
-  const [proposed] = useState(path);
-  useEffect(() => {
-    if (mode !== "create" || !proposed) return;
-    let live = true;
-    const parent = dirname(proposed);
-    call(commands.scaffoldFreeName(parent, basename(proposed)))
-      .then((free) => live && setPath((current) => (current === proposed ? `${parent}/${free}` : current)))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [mode, proposed]);
   // The form stays disabled until the prompt closes and the save finishes.
   useEffect(() => {
     if (!busy && returnToLocation.current) {
@@ -187,11 +172,7 @@ function WorkspaceDialog({ mode, onClose }: { mode: "create" | "manage"; onClose
         const chosen = (await confirmAdded(included, [])) ? await createWorkspace(included) : null;
         if (!chosen) return;
         const { root, open } = chosen;
-        // Created on this window's host: a remote window opens it there too.
-        const remote = useRemote.getState().session;
-        if (remote) await openRemoteProject(remote.target, root);
-        // Its window comes to the front without the question where to open it.
-        else if (!open || (await call(commands.windowOpenProject(root, false, [], false))).kind !== "focused")
+        if (!open || (await call(commands.windowOpenProject(root, false, [], false))).kind !== "focused")
           await openProjectWithPolicy(root);
       } else {
         if (!(await confirmAdded(included, workspace?.projects ?? []))) return;

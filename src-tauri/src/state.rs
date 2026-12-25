@@ -1,14 +1,14 @@
 use crate::events::{TauriSink, coalescing_sink};
+use bashko_host::OpenedProject;
 use ide_core::{EventSink, IdeEvent, IdeResult, SharedSink};
-use ide_host::OpenedProject;
 use ide_language::{LanguageRegistry, Syntax};
 use ide_workspace::RecentProjects;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
-pub use ide_host::{Host, Project};
+pub use bashko_host::{Host, Project};
 
 /// Process-wide state shared by all windows: the backend [`Host`] (reachable
 /// through `Deref`) plus what only the desktop shell has.
@@ -17,20 +17,8 @@ pub struct AppState {
     pub host: Arc<Host>,
     pub startup: Startup,
     pub recent: RecentProjects,
-    /// Plugins (`ide_host::plugins`), shared by all windows.
-    pub plugins: Arc<ide_host::plugins::PluginHost>,
     /// Credential prompts of `ssh` / `git` child processes (`None` if it failed to start).
-    pub askpass: Option<ide_ssh::askpass::AskpassServer>,
-    /// Remote development connections, by window label.
-    pub remote_dev: crate::remote_dev::Connections,
-    /// Paired remote hosts reachable over iroh P2P.
-    pub iroh: Arc<crate::remote_iroh::RemoteIroh>,
-    /// Phones paired with this desktop, and their connections.
-    pub mobile: Arc<crate::mobile::Mobile>,
-    /// Built-in loopback HTTP `/api/file/<path>:<line>` server.
-    pub built_in_server: crate::built_in_server::BuiltInServer,
-    /// The embedded web IDE server (`Settings › Tools › Web Server`).
-    pub web_server: crate::web_server::DesktopWebServer,
+    pub askpass: Option<bashko_host::askpass::AskpassServer>,
     /// Broadcasts to every window.
     pub sink: SharedSink,
 }
@@ -70,8 +58,8 @@ impl AppState {
             })?;
         }
         // `OPENIDEA_CONFIG_DIR` / `OPENIDEA_DATA_DIR` move these; an unusable value fails the start.
-        let config_dir = ide_host::data_dirs::config_dir(&app.config().identifier)?;
-        let data_dir = ide_host::data_dirs::data_dir(&app.config().identifier)?;
+        let config_dir = bashko_host::data_dirs::config_dir(&app.config().identifier)?;
+        let data_dir = bashko_host::data_dirs::data_dir(&app.config().identifier)?;
         std::fs::create_dir_all(&config_dir)?;
         std::fs::create_dir_all(&data_dir)?;
         if let Err(error) = std::fs::create_dir_all(&local_data_dir) {
@@ -79,89 +67,39 @@ impl AppState {
         }
         tracing::info!(?data_dir, ?local_data_dir, "application data directories");
         // Saved git HTTPS credentials (askpass answers them silently).
-        ide_ssh::git_creds::init(data_dir.join("git-credentials.json"));
-        // A newly chosen local-data directory from Settings › System Settings ›
-        // Caches: the previous tree moves first, so a pending invalidation still
-        // wipes what was just moved.
-        let identifier = app.config().identifier.clone();
-        // Windows: the WebView2 profile follows the local data directory too, and must be in
-        // place before the first window opens (the scheduled move below runs before them too).
-        #[cfg(windows)]
-        ide_host::data_dirs::adopt_webview_profile(&identifier, &local_data_dir);
-        ide_host::data_dirs::apply_custom_migration(&identifier, &local_data_dir);
+        bashko_host::git_creds::init(data_dir.join("git-credentials.json"));
         // File › Invalidate Caches… requested at the last run.
         let removed = ide_workspace::caches::apply_pending(&data_dir, &local_data_dir);
         if !removed.is_empty() {
             tracing::info!("invalidated caches: {removed:?}");
         }
-        ide_host::data_dirs::migrate(&data_dir, &local_data_dir);
         let runtime = tauri::async_runtime::handle().inner().clone();
-        let tray_refresh = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let global_sink = with_tray_sync(
-            app.clone(),
-            coalescing_sink(Arc::new(TauriSink { app: app.clone(), window: None }), runtime.clone()),
-            tray_refresh.clone(),
-        );
+        let global_sink = coalescing_sink(Arc::new(TauriSink { app: app.clone(), window: None }), runtime.clone());
         let languages = Arc::new(LanguageRegistry::load(Some(&config_dir.join("languages")))?);
         let sink_app = app.clone();
         let sink_runtime = runtime.clone();
-        let mobile = Arc::new(crate::mobile::Mobile::new(&config_dir, &data_dir));
-        let sink_mobile = mobile.clone();
-        let host = Host::new(ide_host::HostConfig {
+        let host = Host::new(bashko_host::HostConfig {
             config_dir: config_dir.clone(),
             data_dir: data_dir.clone(),
             local_data_dir,
             languages: languages.clone(),
             syntax,
             sink_for: Box::new(move |window| {
-                if let Some(sink) = sink_mobile.sink(window) {
-                    return sink;
-                }
-                with_tray_sync(
-                    sink_app.clone(),
-                    coalescing_sink(
-                        Arc::new(TauriSink { app: sink_app.clone(), window: Some(window.to_owned()) }),
-                        sink_runtime.clone(),
-                    ),
-                    tray_refresh.clone(),
+                coalescing_sink(
+                    Arc::new(TauriSink { app: sink_app.clone(), window: Some(window.to_owned()) }),
+                    sink_runtime.clone(),
                 )
             }),
             owner: Self::owner_window,
             runtime,
-            project_environment: false,
         })
-        .with_local_desktop()
-        .with_local_database_tunnels()
-        .with_subversion(true)
-        .with_vcs_provider(ide_host::ops::vcs::p4::provider())
         .with_global_sink(global_sink.clone())
         .shared();
-        let announce = global_sink.clone();
-        host.set_background_projects_observer(Arc::new(move || announce.emit(IdeEvent::McpBackgroundProjectsChanged)));
-        host.start_background_sweeper();
-        host.automations.start(&host);
         let askpass = start_askpass(&app);
-        if let Some(server) = &askpass {
-            // An encrypted SSH key's passphrase is asked for in the same dialog as `ssh`'s.
-            host.ssh.set_auth_prompt(server.prompter());
-        }
-        let iroh = Arc::new(crate::remote_iroh::RemoteIroh::new(&config_dir, &data_dir));
-        let iroh_fs = iroh.clone();
-        host.remote.set_iroh_fs(Arc::new(move |host_id: &str| {
-            let iroh = iroh_fs.clone();
-            let host_id = host_id.to_owned();
-            Box::pin(async move { iroh.open_fs(&host_id).await })
-        }));
         Ok(Self {
             recent: RecentProjects::load(&config_dir),
             askpass,
             sink: global_sink,
-            plugins: crate::commands::plugin::create_host(&app, &data_dir, &host)?,
-            remote_dev: crate::remote_dev::Connections::default(),
-            iroh,
-            mobile,
-            built_in_server: crate::built_in_server::BuiltInServer::default(),
-            web_server: crate::web_server::DesktopWebServer::default(),
             host,
             startup: Startup {
                 process_to_main,
@@ -200,10 +138,6 @@ impl AppState {
         if let Err(error) = self.record_project(&opened.project) {
             tracing::warn!(%error, "cannot record the opened project in recent projects");
         }
-        // Drop the remote connection only once the local project is actually open.
-        // A failed open leaves the window on the host it is still routing to.
-        self.remote_dev.disconnect(window);
-        self.mobile.projects_changed();
         Ok(opened)
     }
 
@@ -216,7 +150,7 @@ impl AppState {
 
     pub fn record_project(&self, project: &Project) -> IdeResult<()> {
         self.sync_recent_limit()?;
-        ide_host::ops::project::record_recent(&self.recent, project)?;
+        bashko_host::ops::project::record_recent(&self.recent, project)?;
         crate::jump_list::refresh(&self.app, self.recent.list());
         Ok(())
     }
@@ -224,57 +158,15 @@ impl AppState {
     /// Opens `window` in LightEdit, optionally with a loose file.
     pub fn open_light(&self, window: &str, file: Option<&Path>) -> IdeResult<OpenedProject> {
         let opened = self.host.open_light_with_untitled(window, file)?;
-        self.remote_dev.disconnect(window);
-        self.mobile.projects_changed();
         Ok(opened)
     }
 
     /// Called on the event-loop thread (window destruction, the `close_project`
     /// command), so it must not wait for the project's workers to shut down.
     pub fn close_project(&self, window: &str) {
-        self.close_project_with(window, ide_agent::AgentShutdownReason::WindowClose);
-    }
-
-    pub fn close_project_with(&self, window: &str, reason: ide_agent::AgentShutdownReason) {
         crate::system_notifications::clear_window(window);
-        self.remote_dev.disconnect(window);
-        self.host.close_project_detached_with(window, reason);
-        self.mobile.projects_changed();
+        self.host.close_project_detached(window);
     }
-}
-
-/// Emits through `sink`, then refreshes the tray when automations changed: a run that
-/// ends in the background flips `keep_alive` with no window event to sync the icon. The
-/// refresh runs on a blocking thread, never inside the emit (the emitter may hold locks
-/// the refresh takes), and one refresh covers a burst of events.
-fn with_tray_sync(app: AppHandle, sink: SharedSink, pending: Arc<std::sync::atomic::AtomicBool>) -> SharedSink {
-    Arc::new(move |event| {
-        let automations_changed = matches!(event, IdeEvent::AutomationsChanged);
-        sink.emit(event);
-        if automations_changed && !pending.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            let (app, pending) = (app.clone(), pending.clone());
-            tauri::async_runtime::spawn_blocking(move || {
-                pending.store(false, std::sync::atomic::Ordering::SeqCst);
-                refresh_background(&app);
-            });
-        }
-    })
-}
-
-/// Recomputes whether the app runs on without windows, as the last window's close does in
-/// `lib.rs`, and shows or hides the tray to match.
-fn refresh_background(app: &AppHandle) {
-    if let (Some(state), Some(windows)) = (app.try_state::<AppState>(), app.try_state::<crate::windows::WindowsState>())
-    {
-        let keep = !crate::windows::project_window_labels(app).is_empty()
-            || state.host.automations.keeps_local_host_alive(&state.host)
-            || state.web_server.is_running()
-            || (cfg!(target_os = "macos") && state.host.global_settings.effective().general.close_without_welcome);
-        if !keep {
-            windows.keep_alive.store(false, std::sync::atomic::Ordering::SeqCst);
-        }
-    }
-    crate::tray::sync(app);
 }
 
 /// The window that shows a credential prompt asked while `focused` has focus. Settings (Test
@@ -290,10 +182,10 @@ fn askpass_window(focused: &str) -> String {
 }
 
 /// Serves askpass prompts to the focused window and routes `git`'s prompts there.
-fn start_askpass(app: &AppHandle) -> Option<ide_ssh::askpass::AskpassServer> {
+fn start_askpass(app: &AppHandle) -> Option<bashko_host::askpass::AskpassServer> {
     let exe = std::env::current_exe().ok()?;
     let handle = app.clone();
-    let on_prompt = Arc::new(move |p: ide_ssh::askpass::AskpassPrompt| {
+    let on_prompt = Arc::new(move |p: bashko_host::askpass::AskpassPrompt| {
         let window = crate::windows::target_window(&handle).map(|w| askpass_window(w.label()));
         TauriSink { app: handle.clone(), window }.emit(IdeEvent::Askpass {
             id: p.id,
@@ -302,12 +194,12 @@ fn start_askpass(app: &AppHandle) -> Option<ide_ssh::askpass::AskpassServer> {
             remember: p.remember,
         });
     });
-    match ide_ssh::askpass::AskpassServer::start(exe, on_prompt) {
+    match bashko_host::askpass::AskpassServer::start(exe, on_prompt) {
         Ok(server) => {
             ide_vcs::set_git_command_observer(
-                ide_ssh::askpass::COMMAND_ENV,
+                bashko_host::askpass::COMMAND_ENV,
                 Arc::new(|id, success, stderr| {
-                    if let Some(store) = ide_ssh::git_creds::get() {
+                    if let Some(store) = bashko_host::git_creds::get() {
                         store.command_finished(id, success, stderr);
                     }
                 }),
@@ -329,6 +221,6 @@ mod tests {
         assert_eq!(super::askpass_window("main"), "main");
         assert_eq!(super::askpass_window("settings-main"), "settings-main");
         assert_eq!(super::askpass_window("clone-project-2"), "clone-project-2");
-        assert_eq!(super::askpass_window("new-project-main"), "main");
+        assert_eq!(super::askpass_window("diff-main-0"), "main");
     }
 }

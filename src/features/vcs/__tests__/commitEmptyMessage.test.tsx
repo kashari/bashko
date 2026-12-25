@@ -42,7 +42,6 @@ beforeEach(async () => {
     root: "/p",
     repo: "/p",
     roots: ["/p"],
-    kinds: { "/p": "git" },
     status: [{ path: "/p/f.txt", relPath: "f.txt", staged: null, unstaged: "modified", renamedFrom: null }],
     operations: {},
   });

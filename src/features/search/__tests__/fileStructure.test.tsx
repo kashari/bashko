@@ -76,11 +76,9 @@ beforeEach(() => {
     narrowDown: true,
     showFields: true,
     showNonPublic: true,
-    showInherited: false,
     sortByVisibility: false,
-    showOnlyWidgets: false,
   });
-  useOutline.setState({ inheritedSupported: false, inherited: null, flutter: null });
+  useOutline.setState({});
 });
 
 afterEach(() => {
@@ -342,40 +340,6 @@ describe("File Structure popup", () => {
       act(() => useFileStructurePopup.setState({ open: true }));
       expect(screen.getByRole("checkbox", { name: "Show fields" })).not.toBeChecked();
       expect(screen.getByRole("checkbox", { name: "Show non-public" })).toBeChecked();
-    });
-
-    it("temporarily enables Show inherited members and restores it when the query gets shorter", () => {
-      const input = open([item("Container", "class", 0, [item("own", "method", 2)])]);
-      const inherited = [{ item: item("inheritedNeedle", "method", 40), path: "/lib/Base.kt", owner: "Base" }];
-      act(() => useOutline.setState({ inheritedSupported: true, inherited: new Map([["0:4", inherited]]) }));
-      const checkbox = screen.getByRole("checkbox", { name: "Show inherited members" });
-      expect(checkbox).not.toBeChecked();
-
-      fireEvent.change(input, { target: { value: "inheritedNeedle" } });
-      expect(checkbox).toBeChecked();
-      expect(screen.getByRole("treeitem", { name: /^inheritedNeedle/, selected: true })).toBeVisible();
-      expect(useStructureOptions.getState().showInherited).toBe(false);
-
-      fireEvent.change(input, { target: { value: "own" } });
-      expect(checkbox).not.toBeChecked();
-      expect(screen.getByRole("treeitem", { name: "own", selected: true })).toBeVisible();
-      expect(screen.queryByRole("treeitem", { name: /^inheritedNeedle/ })).toBeNull();
-      expect(useStructureOptions.getState().showInherited).toBe(false);
-    });
-  });
-
-  it("offers Show inherited members only when the server knows type hierarchies", () => {
-    open();
-    expect(screen.queryByLabelText("Show inherited members")).toBeNull();
-    const inherited = [{ item: item("toString", "method", 40), path: "/lib/Object.kt", owner: "Any" }];
-    act(() => useOutline.setState({ inheritedSupported: true, inherited: new Map([["0:4", inherited]]) }));
-    expect(rows()).toEqual(["OrderController", "list", "create", "helper"]);
-    fireEvent.click(screen.getByLabelText("Show inherited members"));
-    expect(useStructureOptions.getState().showInherited).toBe(true);
-    expect(rows()).toEqual(["OrderController", "list", "create", "toString↑Any", "helper"]);
-    act(() => {
-      useStructureOptions.setState({ showInherited: false });
-      useOutline.setState({ inheritedSupported: false, inherited: null });
     });
   });
 });

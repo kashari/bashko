@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GhAvailability } from "@/platform/ipc";
-import { isCancelled } from "@/platform/ipc";
-import { GH_MANUAL_INSTALL_URL, installGhTool } from "@/platform/ghTool";
 import { tx } from "@/platform/i18n";
 import { Button, EmptyState, Select, Spinner, T } from "@/ui";
-import { CliSignInDialog } from "@/workbench/CliSignInDialog";
+import { GithubSignInDialog } from "../signIn/GithubSignInDialog";
 import {
   loadProjectGithubAccount,
   projectAccountOptions,
@@ -25,8 +23,7 @@ export function useGhSignIn() {
     setOpen(true);
   };
   const dialog = open ? (
-    <CliSignInDialog
-      target={{ kind: "gh" }}
+    <GithubSignInDialog
       onClose={() => setOpen(false)}
       onCompleted={() => {
         const beforeRev = useGhProjectAccount.getState().revision;
@@ -97,24 +94,6 @@ function Unavailable({
   availability: GhAvailability;
   onSignIn: () => void;
 }) {
-  const [installingGh, setInstallingGh] = useState(false);
-  const [installError, setInstallError] = useState<string | null>(null);
-  const installGh = () => {
-    if (installingGh) return;
-    setInstallingGh(true);
-    setInstallError(null);
-    void installGhTool()
-      .promise.then((installed) => {
-        if (installed) {
-          void loadProjectGithubAccount();
-          void refreshConnection();
-        }
-      })
-      .catch((e: unknown) => {
-        if (!isCancelled(e)) setInstallError(e instanceof Error ? e.message : String(e));
-      })
-      .finally(() => setInstallingGh(false));
-  };
   const retry = (
     <Button size="small" onClick={() => void refreshConnection()}>
       <T>Retry</T>
@@ -127,17 +106,8 @@ function Unavailable({
           title="GitHub CLI is not installed"
           actions={
             <>
-              <Button size="small" variant="primary" disabled={installingGh} onClick={installGh}>
-                {installingGh ? (
-                  <>
-                    <Spinner size={12} /> <T>Installing…</T>
-                  </>
-                ) : (
-                  <T>Install GitHub CLI</T>
-                )}
-              </Button>
-              <Button size="small" onClick={() => void openInBrowser(GH_MANUAL_INSTALL_URL)}>
-                <T>Download manually…</T>
+              <Button size="small" variant="primary" onClick={() => void openInBrowser("https://cli.github.com")}>
+                <T>Install GitHub CLI…</T>
               </Button>
               {retry}
             </>
@@ -145,7 +115,6 @@ function Unavailable({
         >
           <T>{issues ? "GitHub Issues uses the" : "Pull requests use the"}</T> <code>gh</code>{" "}
           <T>command line tool. Install it, then run</T> <code>gh auth login</code>.
-          {installError && <div className={styles.hint}>{installError}</div>}
         </EmptyState>
       );
     case "notLoggedIn":

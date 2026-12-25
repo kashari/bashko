@@ -61,23 +61,6 @@ pub struct CustomInspectionProfile {
     pub overrides: BTreeMap<String, InspectionOverride>,
 }
 
-/// Editor › Natural Languages › Spelling.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(default, rename_all = "camelCase")]
-pub struct SpellingSettings {
-    /// Application-level dictionary: accepted words (IDE settings).
-    pub ide_words: Vec<String>,
-    /// Project-level dictionary: accepted words (project settings).
-    pub project_words: Vec<String>,
-    /// Custom dictionaries: plain word lists or Hunspell `.dic` files.
-    pub custom_dictionaries: Vec<String>,
-    /// Where "Save '…' to dictionary" writes: `project`, `application`, or a
-    /// `spelling.customDictionaries` entry verbatim; empty (the default) is
-    /// project when one is open, application otherwise.
-    #[specta(optional)]
-    pub default_dictionary: Option<String>,
-}
-
 /// Changes to one inspection; absent fields keep the inspection's defaults.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(default, rename_all = "camelCase")]

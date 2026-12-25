@@ -72,7 +72,7 @@ fn native_code_pages() -> [u32; 0] {
 }
 
 /// Removes a trailing `\n` / `\r\n` (and stray `\r`s before it).
-pub fn trim_line_end(line: &[u8]) -> &[u8] {
+pub(crate) fn trim_line_end(line: &[u8]) -> &[u8] {
     let mut end = line.len();
     while end > 0 && matches!(line[end - 1], b'\n' | b'\r') {
         end -= 1;

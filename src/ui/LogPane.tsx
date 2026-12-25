@@ -2,10 +2,8 @@ import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type Re
 import clsx from "clsx";
 import { useTx } from "@/platform/i18n";
 import { hasPrimaryModifier } from "@/platform/keymap";
-import { useWorkflowSettings, type LogLevelColorsValid } from "@/platform/workflowSettings";
 import { AnsiStream, spanStyle, stripAnsi, type Span } from "./ansi";
 import { IconButton } from "./Button";
-import { logLineColor } from "./logColors";
 import { Toggle } from "./Checkbox";
 import { PopupDocument } from "./popupDocument";
 import { copySelectionOnKeyDown } from "./selectableText";
@@ -56,18 +54,9 @@ const MAX_LINES = 5000;
 const ROW_HEIGHT = 22;
 
 /** One log line, memoised: a flush only renders the lines it added. */
-const LogLineRow = memo(function LogLineRow({
-  line,
-  levelColors,
-}: {
-  line: ShownLine;
-  levelColors: LogLevelColorsValid;
-}) {
+const LogLineRow = memo(function LogLineRow({ line }: { line: ShownLine }) {
   return (
-    <div
-      className={clsx(line.stderr && styles.stderr)}
-      style={{ color: logLineColor(line.text, line.stderr ? "stderr" : "stdout", levelColors) }}
-    >
+    <div className={clsx(line.stderr && styles.stderr)}>
       {line.spans.length
         ? line.spans.map((span, i) => (
             <span
@@ -103,7 +92,6 @@ function LogStream(
   const tx = useTx();
   const { toggles = [], live, ariaLabel, on, setOn, wrap, setWrap } = props;
   // As in the Run console: a line whose log level is recognised takes that level's colour.
-  const levelColors = useWorkflowSettings((s) => s.console.logColors);
   const [lines, setLines] = useState<ShownLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [exit, setExit] = useState<number | null | undefined>(undefined);
@@ -275,7 +263,7 @@ function LogStream(
                 className={styles.row}
                 style={{ top: item.start }}
               >
-                <LogLineRow line={line} levelColors={levelColors} />
+                <LogLineRow line={line} />
               </div>
             );
           })}

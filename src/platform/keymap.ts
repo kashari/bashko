@@ -764,28 +764,6 @@ function whenContextForKey(e: KeyboardEvent, ctx: ContextKeys): ContextKeys {
   };
 }
 
-/** A previously assigned standalone key keeps its original scope. A copy of a shared key stays local. */
-export function shortcutKeyWhen(
-  action: Pick<Action, "id" | "keyWhen" | "sharedKeyWhen">,
-  draft: KeymapDraft,
-  binding?: string,
-): string | undefined {
-  if (!action.sharedKeyWhen) return action.keyWhen;
-  const parent = shortcutParent(action.id);
-  if (!binding || !parent) return action.sharedKeyWhen;
-  const preset = PRESETS[draft.preset];
-  const shared = [preset?.[action.id], preset?.[parent], draft.overrides[parent]];
-  return shared.some((keys) => keys?.some((b) => normalizeBinding(b) === binding))
-    ? action.sharedKeyWhen
-    : action.keyWhen;
-}
-
-export function actionForShortcut(id: string, binding?: string): Action | undefined {
-  const action = getAction(id);
-  if (!action?.sharedKeyWhen) return action;
-  return { ...action, keyWhen: shortcutKeyWhen(action, useKeymap.getState(), binding) };
-}
-
 function actionEnabledForKey(action: NonNullable<ReturnType<typeof getAction>>, e: KeyboardEvent): boolean {
   const ctx = getContext();
   return isActionEnabled(action, whenContextForKey(e, ctx)) && evaluateWhen(action.keyWhen, ctx);
@@ -813,14 +791,9 @@ export function isEditorActionKey(e: KeyboardEvent): boolean {
   };
   return effectiveBindings().some(([binding, id]) => {
     if (binding !== stroke) return false;
-    const action = actionForShortcut(id, binding);
+    const action = getAction(id);
     return !!action && evaluateWhen(action.when, editor) && evaluateWhen(action.keyWhen, editor);
   });
-}
-
-/** A character this key would have typed if the shortcut had not consumed it (⌥ on macOS, AltGr). */
-function typedCharacterOf(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">): string | undefined {
-  return e.key.length === 1 && !e.metaKey && !e.ctrlKey ? e.key : undefined;
 }
 
 function isTextTarget(target: EventTarget | null): boolean {
@@ -872,8 +845,8 @@ export function isModifiedCharacter(
   return modifier && typesCharacter(event);
 }
 
-function runIfEnabled(id: string, binding: string): boolean {
-  const action = actionForShortcut(id, binding);
+function runIfEnabled(id: string): boolean {
+  const action = getAction(id);
   if (!action || !isActionKeyEnabled(action)) return false;
   void executeActionFrom("keyboard", id);
   return true;
@@ -888,7 +861,7 @@ export function dispatchMouseShortcut(e: MouseEvent, prepare?: (id: string) => b
     .filter(([b]) => b === stroke)
     .map(([, id]) => id);
   for (const id of ids.reverse()) {
-    const action = actionForShortcut(id, stroke);
+    const action = getAction(id);
     if (!action || !isActionKeyEnabled(action)) continue;
     // A rectangular selection needs the drag; do not consume it as an ordinary click.
     if (id === "editor.createRectangularSelectionOnMouseDrag") return false;
@@ -911,7 +884,7 @@ function runMouseBinding(stroke: string): boolean {
   const ids = effectiveBindings()
     .filter(([b]) => b === stroke)
     .map(([, id]) => id);
-  for (const id of ids.reverse()) if (runIfEnabled(id, stroke)) return true;
+  for (const id of ids.reverse()) if (runIfEnabled(id)) return true;
   return false;
 }
 
@@ -970,7 +943,7 @@ export function installKeyboardDispatcher(
       .filter(([b]) => b === binding)
       .map(([, id]) => id);
     for (const id of ids.reverse()) {
-      const action = actionForShortcut(id, binding);
+      const action = getAction(id);
       if (!action || !actionEnabledForKey(action, e)) continue;
       return () => {
         e.preventDefault();
@@ -1000,8 +973,7 @@ export function installKeyboardDispatcher(
       const target = e.composedPath()[0] ?? e.target;
       if (isPlainTextField(target)) {
         // Native deletion stays in the field; Shift bindings and terminal keys keep their own routing.
-        if ((e.key === "Backspace" || e.key === "Delete") && !e.shiftKey && !(target as Element).closest?.(".xterm"))
-          return;
+        if ((e.key === "Backspace" || e.key === "Delete") && !e.shiftKey) return;
         if (!hasCommandMod && !/^(Shift\+)?(F\d{1,2}|Escape)$/.test(stroke)) return;
       }
       if (isClaimed(e, stroke)) return;
@@ -1038,7 +1010,7 @@ export function installKeyboardDispatcher(
     // Message. An unmatching `keyWhen` fails the enablement check below, and
     // when no `keyWhen` matches, the preset/override order decides as before.
     const keyWhenMatches = (id: string) => {
-      const action = actionForShortcut(id, seq);
+      const action = getAction(id);
       return !!action?.keyWhen && evaluateWhen(action.keyWhen, ctx);
     };
     const ordered = exact.reverse();
@@ -1052,7 +1024,7 @@ export function installKeyboardDispatcher(
       else (specific ? presetPreferred : presetFallback).push(id);
     }
     for (const id of [...overridePreferred, ...overrideFallback, ...presetPreferred, ...presetFallback]) {
-      const action = actionForShortcut(id, seq);
+      const action = getAction(id);
       // A caret action pressed where there is no text editor to move in: the key moves the
       // focused list, tree, popup or text field instead, ahead of other actions on the key.
       const navigation = NAVIGATION_KEYS[id];
@@ -1086,11 +1058,7 @@ export function installKeyboardDispatcher(
         e.preventDefault();
         e.stopPropagation();
         reset();
-        // Call Inline Completion is Alt+\: on some layouts (macOS Option) that
-        // same key types a character such as `}`. The action re-inserts it when
-        // no provider supports the feature, so typing is not blocked.
-        const typedKey = id === "editor.inlineCompletion.trigger" ? typedCharacterOf(e) : undefined;
-        void executeActionFrom("keyboard", id, typedKey !== undefined ? { typedKey } : undefined);
+        void executeActionFrom("keyboard", id);
         return;
       }
     }
@@ -1117,7 +1085,7 @@ export function installKeyboardDispatcher(
     const ids = effectiveBindings()
       .filter(([b]) => b === binding)
       .map(([, id]) => id);
-    for (const id of ids.reverse()) if (runIfEnabled(id, binding)) return;
+    for (const id of ids.reverse()) if (runIfEnabled(id)) return;
   };
 
   const onMouseDown = (e: MouseEvent) => {
@@ -1170,7 +1138,7 @@ export function installKeyboardDispatcher(
     wheelGesture = isDiscreteWheelEvent(e) ? null : { direction, at: e.timeStamp, binding: null };
     const match = effectiveBindings().findLast(([binding, id]) => {
       if (binding !== stroke || !supportsWheelShortcut(id)) return false;
-      const action = actionForShortcut(id, stroke);
+      const action = getAction(id);
       return !!action && isActionKeyEnabled(action);
     });
     if (!match) return;
@@ -1220,7 +1188,7 @@ export function installKeyboardDispatcher(
     const ids = effectiveBindings()
       .filter(([binding]) => binding === stroke)
       .map(([, id]) => id);
-    for (const id of ids.reverse()) if (runIfEnabled(id, stroke)) return;
+    for (const id of ids.reverse()) if (runIfEnabled(id)) return;
   };
   target.addEventListener(PAGE_SWIPE_EVENT, onSwipe);
   target.addEventListener("keydown", onKeyDown, true);

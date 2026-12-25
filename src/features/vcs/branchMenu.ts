@@ -2,7 +2,6 @@
 import type { Branch } from "@/bindings";
 import { executeAction } from "@/platform/actions";
 import { showContextMenu, useContextMenuStore, type MenuItem } from "@/ui";
-import { isGitActionArgument } from "@/workbench/gitActions";
 import { isFavoriteBranch } from "./branches";
 import {
   branchRef,
@@ -26,9 +25,8 @@ import {
   type BranchUpdateTarget,
 } from "./branchOps";
 import { branchRebaseProblem } from "./branchRebase";
-import { gitBranchContextActions } from "./gitPluginActions";
 import type { CommonBranch } from "./repoBranches";
-import { currentRepo, currentRepoRoot, focusRepo, useVcs, vcsKindOf } from "./store";
+import { currentRepo, currentRepoRoot, focusRepo, useVcs } from "./store";
 import { openWorktree } from "./openWorktree";
 import { tx } from "@/platform/i18n";
 
@@ -178,11 +176,6 @@ export function branchMenu(
   const rebaseBase = current ?? headCommit?.slice(0, 8);
   const branches = repoBranches ?? useVcs.getState().branches;
   const favoriteItem = favoriteMenuItem(b, run, [repo], repoBranches);
-  // A Subversion line of development: switch to it; nothing to merge, rebase, rename or push.
-  if (vcsKindOf(repo) !== "git") {
-    return b.current ? [favoriteItem] : [{ label: "Switch", run: run(() => checkoutBranch(b)) }, favoriteItem];
-  }
-  const extensionItems = gitBranchContextActions(b, repo ? [repo] : [], done);
   const newWorktree = worktreeMenuItem(b, run);
   // Update Selected acts on every selected local branch, each in its own repository.
   const updating = !!useVcs.getState().remoteBusy;
@@ -228,7 +221,6 @@ export function branchMenu(
       copyBranchNameItem(b.name, selected, done),
       favoriteItem,
       history,
-      ...extensionItems,
     ];
   }
   const items: MenuItem[] = [
@@ -293,7 +285,7 @@ export function branchMenu(
       ),
     },
   );
-  return [...items, ...extensionItems];
+  return items;
 }
 
 /** Tag entries of the Branches popup. */
@@ -375,8 +367,7 @@ export function commonBranchMenu(
   selected: readonly BranchUpdateTarget[] = [],
 ): MenuItem[] {
   // A Git branch: a working copy among the roots takes no part.
-  const roots = all.filter((root) => vcsKindOf(root) === "git");
-  const extensionItems = gitBranchContextActions(b, roots, done);
+  const roots = all;
   const run = (fn: () => unknown) => () => {
     done();
     void fn();
@@ -409,7 +400,6 @@ export function commonBranchMenu(
       { kind: "separator" },
       rename,
       copyBranchNameItem(b.name, selected, done),
-      ...extensionItems,
     ];
   const { heads } = useVcs.getState();
   const selectedHeads = roots.map((root) => heads[root]);
@@ -497,7 +487,7 @@ export function commonBranchMenu(
         run: run(() => deleteBranches(roots.map((repo) => ({ repo, branch: b })))),
       },
     );
-  return [...items, ...extensionItems];
+  return items;
 }
 
 /** `items` acting on repository `root`: it is selected (with its branches loaded) before each entry runs. */
@@ -509,7 +499,7 @@ export function inRepo(root: string, items: MenuItem[]): MenuItem[] {
   return items.map((item): MenuItem => {
     if (item.kind === "separator" || item.kind === "header") return item;
     if (item.kind === "action") {
-      if (item.action === "vcs.copySelectedBranchName" || isGitActionArgument(item.arg)) return item;
+      if (item.action === "vcs.copySelectedBranchName") return item;
       return {
         label: item.label ?? item.action,
         icon: item.icon ?? undefined,

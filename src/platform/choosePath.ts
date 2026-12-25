@@ -1,7 +1,5 @@
 import { isTauri } from "@/platform/ipc";
-import { isRemoteWindow } from "@/platform/remote";
 import type { DialogFilter, SaveDialogOptions } from "@/platform/dialog";
-import { isWebMode } from "@/platform/webBridge";
 
 interface ChoosePathOptions {
   directory: boolean;
@@ -24,11 +22,8 @@ export interface HostPathOptions extends SinglePathOptions {
 type HostChooser = (opts: HostPathOptions) => Promise<string[] | null>;
 let hostChooser: HostChooser | null = null;
 
-const shouldUseHostChooser = () => isRemoteWindow() || isWebMode() || otherMachine;
-
 /**
- * Registers the in-app chooser that browses the remote host (the workbench's, in `inputDialogs`):
- * the desktop's own dialog would show this machine's files.
+ * Registers the in-app chooser (the workbench's, in `inputDialogs`), which picks files and folders alike.
  */
 export function registerHostPathChooser(chooser: HostChooser): () => void {
   hostChooser = chooser;
@@ -37,18 +32,13 @@ export function registerHostPathChooser(chooser: HostChooser): () => void {
   };
 }
 
-/** Every command runs on another machine without a window of its own there (a paired phone). */
-const otherMachine = false;
-
-export const commandsRunElsewhere = () => otherMachine;
-
 /**
- * File / folder chooser for a path on the host this window's commands run on: the desktop's dialog
- * locally, the in-app chooser in a remote or web-server window. Null when cancelled or outside Tauri.
+ * File / folder chooser for a path: the desktop's dialog, or the in-app chooser when it may
+ * pick files and folders alike. Null when cancelled or outside Tauri.
  */
 export async function choosePath(opts: SinglePathOptions, signal?: AbortSignal): Promise<string | null> {
   if (!isTauri() || signal?.aborted) return null;
-  if (opts.allowDirectory || shouldUseHostChooser()) return (await hostChooser?.({ ...opts, signal }))?.[0] ?? null;
+  if (opts.allowDirectory) return (await hostChooser?.({ ...opts, signal }))?.[0] ?? null;
   // Lazy on purpose: loading platform/dialog starts its GTK capability probe at module load.
   const { open } = await import("@/platform/dialog");
   if (signal?.aborted) return null;
@@ -59,7 +49,7 @@ export async function choosePath(opts: SinglePathOptions, signal?: AbortSignal):
 /** Pick multiple existing paths on the project host; with `allowDirectory`, files and folders together. */
 export async function choosePaths(opts: SinglePathOptions): Promise<string[]> {
   if (!isTauri()) return [];
-  if (opts.allowDirectory || shouldUseHostChooser()) return (await hostChooser?.({ ...opts, multiple: true })) ?? [];
+  if (opts.allowDirectory) return (await hostChooser?.({ ...opts, multiple: true })) ?? [];
   const { open } = await import("@/platform/dialog");
   const picked = await open({ ...opts, multiple: true });
   return typeof picked === "string" ? [picked] : (picked ?? []);
@@ -68,8 +58,6 @@ export async function choosePaths(opts: SinglePathOptions): Promise<string[]> {
 /** Choose a destination on the project host and confirm replacement if it exists. */
 export async function chooseSavePath(opts: SaveDialogOptions, signal?: AbortSignal): Promise<string | null> {
   if (signal?.aborted) return null;
-  if (shouldUseHostChooser())
-    return (await hostChooser?.({ ...opts, directory: false, save: true, ...(signal && { signal }) }))?.[0] ?? null;
   const { save } = await import("@/platform/dialog");
   return signal?.aborted ? null : save(opts);
 }

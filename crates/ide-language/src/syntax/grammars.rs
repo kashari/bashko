@@ -43,24 +43,6 @@ macro_rules! outline {
     };
 }
 
-/// `queries/<grammar>/injections.scm`: where the grammar's files embed other languages.
-pub(crate) fn injections(grammar: &str) -> Option<&'static str> {
-    match grammar {
-        "cfml" => Some(include_str!("../../queries/cfml/injections.scm")),
-        _ => None,
-    }
-}
-
-/// Highlights for grammars that have an editor mode of their own, used only for the code they
-/// hold inside another language's files (`<script>` in a template).
-pub(crate) fn embedded_highlights(grammar: &str) -> Option<Highlights> {
-    match grammar {
-        "javascript" => Some(Highlights { query: tree_sitter_javascript::HIGHLIGHT_QUERY, first_wins: true }),
-        "css" => Some(Highlights { query: tree_sitter_css::HIGHLIGHTS_QUERY, first_wins: true }),
-        _ => None,
-    }
-}
-
 const NONE: &[&str] = &[];
 
 pub(crate) static SPECS: &[Spec] = &[

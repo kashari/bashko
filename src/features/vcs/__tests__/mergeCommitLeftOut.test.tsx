@@ -94,7 +94,6 @@ beforeEach(() => {
     root: "/p",
     repo: "/p",
     roots: ["/p"],
-    kinds: { "/p": "git" },
     status: incoming,
     branch: branch("merge"),
     operations: { "/p": "merge" },
@@ -260,7 +259,6 @@ describe("a merge commit with some changes left out", () => {
     const lib = [file("/p/lib/a.txt", "modified"), file("/p/lib/b.txt", "modified")];
     useVcs.setState({
       roots: ["/p", "/p/lib"],
-      kinds: { "/p": "git", "/p/lib": "git" },
       status: [...incoming, ...lib],
       operations: { "/p": "merge" },
     });
@@ -300,20 +298,9 @@ describe("unresolved conflicts", () => {
   it("of a repository that is not committed are no obstacle", async () => {
     useVcs.setState({
       roots: ["/p", "/p/lib"],
-      kinds: { "/p": "git", "/p/lib": "git" },
       status: [conflict, file("/p/lib/a.txt", "modified")],
     });
     expect(await (await startCommit()).result()).toEqual([{ repo: "/p/lib", id: "commit1" }]);
-  });
-
-  it("left unchecked in a Subversion working copy are no obstacle", async () => {
-    useVcs.setState({
-      kinds: { "/p": "subversion" },
-      operations: {},
-      branch: null,
-      status: [file("/p/a.txt", null, "modified"), conflict],
-    });
-    expect(await (await startCommit()).result()).toEqual([{ repo: "/p", id: "commit1" }]);
   });
 
   it("left unchecked do not stop the checks from running on their own", async () => {

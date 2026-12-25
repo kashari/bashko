@@ -1,49 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { usePlatform } from "./platformInfo";
-import { DEFAULT_WORKFLOW, validateVcs, validateWorkflow } from "./workflowSettings";
+import { DEFAULT_WORKFLOW, validateWorkflow } from "./workflowSettings";
 
 describe("validateWorkflow", () => {
-  it("keeps Rearrange code on save off unless switched on", () => {
-    expect(validateWorkflow({}).actionsOnSave).toEqual({ optimizeImports: false, rearrange: false, cleanup: false });
-    expect(validateWorkflow({ actionsOnSave: { rearrange: true } }).actionsOnSave.rearrange).toBe(true);
-    expect(validateWorkflow({ actionsOnSave: { rearrange: "yes" } }).actionsOnSave.rearrange).toBe(false);
-  });
-
-  it("keeps Subversion's interactive mode on unless switched off", () => {
-    expect(validateVcs({}).svn).toEqual({
-      executable: "",
-      interactive: true,
-      useCustomConfigDir: false,
-      configDir: "",
-      branchConfigurations: {},
-    });
-    const svn = {
-      executable: "/opt/svn",
-      interactive: false,
-      useCustomConfigDir: true,
-      configDir: "/tmp/svn",
-      branchConfigurations: {
-        "https://svn.example.com/repos/app": {
-          trunkUrl: "https://svn.example.com/repos/app/trunk",
-          branchLocations: ["https://svn.example.com/repos/app/branches"],
-        },
-      },
-    };
-    expect(validateVcs({ svn }).svn).toEqual(svn);
-    expect(validateVcs({ svn: { interactive: "no" } }).svn.interactive).toBe(true);
-  });
-
-  it("starts Subversion non-interactive on Windows, where svn would ask on a hidden console", () => {
-    const os = usePlatform.getState().os;
-    try {
-      usePlatform.setState({ os: "windows" });
-      expect(validateVcs({}).svn.interactive).toBe(false);
-      expect(validateVcs({ svn: { interactive: true } }).svn.interactive).toBe(true);
-    } finally {
-      usePlatform.setState({ os });
-    }
-  });
-
   it("keeps Git enabled unless switched off", () => {
     const enabled = (value: unknown) => validateWorkflow({ vcs: { git: { enabled: value } } }).vcs.git.enabled;
     expect(enabled(undefined)).toBe(true);
@@ -148,17 +106,6 @@ describe("validateWorkflow", () => {
     expect(inclusion("false")).toBe(true);
   });
 
-  it("keeps Ruff safe fixes on commit opt-in and separate from reformatting", () => {
-    expect(DEFAULT_WORKFLOW.vcs.commit.fixOnCommit).toBe(false);
-    expect(validateWorkflow({ vcs: { commit: { reformat: true } } }).vcs.commit.fixOnCommit).toBe(false);
-    expect(validateWorkflow({ vcs: { commit: { fixOnCommit: true } } }).vcs.commit).toMatchObject({
-      fixOnCommit: true,
-      reformat: false,
-      optimizeImports: false,
-    });
-    expect(validateWorkflow({ vcs: { commit: { fixOnCommit: "true" } } }).vcs.commit.fixOnCommit).toBe(false);
-  });
-
   it("keeps the double-click choice unset until it is made", () => {
     expect(DEFAULT_WORKFLOW.vcs.commit.doubleClickOpensDiff).toBeNull();
     expect(validateWorkflow(undefined).vcs.commit.doubleClickOpensDiff).toBeNull();
@@ -167,104 +114,5 @@ describe("validateWorkflow", () => {
     expect(commit(true)).toBe(true);
     expect(commit(false)).toBe(false);
     expect(commit("yes")).toBeNull();
-  });
-
-  it("defaults Build tool window open/focus and rejects unknown values", () => {
-    expect(DEFAULT_WORKFLOW.build).toEqual({
-      openToolWindow: "onError",
-      focusToolWindow: "never",
-      xcodeIndexBuild: true,
-      javacOptions: "",
-    });
-    expect(
-      validateWorkflow({
-        build: { openToolWindow: "always", focusToolWindow: "always", xcodeIndexBuild: false, javacOptions: "-g" },
-      }).build,
-    ).toEqual({
-      openToolWindow: "always",
-      focusToolWindow: "always",
-      xcodeIndexBuild: false,
-      javacOptions: "-g",
-    });
-    expect(
-      validateWorkflow({ build: { openToolWindow: "sometimes", focusToolWindow: 1, xcodeIndexBuild: "no" } }).build,
-    ).toEqual(DEFAULT_WORKFLOW.build);
-  });
-
-  it("accepts only positive whole MiB values for the resident javac heap", () => {
-    const heap = (javacHeapMb: unknown) => validateWorkflow({ build: { javacHeapMb } }).build.javacHeapMb;
-    expect(heap(4096)).toBe(4096);
-    for (const value of [undefined, null, 0, -1, 1.5, "4096", "4g", Infinity, 2 ** 32]) {
-      expect(heap(value)).toBeUndefined();
-    }
-  });
-
-  it("defaults debugger hotSwapAfterCompile to ask and validates enum options", () => {
-    expect(DEFAULT_WORKFLOW.debugger.hotSwapAfterCompile).toBe("ask");
-    expect(validateWorkflow({ debugger: { hotSwapAfterCompile: "always" } }).debugger.hotSwapAfterCompile).toBe(
-      "always",
-    );
-    expect(validateWorkflow({ debugger: { hotSwapAfterCompile: "never" } }).debugger.hotSwapAfterCompile).toBe("never");
-    expect(validateWorkflow({ debugger: { hotSwapAfterCompile: "invalid" } }).debugger.hotSwapAfterCompile).toBe("ask");
-  });
-
-  it("defaults debugger builtInServerPort to 63342 and clamps to valid unprivileged ports", () => {
-    expect(DEFAULT_WORKFLOW.debugger.builtInServerPort).toBe(63342);
-    expect(validateWorkflow({ debugger: { builtInServerPort: 63341 } }).debugger.builtInServerPort).toBe(63341);
-    expect(validateWorkflow({ debugger: { builtInServerPort: 80 } }).debugger.builtInServerPort).toBe(1024);
-    expect(validateWorkflow({ debugger: { builtInServerPort: 70000 } }).debugger.builtInServerPort).toBe(65535);
-  });
-
-  it("defaults C/C++ debugger paths to empty and accepts absolute and relative paths", () => {
-    const defaults = { gdbExecutable: "", lldbDapExecutable: "" };
-    expect(validateWorkflow({}).debugger.cpp).toEqual(defaults);
-    expect(
-      validateWorkflow({ debugger: { cpp: { gdbExecutable: 14, lldbDapExecutable: null } } }).debugger.cpp,
-    ).toEqual(defaults);
-    const cpp = { gdbExecutable: "tools/gdb-16", lldbDapExecutable: "/opt/LLVM Tools/lldb-dap" };
-    expect(validateWorkflow({ debugger: { cpp } }).debugger.cpp).toEqual(cpp);
-  });
-
-  it("falls back to defaults for missing or malformed values", () => {
-    expect(validateWorkflow(undefined)).toEqual(DEFAULT_WORKFLOW);
-    const v = validateWorkflow({
-      vcs: {
-        historyLimit: -5,
-        git: { updateMethod: "squash", incomingCheck: "never", incomingCheckInterval: 0, largeFileMb: 0 },
-        confirmation: { onPatchCreated: "always" },
-        issueNavigation: [{ pattern: "" }, { pattern: "#(\\d+)", link: "x/$1" }],
-      },
-      console: {
-        bufferKb: 1e12,
-        foldPatterns: ["a", 3, ""],
-        logColors: { enabled: false, error: "#ff0000", warn: 123 },
-      },
-      terminal: { cursorShape: "bar", env: { A: "1", B: 2 }, tabName: "  " },
-      externalTools: [{ name: "Lint", id: "x" }, { name: "" }, { name: "Again", id: "x" }],
-    });
-    expect(v.vcs.historyLimit).toBe(10);
-    expect(v.vcs.git.updateMethod).toBe("merge");
-    expect(v.vcs.git.incomingCheck).toBe("never");
-    expect(v.vcs.git.incomingCheckInterval).toBe(1);
-    expect(v.vcs.git.largeFileMb).toBe(1);
-    expect(v.vcs.issueNavigation).toEqual([{ pattern: "#(\\d+)", link: "x/$1" }]);
-    expect(v.vcs.commit.nonModal).toBe(true);
-    expect(v.vcs.confirmation.onPatchCreated).toBe("ask");
-    expect(v.vcs.shelf.removeApplied).toBe(false);
-    expect(v.console.bufferKb).toBe(1_048_576);
-    expect(v.console.foldPatterns).toEqual(["a"]);
-    expect(v.console.logColors).toEqual({
-      enabled: false,
-      error: "#ff0000",
-      warn: "var(--ansi-yellow)",
-      info: "var(--ansi-green)",
-      debug: "var(--ansi-cyan)",
-      trace: "var(--ansi-magenta)",
-    });
-    expect(v.terminal).toMatchObject({ cursorShape: "bar", env: { A: "1" }, tabName: "Local" });
-    expect(v.externalTools.map((t) => [t.id, t.name])).toEqual([
-      ["x", "Lint"],
-      ["x_", "Again"],
-    ]);
   });
 });

@@ -4,9 +4,7 @@ import { pasteClipboardFiles, readClipboardText } from "@/platform/clipboard";
 import { call, commands, isTauri } from "@/platform/ipc";
 import { ipcPath } from "@/platform/paths";
 import { usePlatform } from "@/platform/platformInfo";
-import { isWebMode } from "@/platform/webBridge";
 import type { LinePasteMode } from "@/platform/editorSettings";
-import { isRemoteWindow } from "@/platform/remote";
 import { isLinewiseClipboardText } from "../clipboardHistory";
 import { IMAGE_FILE, isMarkdown, pasteMarkdownImages, relativeImagePath } from "./markdownImages";
 
@@ -29,7 +27,7 @@ function clipboardFileFormatter(view: EditorView): ((paths: string[]) => string)
   const path = view.state.facet(clipboardDocumentPath);
   // A remote document path and the clipboard's client paths live on different hosts, so only
   // the clipboard's own text can be trusted there.
-  if (!path || isRemoteWindow()) return undefined;
+  if (!path) return undefined;
   if (isMarkdown(path)) {
     return (paths) => paths.map((target) => `[](${relativeImagePath(path, target)})`).join("\n");
   }
@@ -157,7 +155,7 @@ export async function pasteEditorClipboard(view: EditorView) {
   // macOS WebKit asks the user to confirm execCommand("paste") from the editor context menu with a "Paste" callout
   // (the app-menu Edit > Paste is a native paste: selector and never gets here); the
   // backend reads the image (or copied image files) without asking, so text then takes the native path below.
-  const native = markdown && isTauri() && !isWebMode() && usePlatform.getState().os === "macos";
+  const native = markdown && isTauri() && usePlatform.getState().os === "macos";
   try {
     if (native) {
       const paths: string[] = await call(commands.clipboardFileList()).catch(() => []);

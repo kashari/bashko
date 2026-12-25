@@ -8,21 +8,15 @@ import type {
   FetchTagsMode,
   GitAnnotateMovement,
   GitSaveChangesPolicy,
-  HotSwapPolicy,
   StashDiffTarget,
 } from "@/bindings";
 import { call, commands } from "./ipc";
-import { usePlatform } from "./platformInfo";
 import { useProject } from "./project";
-import { DEFAULT_REMOTE, validateRemote, type RemoteSettings } from "./remoteSettings";
 
 export type UpdateMethod = "merge" | "rebase";
 type IncomingCheck = "auto" | "always" | "check" | "never";
-type BuildToolWindowWhen = "always" | "onError" | "never";
 type VcsConfirm = "ask" | "silently" | "never";
 type PatchCreated = "ask" | "no" | "reveal";
-type CursorShape = "block" | "underline" | "bar";
-
 export interface IssueLinkValid {
   pattern: string;
   link: string;
@@ -72,11 +66,6 @@ export interface CommitSettingsValid {
   analyzeCode: boolean;
   postponeSlowChecks: boolean;
   checkTodo: boolean;
-  reformat: boolean;
-  optimizeImports: boolean;
-  cleanup: boolean;
-  /** Apply Ruff's safe lint fixes before composing the commit, independently of formatting. */
-  fixOnCommit: boolean;
   blankLineAfterSubject: boolean;
   limitSubject: boolean;
   subjectLimit: number;
@@ -84,20 +73,8 @@ export interface CommitSettingsValid {
   bodyLimit: number;
   showRightMargin: boolean;
   wrapAtMargin: boolean;
-  /** Plugin before-commit checks turned off (`<plugin id>/<check id>`). */
-  disabledPluginChecks: string[];
   /** Double-click opens the diff (`true`), the source file (`false`), or follows the interface (`null`). */
   doubleClickOpensDiff: boolean | null;
-  /** Team conventions for Generate Commit Message with Agent, added to its prompt. */
-  agentInstructions: string;
-  /** The agent Generate Commit Message with Agent uses; empty follows the latest task's agent. */
-  agent: string;
-  /** That agent's model for commit messages; empty keeps the model the agent would use. */
-  agentModel: string;
-  /** That model's thinking level for commit messages; empty keeps the agent's. */
-  agentEffort: string;
-  /** Show the Generate Commit Message with Agent button above the commit message. */
-  agentButton: boolean;
 }
 
 interface VcsSettingsValid {
@@ -105,8 +82,6 @@ interface VcsSettingsValid {
   createChangelistsAutomatically: boolean;
   /** Off: diffs the user opens show in a separate window. */
   diffAsEditorTab: boolean;
-  /** The plugin whose merge editor resolves conflicts; empty for the built-in one. */
-  mergeEditor: string;
   limitHistory: boolean;
   historyLimit: number;
   git: GitSettingsValid;
@@ -122,80 +97,6 @@ interface VcsSettingsValid {
   issueNavigation: IssueLinkValid[];
   /** Directory Mappings: repository roots excluded from / added to the detected ones. */
   mappings: { excluded: string[]; added: string[] };
-  /** Settings › Version Control › Subversion (`ide-core::workflow_settings::SvnSettings`). */
-  svn: {
-    executable: string;
-    interactive: boolean;
-    useCustomConfigDir: boolean;
-    configDir: string;
-    branchConfigurations: Record<string, SvnBranchConfigValid>;
-  };
-}
-
-export interface SvnBranchConfigValid {
-  trunkUrl: string;
-  branchLocations: string[];
-}
-
-/** Mirrors `ide-core::workflow_settings::LogLevelColors` defaults. */
-export interface LogLevelColorsValid {
-  enabled: boolean;
-  error: string;
-  warn: string;
-  info: string;
-  debug: string;
-  trace: string;
-}
-
-interface BuildSettingsValid {
-  openToolWindow: BuildToolWindowWhen;
-  focusToolWindow: BuildToolWindowWhen;
-  javacHeapMb?: number;
-  /** Build an Xcode project in the background until it has a build log for code insight. */
-  xcodeIndexBuild: boolean;
-  /** Extra javac arguments for projects built from their Project Structure. */
-  javacOptions: string;
-}
-
-interface ConsoleSettingsValid {
-  softWrap: boolean;
-  overrideBuffer: boolean;
-  bufferKb: number;
-  encoding: string;
-  foldPatterns: string[];
-  logColors: LogLevelColorsValid;
-}
-
-interface DebuggerSettingsValid {
-  showOnBreakpoint: boolean;
-  focusAppOnBreakpoint: boolean;
-  hideOnTermination: boolean;
-  variablesOnBreakpoint: boolean;
-  breakpointsAnyFile: boolean;
-  runToCursorInlay: boolean;
-  inlineValues: boolean;
-  sortValues: boolean;
-  liveWatches: boolean;
-  valueTooltip: boolean;
-  valueTooltipOnSelection: boolean;
-  valueTooltipDelay: number;
-  skipLibraryCode: boolean;
-  debugServerPage: boolean;
-  flutterHotReloadOnSave: boolean;
-  hotSwapAfterCompile: HotSwapPolicy;
-  builtInServerPort: number;
-  python: { attachSubprocess: boolean; gevent: boolean };
-  cpp: { gdbExecutable: string; lldbDapExecutable: string };
-}
-
-interface RunSettingsValid {
-  defaultTarget: string;
-  confirmRerun: boolean;
-  confirmTerminate: boolean;
-  showOnStart: boolean;
-  /** New Run/Debug tabs start pinned, so a later run doesn't take their place (IDEA's advanced setting). */
-  pinTabs: boolean;
-  terminationTimeoutMs: number;
 }
 
 /** Tools › External Diff Tools: the program Show Diff in External Tool starts. */
@@ -206,92 +107,9 @@ interface ExternalDiffValid {
   parameters: string;
 }
 
-type TerminalMaxFps = "unlimited" | "60" | "30" | "15" | "10" | "5";
-/** When a title the program sets (OSC 0/2) names the terminal tab, as IDEA's option. */
-type TerminalAppTitle = "running" | "always" | "off";
-
-interface TerminalSettingsValid {
-  startDirectory: string;
-  env: Record<string, string>;
-  shellPath: string;
-  tabName: string;
-  appTitleAsTabName: TerminalAppTitle;
-  keepSshTabName: boolean;
-  audibleBell: boolean;
-  closeOnExit: boolean;
-  mouseReporting: boolean;
-  copyOnSelection: boolean;
-  /** Programs may set the clipboard with OSC 52 (tmux, Neovim, TUIs over SSH); never read it. */
-  osc52Clipboard: boolean;
-  pasteOnMiddleClick: boolean;
-  /** Right-click pastes instead of opening the context menu (Ctrl or Shift + right-click still opens it). */
-  rightClickPaste: boolean;
-  overrideIdeShortcuts: boolean;
-  shellIntegration: boolean;
-  useProjectSdks: boolean;
-  highlightHyperlinks: boolean;
-  runCommandsUsingIde: boolean;
-  optionAsMeta: boolean;
-  escapeToEditor: boolean;
-  cursorShape: CursorShape;
-  cursorBlink: boolean;
-  /**
-   * Cap how often PTY output is painted. `unlimited` writes every chunk;
-   * while the document is hidden a slower floor always applies (#4216).
-   */
-  maxFps: TerminalMaxFps;
-  useEditorFont: boolean;
-  fontFamily: string;
-  fontSize: number;
-  lineHeight: number;
-  fallbackFontFamily: string;
-  columnWidth: number;
-}
-
-interface ActionsOnSaveValid {
-  optimizeImports: boolean;
-  /** Rearrange Code on save (languages that have it). */
-  rearrange: boolean;
-  cleanup: boolean;
-}
-
-interface ExternalToolValid {
-  id: string;
-  name: string;
-  description: string;
-  group: string;
-  enabled: boolean;
-  program: string;
-  arguments: string;
-  workingDirectory: string;
-  synchronizeAfter: boolean;
-  openConsole: boolean;
-}
-
-interface AgentSecurityValid {
-  allowedCommands: string[];
-  blockedCommands: string[];
-}
-
-/** Agents › IDE MCP Server: the Run tool window's agent tabs (`run_command`). */
-interface AgentRunSettingsValid {
-  /** Finished agent tabs shown; older ones go to the archive. */
-  tabLimit: number;
-  /** Archived agent tabs kept; older ones are closed. */
-  archiveLimit: number;
-}
-
-export interface WorkflowSettings extends RemoteSettings {
+export interface WorkflowSettings {
   vcs: VcsSettingsValid;
-  build: BuildSettingsValid;
-  console: ConsoleSettingsValid;
-  debugger: DebuggerSettingsValid;
-  run: RunSettingsValid;
-  terminal: TerminalSettingsValid;
-  actionsOnSave: ActionsOnSaveValid;
-  externalTools: ExternalToolValid[];
   externalDiff: ExternalDiffValid;
-  agentSecurity: AgentSecurityValid;
 }
 
 export const WORKFLOW_LIMITS = {
@@ -299,30 +117,7 @@ export const WORKFLOW_LIMITS = {
   messageLimit: { min: 20, max: 500 },
   largeFileMb: { min: 1, max: 100_000 },
   incomingCheckInterval: { min: 1, max: 1440 },
-  bufferKb: { min: 16, max: 1_048_576 },
-  tooltipDelay: { min: 0, max: 10_000 },
-  terminationTimeoutMs: { min: 0, max: 600_000 },
-  agentTabLimit: { min: 0, max: 1000 },
-  agentArchiveLimit: { min: 0, max: 100_000 },
-  terminalFontSize: { min: 6, max: 72 },
-  terminalLineHeight: { min: 0.5, max: 3 },
-  terminalColumnWidth: { min: 0.5, max: 2 },
-  agentChatFontSize: { min: 6, max: 72 },
-  agentCodeFontSize: { min: 6, max: 72 },
 } as const;
-
-export const DEFAULT_EXTERNAL_TOOL: ExternalToolValid = {
-  id: "",
-  name: "",
-  description: "",
-  group: "External Tools",
-  enabled: true,
-  program: "",
-  arguments: "",
-  workingDirectory: "$ProjectFileDir$",
-  synchronizeAfter: true,
-  openConsole: true,
-};
 
 export const DEFAULT_WORKFLOW: WorkflowSettings = {
   vcs: {
@@ -330,7 +125,6 @@ export const DEFAULT_WORKFLOW: WorkflowSettings = {
     showDirtyDirectories: false,
     createChangelistsAutomatically: false,
     diffAsEditorTab: true,
-    mergeEditor: "",
     limitHistory: true,
     historyLimit: 1000,
     git: {
@@ -370,13 +164,9 @@ export const DEFAULT_WORKFLOW: WorkflowSettings = {
       includeChangesByDefault: true,
       commitAllWhenNothingStaged: true,
       clearInitialMessage: false,
-      analyzeCode: true,
+      analyzeCode: false,
       postponeSlowChecks: true,
       checkTodo: true,
-      reformat: false,
-      optimizeImports: false,
-      cleanup: false,
-      fixOnCommit: false,
       blankLineAfterSubject: true,
       limitSubject: true,
       subjectLimit: 72,
@@ -384,13 +174,7 @@ export const DEFAULT_WORKFLOW: WorkflowSettings = {
       bodyLimit: 72,
       showRightMargin: true,
       wrapAtMargin: false,
-      disabledPluginChecks: [],
       doubleClickOpensDiff: null,
-      agentInstructions: "",
-      agent: "",
-      agentModel: "",
-      agentEffort: "",
-      agentButton: true,
     },
     confirmation: {
       onCreate: "ask",
@@ -402,103 +186,8 @@ export const DEFAULT_WORKFLOW: WorkflowSettings = {
     shelf: { removeApplied: false },
     issueNavigation: [],
     mappings: { excluded: [], added: [] },
-    svn: { executable: "", interactive: true, useCustomConfigDir: false, configDir: "", branchConfigurations: {} },
   },
-  build: {
-    openToolWindow: "onError",
-    focusToolWindow: "never",
-    xcodeIndexBuild: true,
-    javacOptions: "",
-  },
-  console: {
-    softWrap: false,
-    overrideBuffer: true,
-    bufferKb: 1024,
-    encoding: "UTF-8",
-    foldPatterns: [
-      "at java.base/jdk.internal.reflect.",
-      "at java.base/java.lang.reflect.Method.invoke",
-      "at org.junit.",
-      "at node:internal/",
-      "<frozen importlib._bootstrap",
-    ],
-    logColors: {
-      enabled: false,
-      error: "var(--ansi-red)",
-      warn: "var(--ansi-yellow)",
-      info: "var(--ansi-green)",
-      debug: "var(--ansi-cyan)",
-      trace: "var(--ansi-magenta)",
-    },
-  },
-  debugger: {
-    showOnBreakpoint: true,
-    focusAppOnBreakpoint: false,
-    hideOnTermination: false,
-    variablesOnBreakpoint: true,
-    breakpointsAnyFile: false,
-    runToCursorInlay: true,
-    inlineValues: true,
-    sortValues: false,
-    liveWatches: false,
-    valueTooltip: true,
-    valueTooltipOnSelection: true,
-    valueTooltipDelay: 700,
-    skipLibraryCode: true,
-    debugServerPage: false,
-    flutterHotReloadOnSave: true,
-    hotSwapAfterCompile: "ask",
-    builtInServerPort: 63342,
-    cpp: { gdbExecutable: "", lldbDapExecutable: "" },
-    python: { attachSubprocess: true, gevent: false },
-  },
-  run: {
-    defaultTarget: "",
-    confirmRerun: true,
-    confirmTerminate: true,
-    showOnStart: true,
-    pinTabs: false,
-    terminationTimeoutMs: 3000,
-  },
-  terminal: {
-    startDirectory: "",
-    env: {},
-    shellPath: "",
-    tabName: "Local",
-    appTitleAsTabName: "running",
-    keepSshTabName: false,
-    audibleBell: true,
-    closeOnExit: true,
-    mouseReporting: true,
-    copyOnSelection: false,
-    osc52Clipboard: true,
-    pasteOnMiddleClick: true,
-    rightClickPaste: false,
-    overrideIdeShortcuts: true,
-    shellIntegration: true,
-    useProjectSdks: false,
-    highlightHyperlinks: true,
-    runCommandsUsingIde: true,
-    optionAsMeta: false,
-    escapeToEditor: false,
-    cursorShape: "block",
-    cursorBlink: true,
-    maxFps: "unlimited",
-    useEditorFont: true,
-    fontFamily: "JetBrains Mono",
-    fontSize: 13,
-    lineHeight: 1,
-    fallbackFontFamily: "",
-    columnWidth: 1,
-  },
-  actionsOnSave: { optimizeImports: false, rearrange: false, cleanup: false },
-  externalTools: [],
   externalDiff: { enabled: false, path: "", parameters: "%1 %2 %3" },
-  agentSecurity: {
-    allowedCommands: [],
-    blockedCommands: ["rm -rf *", "rm -rf /", "mkfs*", "dd *", ":(){ :|:& };:", "shutdown*", "reboot*"],
-  },
-  ...DEFAULT_REMOTE,
 };
 
 type Obj = Record<string, unknown>;
@@ -507,7 +196,6 @@ const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 /** A boolean the user may leave unset. */
 const tri = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
 const text = (v: unknown, d: string) => (typeof v === "string" ? v : d);
-const nonEmpty = (v: unknown, d: string) => (typeof v === "string" && v.trim() ? v : d);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T =>
   typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : d;
 const num = (v: unknown, d: number, { min, max }: { min: number; max: number }, int = false) => {
@@ -531,7 +219,6 @@ export function validateVcs(raw: unknown): VcsSettingsValid {
     showDirtyDirectories: bool(v.showDirtyDirectories, d.showDirtyDirectories),
     createChangelistsAutomatically: bool(v.createChangelistsAutomatically, d.createChangelistsAutomatically),
     diffAsEditorTab: bool(v.diffAsEditorTab, d.diffAsEditorTab),
-    mergeEditor: text(v.mergeEditor, d.mergeEditor).trim(),
     limitHistory: bool(v.limitHistory, d.limitHistory),
     historyLimit: num(v.historyLimit, d.historyLimit, L.historyLimit, true),
     git: {
@@ -577,10 +264,6 @@ export function validateVcs(raw: unknown): VcsSettingsValid {
       analyzeCode: bool(c.analyzeCode, d.commit.analyzeCode),
       postponeSlowChecks: bool(c.postponeSlowChecks, d.commit.postponeSlowChecks),
       checkTodo: bool(c.checkTodo, d.commit.checkTodo),
-      reformat: bool(c.reformat, d.commit.reformat),
-      optimizeImports: bool(c.optimizeImports, d.commit.optimizeImports),
-      cleanup: bool(c.cleanup, d.commit.cleanup),
-      fixOnCommit: bool(c.fixOnCommit, d.commit.fixOnCommit),
       blankLineAfterSubject: bool(c.blankLineAfterSubject, d.commit.blankLineAfterSubject),
       limitSubject: bool(c.limitSubject, d.commit.limitSubject),
       subjectLimit: num(c.subjectLimit, d.commit.subjectLimit, L.messageLimit, true),
@@ -588,13 +271,7 @@ export function validateVcs(raw: unknown): VcsSettingsValid {
       bodyLimit: num(c.bodyLimit, d.commit.bodyLimit, L.messageLimit, true),
       showRightMargin: bool(c.showRightMargin, d.commit.showRightMargin),
       wrapAtMargin: bool(c.wrapAtMargin, d.commit.wrapAtMargin),
-      disabledPluginChecks: strings(c.disabledPluginChecks, d.commit.disabledPluginChecks),
       doubleClickOpensDiff: tri(c.doubleClickOpensDiff),
-      agentInstructions: text(c.agentInstructions, d.commit.agentInstructions),
-      agent: text(c.agent, d.commit.agent),
-      agentModel: text(c.agentModel, d.commit.agentModel),
-      agentEffort: text(c.agentEffort, d.commit.agentEffort),
-      agentButton: bool(c.agentButton, d.commit.agentButton),
     },
     confirmation: {
       onCreate: oneOf(conf.onCreate, confirm, d.confirmation.onCreate),
@@ -614,119 +291,6 @@ export function validateVcs(raw: unknown): VcsSettingsValid {
       excluded: strings(obj(v.mappings).excluded, d.mappings.excluded),
       added: strings(obj(v.mappings).added, d.mappings.added),
     },
-    svn: {
-      executable: text(obj(v.svn).executable, d.svn.executable),
-      // Off by default on Windows, as the backend's default (svn asks on a hidden console there).
-      interactive: bool(obj(v.svn).interactive, usePlatform.getState().os !== "windows" && d.svn.interactive),
-      useCustomConfigDir: bool(obj(v.svn).useCustomConfigDir, d.svn.useCustomConfigDir),
-      configDir: text(obj(v.svn).configDir, d.svn.configDir),
-      branchConfigurations: Object.fromEntries(
-        Object.entries(obj(obj(v.svn).branchConfigurations))
-          .map(([k, cfg]) => {
-            const c = obj(cfg);
-            return [
-              k.trim(),
-              {
-                trunkUrl: text(c.trunkUrl, "").trim(),
-                branchLocations: strings(c.branchLocations, []).filter((s) => s.trim().length > 0),
-              },
-            ] as const;
-          })
-          .filter(([k]) => k.length > 0),
-      ),
-    },
-  };
-}
-
-/** The optional size is stored as a positive u32, never as free-form JVM arguments. */
-export function javacHeapMb(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 0xffff_ffff ? value : null;
-}
-
-function validateBuild(raw: unknown): BuildSettingsValid {
-  const d = DEFAULT_WORKFLOW.build;
-  const v = obj(raw);
-  const when = ["always", "onError", "never"] as const;
-  return {
-    openToolWindow: oneOf(v.openToolWindow, when, d.openToolWindow),
-    focusToolWindow: oneOf(v.focusToolWindow, when, d.focusToolWindow),
-    javacHeapMb: javacHeapMb(v.javacHeapMb) ?? undefined,
-    xcodeIndexBuild: bool(v.xcodeIndexBuild, d.xcodeIndexBuild),
-    javacOptions: text(v.javacOptions, d.javacOptions),
-  };
-}
-
-function validateConsole(raw: unknown): ConsoleSettingsValid {
-  const d = DEFAULT_WORKFLOW.console;
-  const v = obj(raw);
-  const lc = obj(v.logColors);
-  const dl = d.logColors;
-  return {
-    softWrap: bool(v.softWrap, d.softWrap),
-    overrideBuffer: bool(v.overrideBuffer, d.overrideBuffer),
-    bufferKb: num(v.bufferKb, d.bufferKb, WORKFLOW_LIMITS.bufferKb, true),
-    encoding: nonEmpty(v.encoding, d.encoding),
-    foldPatterns: strings(v.foldPatterns, d.foldPatterns),
-    logColors: {
-      enabled: bool(lc.enabled, dl.enabled),
-      error: nonEmpty(lc.error, dl.error),
-      warn: nonEmpty(lc.warn, dl.warn),
-      info: nonEmpty(lc.info, dl.info),
-      debug: nonEmpty(lc.debug, dl.debug),
-      trace: nonEmpty(lc.trace, dl.trace),
-    },
-  };
-}
-
-function validateDebugger(raw: unknown): DebuggerSettingsValid {
-  const d = DEFAULT_WORKFLOW.debugger;
-  const v = obj(raw);
-  const py = obj(v.python);
-  const cpp = obj(v.cpp);
-  return {
-    showOnBreakpoint: bool(v.showOnBreakpoint, d.showOnBreakpoint),
-    focusAppOnBreakpoint: bool(v.focusAppOnBreakpoint, d.focusAppOnBreakpoint),
-    hideOnTermination: bool(v.hideOnTermination, d.hideOnTermination),
-    variablesOnBreakpoint: bool(v.variablesOnBreakpoint, d.variablesOnBreakpoint),
-    breakpointsAnyFile: bool(v.breakpointsAnyFile, d.breakpointsAnyFile),
-    runToCursorInlay: bool(v.runToCursorInlay, d.runToCursorInlay),
-    inlineValues: bool(v.inlineValues, d.inlineValues),
-    sortValues: bool(v.sortValues, d.sortValues),
-    liveWatches: bool(v.liveWatches, d.liveWatches),
-    valueTooltip: bool(v.valueTooltip, d.valueTooltip),
-    valueTooltipOnSelection: bool(v.valueTooltipOnSelection, d.valueTooltipOnSelection),
-    valueTooltipDelay: num(v.valueTooltipDelay, d.valueTooltipDelay, WORKFLOW_LIMITS.tooltipDelay, true),
-    skipLibraryCode: bool(v.skipLibraryCode, d.skipLibraryCode),
-    debugServerPage: bool(v.debugServerPage, d.debugServerPage),
-    flutterHotReloadOnSave: bool(v.flutterHotReloadOnSave, d.flutterHotReloadOnSave),
-    hotSwapAfterCompile: oneOf(v.hotSwapAfterCompile, ["ask", "always", "never"] as const, d.hotSwapAfterCompile),
-    builtInServerPort: num(v.builtInServerPort, d.builtInServerPort, { min: 1024, max: 65535 }, true),
-    python: {
-      attachSubprocess: bool(py.attachSubprocess, d.python.attachSubprocess),
-      gevent: bool(py.gevent, d.python.gevent),
-    },
-    cpp: {
-      gdbExecutable: text(cpp.gdbExecutable, d.cpp.gdbExecutable),
-      lldbDapExecutable: text(cpp.lldbDapExecutable, d.cpp.lldbDapExecutable),
-    },
-  };
-}
-
-function validateRun(raw: unknown): RunSettingsValid {
-  const d = DEFAULT_WORKFLOW.run;
-  const v = obj(raw);
-  return {
-    defaultTarget: text(v.defaultTarget, ""),
-    confirmRerun: bool(v.confirmRerun, d.confirmRerun),
-    confirmTerminate: bool(v.confirmTerminate, d.confirmTerminate),
-    showOnStart: bool(v.showOnStart, d.showOnStart),
-    pinTabs: bool(v.pinTabs, d.pinTabs),
-    terminationTimeoutMs: num(
-      v.terminationTimeoutMs,
-      d.terminationTimeoutMs,
-      WORKFLOW_LIMITS.terminationTimeoutMs,
-      true,
-    ),
   };
 }
 
@@ -740,117 +304,11 @@ function validateExternalDiff(raw: unknown): ExternalDiffValid {
   };
 }
 
-function validateTerminal(raw: unknown): TerminalSettingsValid {
-  const d = DEFAULT_WORKFLOW.terminal;
-  const v = obj(raw);
-  const env: Record<string, string> = {};
-  for (const [k, val] of Object.entries(obj(v.env))) if (k.trim() && typeof val === "string") env[k] = val;
-  return {
-    startDirectory: text(v.startDirectory, d.startDirectory).trim(),
-    env,
-    shellPath: text(v.shellPath, d.shellPath).trim(),
-    tabName: nonEmpty(v.tabName, d.tabName),
-    appTitleAsTabName: oneOf(v.appTitleAsTabName, ["running", "always", "off"] as const, d.appTitleAsTabName),
-    keepSshTabName: bool(v.keepSshTabName, d.keepSshTabName),
-    audibleBell: bool(v.audibleBell, d.audibleBell),
-    closeOnExit: bool(v.closeOnExit, d.closeOnExit),
-    mouseReporting: bool(v.mouseReporting, d.mouseReporting),
-    copyOnSelection: bool(v.copyOnSelection, d.copyOnSelection),
-    osc52Clipboard: bool(v.osc52Clipboard, d.osc52Clipboard),
-    pasteOnMiddleClick: bool(v.pasteOnMiddleClick, d.pasteOnMiddleClick),
-    rightClickPaste: bool(v.rightClickPaste, d.rightClickPaste),
-    overrideIdeShortcuts: bool(v.overrideIdeShortcuts, d.overrideIdeShortcuts),
-    shellIntegration: bool(v.shellIntegration, d.shellIntegration),
-    useProjectSdks: bool(v.useProjectSdks, d.useProjectSdks),
-    highlightHyperlinks: bool(v.highlightHyperlinks, d.highlightHyperlinks),
-    runCommandsUsingIde: bool(v.runCommandsUsingIde, d.runCommandsUsingIde),
-    optionAsMeta: bool(v.optionAsMeta, d.optionAsMeta),
-    escapeToEditor: bool(v.escapeToEditor, d.escapeToEditor),
-    cursorShape: oneOf(v.cursorShape, ["block", "underline", "bar"] as const, d.cursorShape),
-    cursorBlink: bool(v.cursorBlink, d.cursorBlink),
-    maxFps: oneOf(v.maxFps, ["unlimited", "60", "30", "15", "10", "5"] as const, d.maxFps),
-    useEditorFont: bool(v.useEditorFont, d.useEditorFont),
-    fontFamily: nonEmpty(v.fontFamily, d.fontFamily),
-    fontSize: num(v.fontSize, d.fontSize, WORKFLOW_LIMITS.terminalFontSize),
-    lineHeight: num(v.lineHeight, d.lineHeight, WORKFLOW_LIMITS.terminalLineHeight),
-    fallbackFontFamily: text(v.fallbackFontFamily, d.fallbackFontFamily).trim(),
-    columnWidth: num(v.columnWidth, d.columnWidth, WORKFLOW_LIMITS.terminalColumnWidth),
-  };
-}
-
-function validateActionsOnSave(raw: unknown): ActionsOnSaveValid {
-  const v = obj(raw);
-  const d = DEFAULT_WORKFLOW.actionsOnSave;
-  return {
-    optimizeImports: bool(v.optimizeImports, d.optimizeImports),
-    rearrange: bool(v.rearrange, d.rearrange),
-    cleanup: bool(v.cleanup, d.cleanup),
-  };
-}
-
-function validateExternalTools(raw: unknown): ExternalToolValid[] {
-  if (!Array.isArray(raw)) return [];
-  const d = DEFAULT_EXTERNAL_TOOL;
-  const seen = new Set<string>();
-  const out: ExternalToolValid[] = [];
-  raw.forEach((item, i) => {
-    const t = obj(item);
-    const name = text(t.name, "").trim();
-    if (!name) return;
-    let id = text(t.id, "").trim() || `tool${i + 1}`;
-    while (seen.has(id)) id += "_";
-    seen.add(id);
-    out.push({
-      id,
-      name,
-      description: text(t.description, d.description),
-      group: nonEmpty(t.group, d.group),
-      enabled: bool(t.enabled, d.enabled),
-      program: text(t.program, d.program),
-      arguments: text(t.arguments, d.arguments),
-      workingDirectory: text(t.workingDirectory, d.workingDirectory),
-      synchronizeAfter: bool(t.synchronizeAfter, d.synchronizeAfter),
-      openConsole: bool(t.openConsole, d.openConsole),
-    });
-  });
-  return out;
-}
-
-function validateAgentSecurity(raw: unknown): AgentSecurityValid {
-  const v = obj(raw);
-  const d = DEFAULT_WORKFLOW.agentSecurity;
-  return {
-    allowedCommands: strings(v.allowedCommands, d.allowedCommands),
-    blockedCommands: strings(v.blockedCommands, d.blockedCommands),
-  };
-}
-
-export const DEFAULT_AGENT_RUNS: AgentRunSettingsValid = { tabLimit: 1, archiveLimit: 999 };
-
-/** From `mcpServer` (Agents › IDE MCP Server). */
-export function validateAgentRuns(raw: unknown): AgentRunSettingsValid {
-  const v = obj(raw);
-  const d = DEFAULT_AGENT_RUNS;
-  return {
-    tabLimit: num(v.agentTabLimit, d.tabLimit, WORKFLOW_LIMITS.agentTabLimit, true),
-    archiveLimit: num(v.agentArchiveLimit, d.archiveLimit, WORKFLOW_LIMITS.agentArchiveLimit, true),
-  };
-}
-
 export function validateWorkflow(raw: unknown): WorkflowSettings {
   const root = obj(raw);
   return {
     vcs: validateVcs(root.vcs),
-    build: validateBuild(root.build),
-    console: validateConsole(root.console),
-    debugger: validateDebugger(root.debugger),
-    run: validateRun(root.run),
-    terminal: validateTerminal(root.terminal),
-    actionsOnSave: validateActionsOnSave(root.actionsOnSave),
-    externalTools: validateExternalTools(root.externalTools),
     externalDiff: validateExternalDiff(root.externalDiff),
-    agentSecurity: validateAgentSecurity(root.agentSecurity),
-    ...validateRemote(root),
   };
 }
 
@@ -896,11 +354,11 @@ export function useWorkflowSettings<T>(select: (s: WorkflowSettings) => T): T {
 
 /**
  * Main menu entries (submenu and action ids) left out while Settings › Git › Enable Git integration
- * is off. A project with a working copy of another system (`otherVcs`) keeps the version control menu.
+ * is off.
  */
-export function hiddenMenuEntries(settings: WorkflowSettings = workflowSettings(), otherVcs = false): string[] {
+export function hiddenMenuEntries(settings: WorkflowSettings = workflowSettings()): string[] {
   if (settings.vcs.git.enabled) return [];
-  return otherVcs ? ["vcs.cloneProject"] : ["git", "vcs.cloneProject"];
+  return ["git", "vcs.cloneProject"];
 }
 
 /** Calls `listener` whenever a section changes (deep-compared by JSON), not initially. */

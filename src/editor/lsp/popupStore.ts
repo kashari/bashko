@@ -1,10 +1,8 @@
 /** State of the React popups the LSP editor features open (rendered by `Popups.tsx`). */
 import { create } from "zustand";
 import type { EditorView } from "@codemirror/view";
-import type { CSSProperties } from "react";
 import type { Location, Markup } from "@/bindings";
 import type { MenuItem } from "@/ui";
-import type { WorkspaceEditSummary } from "./workspaceEdit";
 
 export interface PopupPoint {
   x: number;
@@ -47,7 +45,7 @@ export type ListPreview =
   | { kind: "diff"; lines: DiffLine[]; /** Other files the change touches. */ note?: string }
   | { kind: "text"; text: string };
 
-export interface DiffLine {
+interface DiffLine {
   kind: "context" | "added" | "removed" | "gap";
   text: string;
 }
@@ -63,32 +61,7 @@ export interface DocEntry {
   externalUrl?: string;
 }
 
-export interface DefinitionTarget {
-  location: Location;
-  /** Name shown in the switcher (symbol or file name). */
-  name: string;
-  firstLine: number;
-  text: string;
-  language: string | null;
-}
-
-export interface ReformatOptions {
-  selectionOnly: boolean;
-  /** Only the lines changed since the last commit (IDEA's "Only VCS changed text"); not with `selectionOnly`. */
-  changedTextOnly: boolean;
-  optimizeImports: boolean;
-  /** Rearrange entries: class members in arrangement order (whole file only). */
-  rearrange: boolean;
-}
-
 export type LspPopup =
-  | {
-      kind: "importsOnPaste";
-      /** Imports with the same `choice` are candidates for one name: at most one is selected. */
-      imports: { title: string; choice: number | null }[];
-      onApply: (selected: number[]) => void;
-      onClose: () => void;
-    }
   | {
       kind: "doc";
       anchor: PopupPoint;
@@ -102,15 +75,6 @@ export type LspPopup =
       kind: "filePreview";
       path: string;
       anchor: PopupPoint;
-    }
-  | {
-      kind: "definition";
-      anchor: PopupPoint;
-      /** Every target (⌥Space on an overloaded / multiply defined symbol); `index` is shown. */
-      targets: DefinitionTarget[];
-      index: number;
-      themeClasses: string;
-      codeStyle: Pick<CSSProperties, "fontFamily" | "fontSize" | "fontWeight" | "lineHeight" | "tabSize">;
     }
   | {
       kind: "list";
@@ -127,8 +91,6 @@ export type LspPopup =
       compact?: boolean;
       /** More rows are still being looked for (`aria-busy`). */
       busy?: boolean;
-      /** Header pin button (e.g. "Open in Find Tool Window"). */
-      pin?: { label: string; run: () => void };
       /** Side panel for the selected row, fetched lazily; `signal` aborts when the selection moves. */
       preview?: (item: ListPopupItem, signal: AbortSignal) => Promise<ListPreview | null>;
       /** Whether `preview` has anything for the row (default: yes); other rows never open the side panel. */
@@ -138,68 +100,7 @@ export type LspPopup =
       themeClasses?: string;
       /** Runs when the popup goes away (closed, replaced or a row ran). */
       onClose?: () => void;
-    }
-  | {
-      kind: "reformat";
-      title: string;
-      hasSelection: boolean;
-      /** Whether the file has lines changed since the last commit. */
-      hasVcsChanges: boolean;
-      /** Whether the server offers Optimize Imports for the file. */
-      canOptimizeImports: boolean;
-      /** Whether Rearrange Code supports the file's language. */
-      canRearrange: boolean;
-      initial: ReformatOptions;
-      onRun: (options: ReformatOptions) => void;
-    }
-  | {
-      kind: "rename";
-      allowEmpty?: boolean;
-      anchor: PopupPoint;
-      title: string;
-      initial: string;
-      /** Muted line under the input, e.g. that the rename is based on syntax only. */
-      note?: string;
-      /** Name suggestions listed under the input (↑↓ to pick), e.g. for Introduce Variable. */
-      suggestions?: string[];
-      /** Replaces the default "↵ Rename · Esc Cancel" footer. */
-      hint?: string;
-      onSubmit: (name: string) => void;
-    }
-  | {
-      kind: "symbolRename";
-      title: string;
-      initial: string;
-      note?: string;
-      /** Offers "Search in comments and strings" (Python). */
-      commentsOption?: boolean;
-      themeClasses: string;
-      onSubmit: (name: string) => void;
-    }
-  | {
-      kind: "preview";
-      title: string;
-      summary: WorkspaceEditSummary;
-      confirmLabel: string;
-      /** `excluded`: indexes into `textMatches` the user unchecked; `excludedFiles`: paths they unchecked. */
-      onConfirm: (excluded?: ReadonlySet<number>, excludedFiles?: ReadonlySet<string>) => void;
-      /** Comment and string matches of a rename, each with its line and a checkbox to leave it out. */
-      textMatches?: (PreviewOccurrence & { path: string })[];
-      /** Why confirmation is needed (shown as warnings above the changes). */
-      warnings?: string[];
-      /** Individual occurrences with line previews (single-file syntax-based renames). */
-      occurrences?: PreviewOccurrence[];
-      /** The editor theme for a symbol rename and its occurrence snippets. */
-      renameThemeClasses?: string;
     };
-
-export interface PreviewOccurrence {
-  line: number;
-  /** The line's text and the occurrence within it. */
-  text: string;
-  from: number;
-  to: number;
-}
 
 interface PopupState {
   popup: LspPopup | null;
@@ -216,7 +117,7 @@ export function focusPopup() {
 }
 
 function disposed(popup: LspPopup | null) {
-  if (popup?.kind === "list" || popup?.kind === "importsOnPaste") popup.onClose?.();
+  if (popup?.kind === "list") popup.onClose?.();
 }
 
 export function openPopup(popup: LspPopup) {

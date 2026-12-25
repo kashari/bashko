@@ -1,9 +1,7 @@
 /**
- * `@tauri-apps/api/core` as the app imports it (a Vite alias points here):
- * the package itself, except that `invoke` asks the installed route first, so
- * a remote-development window can send commands to its server
- * (platform/remote.ts). `window.__TAURI_INTERNALS__.invoke` is read-only, so
- * this is the one place to hook.
+ * `@tauri-apps/api/core` as the app imports it (a Vite alias points here): the package itself,
+ * except that tests can answer commands themselves. `window.__TAURI_INTERNALS__.invoke` is
+ * read-only, so this is the one place to hook.
  */
 import {
   invoke as invokeRuntime,
@@ -12,34 +10,22 @@ import {
 } from "../../node_modules/@tauri-apps/api/core.js";
 
 export * from "../../node_modules/@tauri-apps/api/core.js";
-/** This process's own Tauri runtime, wherever commands are routed. */
-export { invokeRuntime };
 
-/** Handles `cmd` elsewhere, or returns null to run it in this process. */
-export type InvokeRoute = (cmd: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<unknown> | null;
+/** Answers `cmd` itself, or returns null to send it to the Tauri runtime. */
+type InvokeRoute = (cmd: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<unknown> | null;
 
 let route: InvokeRoute | null = null;
-const machineRoute: InvokeRoute | null = null;
 
-export function setInvokeRoute(next: InvokeRoute | null) {
+/** Tests: answer commands without the Tauri runtime (null removes the route). */
+export function setInvokeRoute(next: InvokeRoute | null): void {
   route = next;
 }
 
-/** Whether even this machine's commands run on a paired backend. */
-export function hasMachineRoute(): boolean {
-  return machineRoute !== null;
-}
-
-/** Runs `cmd` on this machine rather than a remote-development server. */
-export function invokeLocal<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
-  return (machineRoute?.(cmd, args, options) ?? invokeRuntime<T>(cmd, args, options)) as Promise<T>;
-}
-
-/** Whether commands have somewhere to go besides this process's Tauri runtime. */
+/** Whether a test answers commands. */
 export function hasInvokeRoute(): boolean {
   return route !== null;
 }
 
 export function invoke<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
-  return (route?.(cmd, args, options) ?? invokeLocal<T>(cmd, args, options)) as Promise<T>;
+  return (route?.(cmd, args, options) ?? invokeRuntime<T>(cmd, args, options)) as Promise<T>;
 }

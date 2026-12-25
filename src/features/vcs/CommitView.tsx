@@ -33,15 +33,7 @@ import { executeAction } from "@/platform/actions";
 import { fontWeightOf } from "@/platform/editorSettings";
 import { resolveMonoFont } from "@/platform/fonts";
 import { basename, dirname, useProject } from "@/platform/project";
-import { useProjectPresentation } from "@/platform/projectPresentation";
-import { useRemote } from "@/platform/remote";
-import {
-  isTestFile,
-  useDetectedRoots,
-  useEffectiveRoots,
-  useProjectRoots,
-  type AttachedProject,
-} from "@/platform/projectRoots";
+import { isTestFile, useEffectiveRoots, useProjectRoots, type AttachedProject } from "@/platform/projectRoots";
 import {
   Button,
   CHANGES_DRAG,
@@ -77,7 +69,6 @@ import {
   gitMenuItems,
   maybeEditorService,
   menuGroupItems,
-  vcsMenuLabel,
   type EditorInput,
   useMenuSlotItems,
 } from "@/workbench/contributions";
@@ -116,7 +107,6 @@ import {
   STAGE_WITHOUT_CONTENT,
   STASH_SILENTLY,
   TOGGLE_STAGED_REPOSITORIES,
-  hasIndex,
   stagingAreaOn,
   stagingDropPlan,
   statusForCommit,
@@ -176,19 +166,7 @@ import { OperationBanner } from "./operations";
 import { UnavailableReposBanner } from "./UnavailableReposBanner";
 import { runOp } from "./ops";
 import { ShelfPanel, syncShelves, useShelf } from "./shelf";
-import {
-  annotateLabel,
-  existsOnDisk,
-  localChangesMayBeAside,
-  refreshNow,
-  repoOf,
-  useAnyGit,
-  usePerforce,
-  useVcs,
-  vcsKindOf,
-} from "./store";
-import { svnIgnoreSubmenuItems } from "./svnWcOps";
-import { useCommitTargetsGit } from "./commitSelection";
+import { existsOnDisk, localChangesMayBeAside, refreshNow, useVcs } from "./store";
 import { RepoColor } from "./RepoColor";
 import { StashesPanel } from "./StashesPanel";
 import { saveVcsSetting } from "./settingsUi";
@@ -241,9 +219,8 @@ export function useStashTabCounts(available: boolean) {
 /** "Commit" / "Shelf" / "Stash" content tabs; they stand in for the tool window title. */
 export function CommitTabs() {
   const available = useVcs((s) => s.available);
-  const anyGit = useAnyGit();
   // Stash is Git's: without a Git repository the Shelf tab stands alone.
-  const combine = useWorkflowSettings((s) => s.vcs.git.combineStashAndShelf) && anyGit;
+  const combine = useWorkflowSettings((s) => s.vcs.git.combineStashAndShelf);
   const tab = useCommit((s) => s.tab);
   const counts = useStashTabCounts(available);
   return (
@@ -255,7 +232,7 @@ export function CommitTabs() {
       aria-label="Commit"
       items={tabItems([
         { id: "changes", label: "Commit" },
-        ...(available ? stashTabs({ combine, tab, ...counts, noGit: !anyGit }) : []),
+        ...(available ? stashTabs({ combine, tab, ...counts }) : []),
       ])}
     />
   );
@@ -263,8 +240,7 @@ export function CommitTabs() {
 
 export function CommitToolWindow() {
   const available = useVcs((s) => s.available);
-  const anyGit = useAnyGit();
-  const combine = useWorkflowSettings((s) => s.vcs.git.combineStashAndShelf) && anyGit;
+  const combine = useWorkflowSettings((s) => s.vcs.git.combineStashAndShelf);
   const tab = stashTabOf(
     useCommit((s) => s.tab),
     combine,
@@ -280,8 +256,7 @@ export function CommitToolWindow() {
 
 /** The Shelf, Stash or combined "Stashes and Shelves" tab. */
 export function StashContent({ tab, toolWindow = "commit" }: { tab: CommitTab; toolWindow?: "commit" | "git" }) {
-  const anyGit = useAnyGit();
-  const combine = useWorkflowSettings((s) => s.vcs.git.combineStashAndShelf) && anyGit;
+  const combine = useWorkflowSettings((s) => s.vcs.git.combineStashAndShelf);
   const anchor = useToolWindowPanelAnchor(toolWindow, toolWindow === "git" ? "bottom" : "left");
   const orientation = anchor === "bottom" ? "horizontal" : "vertical";
   if (combine)
@@ -453,7 +428,7 @@ export function listMenu(id: string, active: boolean, files: readonly FileStatus
         ]
       : []),
     { kind: "separator" },
-    { label: vcsMenuLabel(paths), submenu: gitMenuItems({ paths, file: count === 1 }) },
+    { label: "Git", submenu: gitMenuItems({ paths, file: count === 1 }) },
   ];
 }
 
@@ -552,8 +527,7 @@ export function nodeMenu(
   }
   const untracked = files.filter((f) => f.unstaged === "untracked");
   const toIgnore = ignoreTargets(nodes, repos);
-  const svnToIgnore = toIgnore.filter((p) => vcsKindOf(repoOf(p)) === "subversion");
-  const gitToIgnore = toIgnore.filter((p) => vcsKindOf(repoOf(p)) !== "subversion");
+  const gitToIgnore = toIgnore.filter(() => true);
   const conflicted = files.filter((f) => f.unstaged === "conflicted");
   // Grouping by staging state without the staging area still separates an Unstaged Changes row
   // from a Staged Changes one; only the former rolls back its working side (#11265).
@@ -629,14 +603,6 @@ export function nodeMenu(
               { kind: "action" as const, action: "vcs.ignoreShared", arg: gitToIgnore, label: ".gitignore" },
               { kind: "action" as const, action: "vcs.ignoreLocal", arg: gitToIgnore, label: ".git/info/exclude" },
             ],
-          },
-        ]
-      : []),
-    ...(svnToIgnore.length
-      ? [
-          {
-            label: "Ignore in Subversion (svn:ignore)",
-            submenu: svnIgnoreSubmenuItems(svnToIgnore),
           },
         ]
       : []),
@@ -739,9 +705,9 @@ export function nodeMenu(
       run: () => void executeAction("vcs.showLog", { path: first?.path }),
     },
     { kind: "action", action: "vcs.localHistory", arg: first?.path },
-    { kind: "action", action: "vcs.annotate", arg: first?.path, label: annotateLabel(first?.path) },
+    { kind: "action", action: "vcs.annotate", arg: first?.path, label: "Annotate with Git Blame" },
     { kind: "separator" },
-    { label: vcsMenuLabel(paths), submenu: gitMenuItems({ paths, file: singleFile }) },
+    { label: "Git", submenu: gitMenuItems({ paths, file: singleFile }) },
     ...(contributed.length ? [{ kind: "separator" as const }, ...contributed] : []),
   ];
 }
@@ -823,16 +789,12 @@ function useCommitChecks() {
   const lists = useChangelists((s) => s.state);
   const staging = useStagingArea();
   const allowCommitAll = useWorkflowSettings((s) => s.vcs.commit.commitAllWhenNothingStaged);
-  // Which roots have an index decides how their files are included.
-  const includeByDefault = useWorkflowSettings((s) => s.vcs.commit.includeChangesByDefault);
-  const kinds = useVcs((s) => s.kinds);
   return useMemo(
     () =>
       dialogList
         ? dialogListChecks(status, root, lists, userChecks, dialogList)
-        : inclusionChecks(status, root, lists, userChecks, staging, allowCommitAll, includeByDefault),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- inclusionChecks reads the kinds from the store
-    [status, root, lists, userChecks, staging, allowCommitAll, includeByDefault, kinds, dialogList],
+        : inclusionChecks(status, root, lists, userChecks, staging, allowCommitAll),
+    [status, root, lists, userChecks, staging, allowCommitAll, dialogList],
   );
 }
 
@@ -847,8 +809,8 @@ export function useIncludedFiles(): readonly FileStatus[] {
   const roots = useVcs((s) => s.roots);
   const scope = useStagedRepositoryScope();
   const excluded = useCommit((s) => s.excludedStagedRepos);
-  const checks = useCommitChecks();
   const includeByDefault = useWorkflowSettings((s) => s.vcs.commit.includeChangesByDefault);
+  const checks = useCommitChecks();
   return useMemo(
     () => planCommit(statusForCommit(status, roots, scope, excluded), checks, includeByDefault).included,
     [status, roots, scope, excluded, checks, includeByDefault],
@@ -997,8 +959,7 @@ export function LocalChangesView() {
  */
 export function ChangesTree(props: ChangesTreeProps) {
   const root = useProject((s) => s.project?.root ?? null);
-  const target = useRemote((s) => s.session?.target ?? null);
-  const storageKey = changeTreeKey(root, props.mode, target);
+  const storageKey = changeTreeKey(root, props.mode);
   return <ChangesTreeContent key={storageKey ?? props.mode} {...props} storageKey={storageKey} />;
 }
 
@@ -1048,7 +1009,6 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
   // With the staging area, files of a root without an index keep their checkboxes (Changes).
   const checkable = (n: ChangeNode) =>
     mode !== "local" && n.group !== "amend" && (checkboxes || (staging && n.group === "changes"));
-  const kinds = useVcs((s) => s.kinds);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(() => new Set(loadCollapsed(storageKey)));
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -1074,9 +1034,7 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
   }, [collapsed, storageKey]);
   const projectRoots = useEffectiveRoots();
   const changeModules = useChangeModules();
-  const detectedRoots = useDetectedRoots();
   const attachedProjects = useProjectRoots((s) => (s.root === projectRoot ? s.attached : EMPTY_ATTACHED));
-  const buildPresentation = useProjectPresentation();
   const roots = useMemo(() => {
     const changes = buildChangeTree(
       shown,
@@ -1091,7 +1049,6 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
       ignored?.files,
       changeModules,
       groupByModule,
-      (path) => hasIndex(path, { roots: repos, kinds }),
     );
     return amended ? [amended, ...changes] : changes;
   }, [
@@ -1108,7 +1065,6 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
     changeModules,
     groupByModule,
     amended,
-    kinds,
   ]);
   const [byKey, parents] = useMemo(() => {
     const m = new Map<string, ChangeNode>();
@@ -1637,9 +1593,7 @@ function ChangesTreeContent({ mode, amended, runner, storageKey }: ChangesTreePr
                             path: n.path,
                             root: projectRoot,
                             roots: projectRoots,
-                            detected: detectedRoots,
                             attached: attachedProjects,
-                            build: buildPresentation,
                             expanded: n.type === "dir" && st.expanded,
                           })
                         : n.type === "dir" && st.expanded
@@ -1747,7 +1701,7 @@ export interface CommitRunner {
  */
 export function useCommitRunner(included: number, onCommitted?: () => void): CommitRunner {
   const amend = useCommit((s) => s.amend);
-  const git = useCommitTargetsGit();
+  const git = true;
   const merging = useVcs((s) => s.branch?.operation === "merge");
   const remoteBusy = useVcs((s) => !!s.remoteBusy);
   const [emptyError, setEmptyError] = useState(false);
@@ -1781,7 +1735,6 @@ export function useCommitRunner(included: number, onCommitted?: () => void): Com
     !busy &&
     !loadingAmend &&
     (!amend || git);
-  // A Subversion commit already is on the server: there is nothing to push.
   return { emptyError, canCommit, canPush: canCommit && git && !remoteBusy, run };
 }
 
@@ -1801,7 +1754,7 @@ export function CommitMessageField({
   /** Take the activation focus only when Commitâ€¦ asked for the message (the Commit window focuses its tree). */
   focusOnRequest?: boolean;
 }) {
-  const git = useCommitTargetsGit();
+  const git = true;
   const message = useCommit((s) => s.message);
   const amend = useCommit((s) => s.amend);
   const focusTick = useCommit((s) => s.focusTick);
@@ -1936,7 +1889,7 @@ export function CommitMessageField({
         ariaControls={completion.listboxId}
         ariaActiveDescendant={completion.activeOptionId}
         spellCheck
-        autoFocus={!focusOnRequest || messageFocus || false}
+        autoFocus={!focusOnRequest || messageFocus}
         onFocus={() => setCommitMessageFocus(getFieldView, true)}
         onBlur={() => {
           completion.onBlur();
@@ -2070,8 +2023,7 @@ function CommitMessageActions() {
 }
 
 /** Label of the Commit button. */
-export function commitLabel(amend: boolean, problems: boolean, all = false, perforce = false): string {
-  if (perforce) return problems ? "Submit Anyway" : "Submit";
+export function commitLabel(amend: boolean, problems: boolean, all = false): string {
   return problems ? "Commit Anyway" : amend ? "Amend Commit" : all ? "Commit All" : "Commit";
 }
 
@@ -2080,8 +2032,7 @@ export const commitAndPushLabel = (amend: boolean) => (amend ? "Amend and Pushâ€
 
 /** The message and the Commit buttons of the Commit tool window. */
 function CommitPanel({ runner }: { runner: CommitRunner }) {
-  const git = useCommitTargetsGit();
-  const perforce = usePerforce();
+  const git = true;
   const amend = useCommit((s) => s.amend);
   const author = useCommit((s) => s.author.trim());
   const authorDate = useCommit((s) => s.authorDate);
@@ -2099,13 +2050,9 @@ function CommitPanel({ runner }: { runner: CommitRunner }) {
   const root = useVcs((s) => s.root);
   const checks = useCommit((s) => s.checks);
   const lists = useChangelists((s) => s.state);
-  const includeByDefault = useWorkflowSettings((s) => s.vcs.commit.includeChangesByDefault);
-  const kinds = useVcs((s) => s.kinds);
-  // Git's Commit All: not when a working copy's file is what was chosen (a mixed project).
   const commitAll = useMemo(
-    () => staging && allowCommitAll && commitsAll(status, root ?? "", lists, checks, allowCommitAll, includeByDefault),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- commitsAll reads the kinds from the store
-    [staging, allowCommitAll, status, root, lists, checks, includeByDefault, kinds],
+    () => staging && allowCommitAll && commitsAll(status, root ?? "", lists, checks, allowCommitAll),
+    [staging, allowCommitAll, status, root, lists, checks],
   );
 
   return (
@@ -2144,7 +2091,7 @@ function CommitPanel({ runner }: { runner: CommitRunner }) {
           onClick={() => void runner.run(false)}
           title={formatBinding(hostBinding("Meta+Enter"))}
         >
-          <T>{commitLabel(amend, blocked, commitAll, perforce)}</T>
+          <T>{commitLabel(amend, blocked, commitAll)}</T>
         </Button>
         {fixup ? (
           <Button
@@ -2158,7 +2105,6 @@ function CommitPanel({ runner }: { runner: CommitRunner }) {
             </span>
           </Button>
         ) : (
-          // A Subversion commit already is on the server: there is nothing to push.
           git && (
             <Button
               className={styles.pushButton}

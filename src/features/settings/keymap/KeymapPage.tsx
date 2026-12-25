@@ -13,7 +13,6 @@ import { useActions, type Action } from "@/platform/actions";
 import { defaultPreset, formatBinding, type Keymap, PRESET_TITLES, PRESETS } from "@/platform/keymap";
 import { shortcutParent } from "@/platform/keymaps/shortcutInheritance";
 import { readDesktopText, writeDesktopText } from "@/platform/desktopFiles";
-import { overlayQuickListActions } from "../quickLists";
 import { notifications } from "@/workbench/contributions";
 import { ask, confirm, showError } from "@/workbench/messages";
 import {
@@ -176,17 +175,12 @@ export function KeymapPage() {
   const [selected, setSelected] = useSetting<string>("keymap", "global");
   const [overrides, setOverrides] = useSetting<Keymap>("keymapOverrides", "global");
   const [customsRaw, setCustoms] = useSetting<CustomKeymaps | undefined>("customKeymaps", "global");
-  const [stagedQuickListsRaw] = useSetting<unknown>("quickLists", "global");
   const customs = useMemo(() => customsRaw ?? {}, [customsRaw]);
   const isCustom = !PRESETS[selected] && !!customs[selected];
   const selectedId = isCustom || PRESETS[selected] ? selected : defaultPreset();
   const draft = useMemo(() => activeDraft(selectedId, overrides ?? {}, customs), [selectedId, overrides, customs]);
   const actionMap = useActions((s) => s.actions);
-  const effectiveActionMap = useMemo(
-    () => overlayQuickListActions(actionMap, stagedQuickListsRaw),
-    [actionMap, stagedQuickListsRaw],
-  );
-  const actions = useMemo(() => [...effectiveActionMap.values()], [effectiveActionMap]);
+  const actions = useMemo(() => [...actionMap.values()], [actionMap]);
 
   const [query, setQuery] = useState("");
   // A Settings search that landed here by action name filters the action tree too.
@@ -244,7 +238,7 @@ export function KeymapPage() {
 
   const inheritedLink = (id: string, lead: boolean) => {
     const parentId = shortcutParent(id, draft.overrides);
-    const parent = parentId && effectiveActionMap.get(parentId);
+    const parent = parentId && actionMap.get(parentId);
     if (!parent) return null;
     const label = tx`Inherited from ${parent.title}`;
     return (
@@ -438,7 +432,7 @@ export function KeymapPage() {
     ];
   };
 
-  const leadAction = lead ? effectiveActionMap.get(lead) : undefined;
+  const leadAction = lead ? actionMap.get(lead) : undefined;
 
   return (
     <div className={styles.page}>

@@ -23,14 +23,14 @@ export interface InspectionOverride {
   options?: Readonly<Record<string, boolean>>;
 }
 
-export type ProfileOverrides = Readonly<Record<string, InspectionOverride>>;
+type ProfileOverrides = Readonly<Record<string, InspectionOverride>>;
 
 interface CustomProfile {
   name: string;
   overrides: ProfileOverrides;
 }
 
-export type CustomProfiles = Readonly<Record<string, CustomProfile>>;
+type CustomProfiles = Readonly<Record<string, CustomProfile>>;
 
 export interface InspectionSettingsValid {
   profile: ProfileId;
@@ -107,14 +107,12 @@ export function validateInspections(raw: unknown): InspectionSettingsValid {
 }
 
 /** Where a profile is stored: its level, and its key among that level's copies (null for the two defaults). */
-export function profileLocation(id: ProfileId): { level: ProfileLevel; key: string | null } {
+function profileLocation(id: ProfileId): { level: ProfileLevel; key: string | null } {
   if (id === "project") return { level: "project", key: null };
   const m = CUSTOM_ID.exec(id);
   if (!m) return { level: "ide", key: null };
   return { level: m[1] as ProfileLevel, key: m[2]! };
 }
-
-export const customProfileId = (level: ProfileLevel, key: string): ProfileId => `${level}:${key}`;
 
 function customOf(s: InspectionSettingsValid, id: ProfileId): CustomProfile | undefined {
   const { level, key } = profileLocation(id);
@@ -139,17 +137,6 @@ function overridesOf(s: InspectionSettingsValid, id: ProfileId): ProfileOverride
   if (id === "default") return s.default;
   if (id === "project") return s.project;
   return customOf(s, id)?.overrides ?? {};
-}
-
-/** A fresh storage key for a copy named `name` among `existing`. */
-export function newProfileKey(name: string, existing: CustomProfiles): string {
-  const slug =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "profile";
-  if (!existing[slug]) return slug;
-  for (let i = 2; ; i++) if (!existing[`${slug}-${i}`]) return `${slug}-${i}`;
 }
 
 // --- inspection identity -----------------------------------------------------
@@ -180,11 +167,11 @@ interface BuiltinInspection {
 }
 
 /** Turned on, the Java language server's compiler reports it (`ide-sdk` `SERIAL_VERSION_INSPECTION`). */
-export const JAVA_SERIAL_VERSION_INSPECTION = "java:missing-serial-version";
+const JAVA_SERIAL_VERSION_INSPECTION = "java:missing-serial-version";
 
 /** Producer key of the Typo inspection's diagnostics. */
 const SPELLING_PRODUCER = "spelling";
-export const SPELLING_INSPECTION = "builtin:spelling";
+const SPELLING_INSPECTION = "builtin:spelling";
 
 /** Syntax errors of the built-in parser, for files no language server checks. */
 export const SYNTAX_ERRORS_PRODUCER = "syntax";
@@ -192,7 +179,7 @@ export const SYNTAX_ERRORS_PRODUCER = "syntax";
 const DEPENDENCY_PRODUCER = "dependency-versions";
 const DEPENDENCY_INSPECTION = "builtin:dependency-versions";
 const PYTHON_REQUIREMENTS_PRODUCER = "python-requirements";
-export const PYTHON_REQUIREMENTS_INSPECTION = "builtin:python-requirements";
+const PYTHON_REQUIREMENTS_INSPECTION = "builtin:python-requirements";
 /** C / C++ prototypes clangd finds no definition for (`editor/lsp/semantic/cpp/unimplemented.ts`). */
 const CPP_UNIMPLEMENTED_PRODUCER = "cpp-unimplemented";
 const CPP_UNIMPLEMENTED_INSPECTION = "builtin:cpp-unimplemented";
@@ -210,7 +197,7 @@ const HTTP_JSON_BODY_INSPECTION = "builtin:http-json-body";
 
 /** Gherkin steps no step definition of the project matches. */
 const CUCUMBER_UNDEFINED_STEP_PRODUCER = "cucumber-undefined-step";
-export const CUCUMBER_UNDEFINED_STEP_INSPECTION = "builtin:cucumber-undefined-step";
+const CUCUMBER_UNDEFINED_STEP_INSPECTION = "builtin:cucumber-undefined-step";
 
 /** Python inheritance checks the IDE computes from its own inheritance graph (no server offers one). */
 const PYTHON_CIRCULAR_BASES_PRODUCER = "python-circular-bases";
@@ -225,14 +212,14 @@ const PYTHON_METHOD_MAY_BE_STATIC_PRODUCER = "python-method-may-be-static";
 const PYTHON_METHOD_MAY_BE_STATIC_INSPECTION = "builtin:python-method-may-be-static";
 
 /** IDEA's Typo options: which parts of source files are checked (plain text always is). */
-export const SPELLING_OPTIONS = {
+const SPELLING_OPTIONS = {
   code: "processCode",
   literals: "processLiterals",
   comments: "processComments",
 } as const;
 
 /** Checks the IDE runs itself (not a language server). */
-export const BUILTIN_INSPECTIONS: readonly BuiltinInspection[] = [
+const BUILTIN_INSPECTIONS: readonly BuiltinInspection[] = [
   {
     id: CONFLICT_MARKERS_INSPECTION,
     producer: CONFLICT_MARKERS_PRODUCER,
@@ -430,30 +417,12 @@ function enabledByDefault(id: string): boolean {
   return BUILTIN_BY_ID.get(id)?.defaultEnabled ?? true;
 }
 
-/** The inspection a diagnostic of `producer` belongs to: its code's own when it has one. */
-export interface InspectionRef {
-  id: string;
-  name: string;
-}
-
-export function diagnosticInspection(producer: string, d: Pick<Diagnostic, "code">): InspectionRef | null {
-  if (!producer) return null;
-  // Producers that publish several inspections (the Python inheritance checks) set each one's id as the code.
-  const own = d.code ? BUILTIN_BY_ID.get(d.code) : undefined;
-  if (own) return { id: own.id, name: own.name };
-  const builtin = BUILTIN_BY_PRODUCER.get(producer);
-  if (builtin && !(builtin.byCode && d.code)) return { id: builtin.id, name: builtin.name };
-  const base = producerInspectionId(producer);
-  const name = builtin?.name ?? producer;
-  return d.code ? { id: codeInspectionId(base, d.code), name: `${name} ${d.code}` } : { id: base, name };
-}
-
 /** Inspection id of everything a producer reports. */
 export function producerInspectionId(producer: string): string {
   return BUILTIN_BY_PRODUCER.get(producer)?.id ?? `lsp:${producer}`;
 }
 
-export const codeInspectionId = (base: string, code: string) => `${base}:${code}`;
+const codeInspectionId = (base: string, code: string) => `${base}:${code}`;
 
 /** Producer of a diagnostic: the reporting server, else the event's producer, else its `source`. */
 function producerOf(d: Diagnostic, fallback?: string): string {
@@ -535,15 +504,6 @@ function current(): { id: ProfileId; value: ProfileOverrides } {
 /** Overrides of the profile in effect. */
 export function inspectionProfile(): ProfileOverrides {
   return current().value;
-}
-
-export function activeProfileId(): ProfileId {
-  return current().id;
-}
-
-/** Validated inspection settings (effective). */
-export function inspectionSettings(): InspectionSettingsValid {
-  return validateInspections(obj(useProject.getState().settings).inspections);
 }
 
 /** Calls `listener` whenever the profile in effect changes (its content, not just identity). */

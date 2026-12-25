@@ -239,43 +239,11 @@ describe("macOS user font resolver", () => {
     };
   }
 
-  it("loads an unavailable family once across primary, fallback and UI, including regular/bold/italic", async () => {
-    const { fonts, invoke, registered, load } = await resolver(false);
-    const family = fonts.monoFontFamily("JetBrainsMono Nerd Font Mono");
-    expect(family).toContain('"Bashko User Font 0", "JetBrainsMono Nerd Font Mono"');
-    fonts.uiFontFamily("jetbrainsmono nerd font mono");
-    fonts.monoFontFamily("Inter", "JetBrainsMono Nerd Font Mono");
-    await fonts.fontsLoaded(family, 14);
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("user_font_data", {
-      family: "JetBrainsMono Nerd Font Mono",
-    });
-    expect(registered.map((f) => f.descriptors)).toEqual([
-      { weight: "400", style: "normal" },
-      { weight: "700", style: "normal" },
-      { weight: "400", style: "italic" },
-    ]);
-    expect(load).toHaveBeenCalledTimes(2);
-  });
-
   it("uses available local/system families without reading font data", async () => {
     const { fonts, invoke } = await resolver(true);
     expect(fonts.uiFontFamily("Menlo")).toBe('"Menlo", var(--ui-platform-fonts, var(--ui-system-fonts))');
     fonts.monoFontFamily("Maple Mono NF CN");
     expect(invoke).not.toHaveBeenCalled();
-  });
-
-  it("loads a UI fallback through the shared macOS user font resolver", async () => {
-    const { fonts, invoke, registered } = await resolver(false);
-    const family = fonts.uiFontFamily("Inter", "Maple Mono NF CN");
-    expect(family).toBe(
-      '"Inter", "Inter Variable", "Bashko User Font 0", "Maple Mono NF CN", var(--ui-platform-fonts, var(--ui-system-fonts))',
-    );
-    expect(fonts.monoFontFamily("Inter", "Maple Mono NF CN")).toContain('"Bashko User Font 0"');
-    await fonts.fontsLoaded(family, 13);
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("user_font_data", {
-      family: "Maple Mono NF CN",
-    });
-    expect(registered).toHaveLength(3);
   });
 
   it("detects user fonts that WKWebView exposes only to connected canvases without loading bytes", async () => {

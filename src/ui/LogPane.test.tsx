@@ -168,17 +168,14 @@ describe("LogPane", () => {
     unmount();
     expect(s.stops.at(0)).toHaveBeenCalled();
   });
-  it("shows ANSI colours and log level colours instead of escape codes", () => {
-    useProject.setState({ settings: { console: { logColors: { enabled: true } } } as never });
+  it("shows ANSI colours instead of escape codes", () => {
     const s = source();
     render(<LogPane start={s.start} sourceKey="a" live ariaLabel="Log" />);
     s.push("\x1b[32mstarted\x1b[0m on port 8080");
-    s.push("2026-11-21 ERROR boom");
     runFrames();
     const log = screen.getByRole("log", { name: "Log" });
     expect(log.textContent).not.toContain("\x1b");
     expect(screen.getByText("started")).toHaveStyle({ color: "var(--ansi-green)" });
-    expect(screen.getByText("2026-11-21 ERROR boom").closest("div")!.style.color).not.toBe("");
   });
 
   it("stops following when scrolled up and follows again from Scroll to End", () => {

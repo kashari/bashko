@@ -16,13 +16,6 @@ describe("NetBeans keymap", () => {
     expect(netbeansWindows["editor.nextTab"]).toEqual(["Ctrl+PageDown"]);
   });
 
-  it("leaves Ctrl+Y to CodeMirror's Redo and moves Delete Line to Ctrl+E", () => {
-    expect(netbeansWindows["code.deleteLine"]).toEqual(["Ctrl+E"]);
-    expect(netbeansWindows["db.deleteRows"]).toEqual(["Alt+Delete"]);
-    const bound = Object.entries(netbeansWindows).flatMap(([, keys]) => keys);
-    expect(bound).not.toContain("Ctrl+Y");
-  });
-
   it("maps the IDEA Delete Line action for imported keymaps", () => {
     expect(IDEA_ACTIONS["EditorDeleteLine"]).toBe("code.deleteLine");
   });

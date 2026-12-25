@@ -47,7 +47,7 @@ pub(crate) fn resolve_addr(addr: &str) -> Result<SocketAddr, LaunchError> {
 }
 
 /// A connection to `addr` if something accepts there right now.
-pub(crate) fn probe(addr: &SocketAddr) -> Option<TcpStream> {
+pub fn probe(addr: &SocketAddr) -> Option<TcpStream> {
     let stream = TcpStream::connect_timeout(addr, PROBE_TIMEOUT).ok()?;
     let _ = stream.set_nodelay(true);
     Some(stream)

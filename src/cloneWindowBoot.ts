@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import { installLocaleSync } from "./features/app/locale";
 import { githubCloneSource } from "./features/github/clone/source";
 import { activateAskpassPrompts } from "./features/vcs/askpass/askpassPrompts";
 import { trackRuntimeSettings } from "./features/settings/runtime";
@@ -12,13 +11,11 @@ import { activateList } from "./windowBoot";
 /** Get from VCS window of project window `parent`: the clone dialog and its sources, no workbench. */
 export function bootCloneWindow(parent: string): ComponentType {
   activateList("clone window", [
-    ["locale", installLocaleSync],
     ["settings", trackRuntimeSettings],
     ["github", () => registerCloneSource(githubCloneSource)],
     ["dialog", () => activateDialogWindow(parent)],
     // A clone's credential prompts: this window stays above its project window.
     ["askpass", activateAskpassPrompts],
-    // Subversion's repository locations and SVN Checkout Options open dialogs of their own.
     ["vcs dialogs", () => registerOverlay({ id: "vcs.dialogs", component: VcsDialogHost })],
     ["launch", activateCloneLaunches],
   ]);

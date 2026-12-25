@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FileEntry, OutlineItem } from "@/bindings";
-import { applyOutline, findNestedSymbol, findOuterSymbol, nestedClasses, nestedClassTree } from "./classNesting";
+import { applyOutline, nestedClasses, nestedClassTree } from "./classNesting";
 
 const OUTER = "/m2/csv.jar!/com/acme/CSV.class";
 const file = (name: string): FileEntry => ({
@@ -62,18 +62,6 @@ describe("nested classes of a library class file", () => {
     expect(fallback!.selection).toEqual({ line: 0, col: 0 });
   });
 
-  it("takes the nested type from the outline symbol kind", () => {
-    const roots = nestedClasses(OUTER, [file("CSV$Builder.class"), file("CSV$Callback.class")]);
-    const iface = outlineItem("Callback", 5);
-    iface.kind = "interface";
-    applyOutline(roots, [outlineItem("CSV", 0, [outlineItem("Builder", 17), iface])], OUTER);
-    expect(roots[0]!.kind).toBe("class");
-    expect(roots[1]!.kind).toBe("interface");
-
-    const map = nestedClassTree(roots, "lib-key");
-    expect(map.get("lib-key")?.map((n) => n.classKind)).toEqual(["class", "interface"]);
-  });
-
   it("creates read-only rows keyed by the outer class", () => {
     const roots = nestedClasses(OUTER, [file("CSV$Builder.class"), file("CSV$Builder$Field.class")]);
     const map = nestedClassTree(roots, "lib-key");
@@ -93,36 +81,5 @@ describe("nested classes of a library class file", () => {
     expect(builder!.classOuterPath).toBe(OUTER);
     expect(builder!.classChain).toEqual(["CSV", "Builder"]);
     expect(tree.get(builder!.key)?.[0]!.classChain).toEqual(["CSV", "Builder", "Field"]);
-  });
-});
-
-describe("finding a nested type in the resolved source outline", () => {
-  it("descends from the outer type through every nested segment", () => {
-    const outline = [outlineItem("CSV", 0, [outlineItem("Builder", 17, [outlineItem("Field", 42)])])];
-    expect(findNestedSymbol(outline, ["CSV", "Builder", "Field"])?.selection_range.start.line).toBe(42);
-    expect(findNestedSymbol(outline, ["CSV", "Builder"])?.selection_range.start.line).toBe(17);
-    expect(findNestedSymbol(outline, ["CSV", "Missing"])).toBeNull();
-  });
-
-  it("also accepts outlines that list the nested type at the top level", () => {
-    const outline = [outlineItem("Builder", 9, [outlineItem("Field", 23)])];
-    expect(findNestedSymbol(outline, ["CSV", "Builder", "Field"])?.selection_range.start.line).toBe(23);
-  });
-
-  it("finds the outer declaration so opening the class resets the caret", () => {
-    const outline = [outlineItem("Builder", 17), outlineItem("CSV", 5, [outlineItem("Builder", 17)])];
-    expect(findOuterSymbol(outline, "CSV")?.selection_range.start.line).toBe(5);
-    // Without a name, the type that owns children is the outer declaration.
-    expect(findOuterSymbol(outline)?.selection_range.start.line).toBe(5);
-    expect(findOuterSymbol([])).toBeNull();
-  });
-
-  it("prefers a type-kind symbol over a same-named method or field", () => {
-    const builder = outlineItem("Builder", 12);
-    const call = outlineItem("Builder", 3);
-    call.kind = "method";
-    expect(
-      findNestedSymbol([outlineItem("CSV", 0, [call, builder])], ["CSV", "Builder"])?.selection_range.start.line,
-    ).toBe(12);
   });
 });

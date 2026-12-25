@@ -67,13 +67,6 @@ export function isProjectMarker(name: string): boolean {
   );
 }
 
-/**
- * Whether a root's file names hold a .NET solution or project, whatever type wins: a .NET
- * solution beside `package.json` (an ASP.NET app with a SPA) still gets the Solution pane.
- */
-export const hasDotnetMarker = (files: ReadonlySet<string>) =>
-  [...files].some((name) => PROJECT_TYPES.dotnet.markers.some((marker) => matches(name, marker)));
-
 /** Every type the file names mark, first hit first (a Tauri root: `cargo` and `node`). */
 export function detectProjectTypes(files: ReadonlySet<string>): ProjectType[] {
   const types: ProjectType[] = [];

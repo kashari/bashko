@@ -63,7 +63,6 @@ import type { RenderedDocMenuContext } from "@/workbench/contributions";
 import { clipboardDocumentPath } from "./clipboard";
 import { hasContent, renderDoc, type DocComment, type DocStyle, type RenderedDoc } from "./docRender";
 import { LINE_INSET } from "./lineInset";
-import { peekRenderedDoc, watchRenderedDoc, type RenderedDocQuery } from "./renderedDocPlugins";
 import { SPACE, spaceWidth } from "./spaceWidth";
 
 /** The editor's language id (`java`, `typescript`…), for services that name the document to plugins. */
@@ -338,7 +337,7 @@ class DocWidget extends WidgetType {
     return Math.max(1, this.style === "block" ? lines - 2 : lines) * ESTIMATED_LINE_HEIGHT;
   }
 
-  override toDOM(view: EditorView): HTMLElement {
+  override toDOM(): HTMLElement {
     const doc = renderCached(this.style, this.text) ?? { description: "", sections: [] };
     const titles = doc.sections.map(sectionTitle);
     const dom = document.createElement("div");
@@ -391,44 +390,7 @@ class DocWidget extends WidgetType {
       content.appendChild(list);
     }
     const html = content.innerHTML;
-    const query: RenderedDocQuery | null =
-      markdownIsLoaded && this.path && this.language
-        ? {
-            path: this.path,
-            language: this.language,
-            style: this.style,
-            start: this.from,
-            end: this.to,
-            text: this.text,
-            html,
-          }
-        : null;
-    const cached = query ? peekRenderedDoc(query) : undefined;
-    dom.innerHTML = cached ?? html;
-    if (query) {
-      const menu: RenderedDocMenuContext = {
-        path: this.path,
-        language: this.language,
-        style: this.style,
-        start: this.from,
-        end: this.to,
-        text: this.text,
-        html,
-        translated: cached != null,
-      };
-      renderedDocElements.set(dom, () => menu);
-      renderedDocStops.set(
-        dom,
-        watchRenderedDoc(query, (next) => {
-          menu.translated = next !== null;
-          const show = next ?? html;
-          if (dom.innerHTML === show) return;
-          dom.innerHTML = show;
-          // The exchanged content can be taller or shorter: let the editor measure it.
-          view.requestMeasure();
-        }),
-      );
-    }
+    dom.innerHTML = html;
     dom.addEventListener("click", (e) => {
       const a = (e.target as Element | null)?.closest?.("a[href]");
       if (!a) return;

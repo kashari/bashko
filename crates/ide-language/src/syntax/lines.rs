@@ -16,7 +16,7 @@ pub(crate) struct LineIndex<'a> {
 }
 
 impl<'a> LineIndex<'a> {
-    pub(crate) fn new(text: &'a str) -> Self {
+    pub fn new(text: &'a str) -> Self {
         let mut starts = Vec::with_capacity(text.len() / 32 + 1);
         starts.push(0);
         starts.extend(memchr_newlines(text.as_bytes()));
@@ -62,7 +62,7 @@ impl<'a> LineIndex<'a> {
         Pos::new(line as u32, (self.utf16_at(byte) - self.utf16_at(start)) as u32)
     }
 
-    pub(crate) fn range(&self, start: usize, end: usize) -> Range {
+    pub fn range(&self, start: usize, end: usize) -> Range {
         Range::new(self.pos(start), self.pos(end))
     }
 
@@ -105,7 +105,7 @@ pub(crate) fn byte_at(text: &str, pos: Pos) -> Option<usize> {
 /// coordinates: the suffix's first line continues `base`'s line, later lines
 /// add the base line. Used to map inline `<script>` region answers (Vue SFC /
 /// HTML) back onto the whole document; positions are 0-based lines / UTF-16 cols.
-pub fn shift_pos(pos: Pos, base: Pos) -> Pos {
+pub(crate) fn shift_pos(pos: Pos, base: Pos) -> Pos {
     if pos.line == 0 { Pos::new(base.line, base.col + pos.col) } else { Pos::new(base.line + pos.line, pos.col) }
 }
 

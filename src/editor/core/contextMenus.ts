@@ -7,15 +7,12 @@ import { writeClipboardText } from "@/platform/clipboard";
 import { pathToCopy } from "@/platform/copyPath";
 import { editorPrefs } from "@/platform/editorSettings";
 import { FILE_COLOR_NAMES, ownFileColor } from "@/platform/fileColors";
-import { canOpenWithSystemApp, canRevealInFileManager, fileManagerName } from "@/platform/fileManager";
+import { canOpenWithSystemApp, fileManagerName } from "@/platform/fileManager";
 import { useFormFactor } from "@/platform/formFactor";
-import { hoverActionsAt } from "@/platform/hoverActions";
-import { call, commands } from "@/platform/ipc";
 import { formatBinding, hostBinding, shortcutLabel } from "@/platform/keymap";
 import { relativePath, useProject } from "@/platform/project";
-import { isVirtualUri } from "@/platform/virtualDocs";
 import { showContextMenu, type MenuItem } from "@/ui";
-import { gitMenuItems, menuGroupItems, useContributions, vcsMenuLabel } from "@/workbench/contributions";
+import { gitMenuItems, menuGroupItems, useContributions } from "@/workbench/contributions";
 import { pasteEditorClipboard } from "./cm/clipboard";
 import { renderedDocAtTarget } from "./cm/renderedDocs";
 import { documentLifecycle } from "./model/customDocuments";
@@ -63,7 +60,7 @@ export function showEditorContextMenu(slot: EditorSlot, e: MouseEvent): void {
     view.dispatch({ selection: EditorSelection.cursor(pos) });
   const hasSel = !view.state.selection.main.empty;
   const caretLine = view.state.doc.lineAt(view.state.selection.main.head).number - 1;
-  const { first, last } = selectedLines(view.state);
+  selectedLines(view.state);
   const renderedDocItems = renderedDoc
     ? menuGroupItems("renderedDoc", {
         paths: [slot.model.path],
@@ -72,28 +69,13 @@ export function showEditorContextMenu(slot: EditorSlot, e: MouseEvent): void {
         renderedDoc,
       })
     : [];
-  const hoverItems: MenuItem[] = hoverActionsAt(slot.model.doc, caretLine).map(({ plugin, action }) => ({
-    label: action.label,
-    verbatim: true,
-    icon: "run",
-    run: () =>
-      void call(
-        commands.lspExecuteCommand(slot.model.doc, {
-          title: action.tooltip ?? action.label,
-          command: `openidea.plugin-language:${plugin}:${action.command}`,
-          arguments: [JSON.stringify(action.argument)],
-        }),
-      ).catch(console.warn),
-  }));
   const copyPasteSpecialItems = menuGroupItems("copyPasteSpecial", {
     paths: [slot.model.path],
     text: view.state.doc.toString(),
     line: caretLine,
   });
   const items: MenuItem[] = [
-    { kind: "action", action: "code.showIntentions", label: "Show Context Actions", icon: "bulb" },
     ...(renderedDocItems.length ? ([{ kind: "separator" }, ...renderedDocItems] as MenuItem[]) : []),
-    ...(hoverItems.length ? ([{ kind: "separator" }, ...hoverItems] as MenuItem[]) : []),
     { kind: "separator" },
     // Like IDEA, Cut / Copy only with a selection.
     ...((hasSel
@@ -133,17 +115,6 @@ export function showEditorContextMenu(slot: EditorSlot, e: MouseEvent): void {
         { kind: "action", action: "editor.copyPathWithLineNumber" },
         { kind: "action", action: "editor.copyAbsolutePathWithLineNumber" },
         { kind: "action", action: "editor.copyReference" },
-        // A virtual document's `path` is not a file to point an agent at.
-        ...(slot.model.virtual || isVirtualUri(slot.model.path)
-          ? []
-          : ([
-              {
-                kind: "action",
-                action: "agents.copyAgentReference",
-                label: "Copy Agent Reference",
-                arg: [{ path: slot.model.path, lines: hasSel ? { from: first, to: last } : undefined }],
-              },
-            ] as MenuItem[])),
         // As in IDEA: only the format Rich-Text Copy doesn't already give; rich text takes one selection.
         ...(!hasSel
           ? []
@@ -160,26 +131,8 @@ export function showEditorContextMenu(slot: EditorSlot, e: MouseEvent): void {
     { kind: "action", action: "editor.toggleColumnSelection", label: "Column Selection Mode" },
     { kind: "separator" },
     ...(hasSel && useProject.getState().project ? [{ kind: "action" as const, action: "find.inPath" }] : []),
-    { kind: "action", action: "find.usages", label: "Find Usages" },
-    // IDEA's editor popup: secondary commands live in submenus.
-    {
-      label: "Go To",
-      submenu: [
-        { kind: "action", action: "navigate.declaration", label: "Declaration or Usages" },
-        { kind: "action", action: "navigate.implementation", label: "Implementation(s)" },
-        { kind: "action", action: "navigate.typeDeclaration", label: "Type Declaration" },
-        ...(/^(java|type)script(react)?$/.test(slot.model.getMeta()?.language ?? "")
-          ? [{ kind: "action" as const, action: "navigate.sourceDefinition", label: "Source Definition" }]
-          : []),
-        { kind: "action", action: "navigate.superMethod", label: "Super Method" },
-        { kind: "action", action: "navigate.relatedSymbol", label: "Related Symbol…" },
-        { kind: "action", action: "navigate.gotoTest", label: "Test" },
-        { kind: "separator" },
-        { kind: "action", action: "navigate.callHierarchy", label: "Call Hierarchy" },
-        { kind: "action", action: "navigate.typeHierarchy", label: "Type Hierarchy" },
-        { kind: "action", action: "navigate.methodHierarchy", label: "Method Hierarchy" },
-      ],
-    },
+    { kind: "action", action: "navigate.declaration" },
+    { kind: "action", action: "code.quickDocumentation" },
     { kind: "separator" },
     {
       label: "Folding",
@@ -193,29 +146,6 @@ export function showEditorContextMenu(slot: EditorSlot, e: MouseEvent): void {
       ],
     },
     { kind: "separator" },
-    { kind: "action", action: "refactor.rename", label: "Rename…" },
-    {
-      label: "Refactor",
-      submenu: [
-        { kind: "action", action: "refactor.thisMenu", label: "Refactor This…" },
-        { kind: "separator" },
-        { kind: "action", action: "refactor.move" },
-        { kind: "action", action: "refactor.changeSignature" },
-        { kind: "action", action: "refactor.extractVariable" },
-        { kind: "action", action: "refactor.extractConstant" },
-        { kind: "action", action: "refactor.extractMethod" },
-        { kind: "action", action: "refactor.extractInterface" },
-        { kind: "action", action: "refactor.extractTypeAlias" },
-        { kind: "action", action: "refactor.inline" },
-        { kind: "action", action: "refactor.pullMembersUp" },
-        { kind: "action", action: "refactor.pushMembersDown" },
-        { kind: "separator" },
-        { kind: "action", action: "refactor.safeDelete" },
-      ],
-    },
-    { kind: "action", action: "code.generate", label: "Generate…" },
-    { kind: "separator" },
-    // Contributed groups (Run / Debug '…', More Run/Debug).
     ...menuGroupItems("editor", {
       paths: [slot.model.path],
       text: view.state.doc.toString(),
@@ -233,7 +163,7 @@ export function showEditorContextMenu(slot: EditorSlot, e: MouseEvent): void {
           { kind: "separator" },
           localHistoryMenu(slot.model.path, true),
           {
-            label: vcsMenuLabel([slot.model.path]),
+            label: "Git",
             submenu: gitMenuItems({ paths: [slot.model.path], file: true, ignore: true, editorSelection: true }),
           },
           { kind: "separator" },
@@ -252,7 +182,7 @@ export function showEditorContextMenu(slot: EditorSlot, e: MouseEvent): void {
         ] as MenuItem[])),
   ];
   const phone = useFormFactor.getState().formFactor === "phone";
-  showContextMenu(e, phone ? phoneEditorMenu(slot, view, hoverItems, caretLine) : items);
+  showContextMenu(e, phone ? phoneEditorMenu(slot, view, caretLine) : items);
 }
 
 /** Context menu of a tab (IDEA's EditorTabPopupMenu). */
@@ -377,9 +307,7 @@ export function buildTabContextMenu(host: TabMenuHost, paneId: string, tab: Tab)
           { kind: "separator" },
           localHistoryMenu(path),
           ...(inProject
-            ? ([
-                { label: vcsMenuLabel([path]), submenu: gitMenuItems({ paths: [path], file: true, ignore: true }) },
-              ] as MenuItem[])
+            ? ([{ label: "Git", submenu: gitMenuItems({ paths: [path], file: true, ignore: true }) }] as MenuItem[])
             : []),
           { kind: "separator" },
           { kind: "action", action: "diff.compareWith", arg: path, label: "Compare With…" },
@@ -452,9 +380,7 @@ function openInMenu(path: string, lines?: { line: number; endLine?: number }): M
     label: "Open In",
     submenu: [
       { kind: "action", action: "navigate.selectIn", arg: { path }, label: "Project View" },
-      ...(canRevealInFileManager()
-        ? [{ kind: "action" as const, action: "project.revealInFinder", arg: path, label: fileManagerName() }]
-        : []),
+      { kind: "action" as const, action: "project.revealInFinder", arg: path, label: fileManagerName() },
       ...(canOpenWithSystemApp()
         ? [
             {
@@ -465,7 +391,6 @@ function openInMenu(path: string, lines?: { line: number; endLine?: number }): M
             },
           ]
         : []),
-      { kind: "action", action: "project.openInTerminal", arg: path, label: "Terminal" },
       { kind: "separator" },
       ...menuGroupItems("openIn", { paths: [path], ...lines }),
     ],
@@ -496,23 +421,13 @@ function localHistoryMenu(path: string, selection = false): MenuItem {
  * navigation, clipboard, rename, run/VCS). The desktop's nested submenus (Folding, Refactor,
  * Rename, comparing, opening elsewhere) is left to the desktop.
  */
-function phoneEditorMenu(
-  slot: EditorSlot,
-  view: NonNullable<EditorSlot["view"]>,
-  hoverItems: MenuItem[],
-  caretLine: number,
-): MenuItem[] {
+function phoneEditorMenu(slot: EditorSlot, view: NonNullable<EditorSlot["view"]>, caretLine: number): MenuItem[] {
   const hasSel = !view.state.selection.main.empty;
   const editing = !view.state.readOnly;
   return [
-    { kind: "action", action: "code.showIntentions", label: "Show Context Actions", icon: "bulb" },
     { kind: "action", action: "code.quickDocumentation" },
-    ...(hoverItems.length ? ([{ kind: "separator" }, ...hoverItems] as MenuItem[]) : []),
     { kind: "separator" },
-    { kind: "action", action: "navigate.declaration", label: "Go to Declaration or Usages" },
-    { kind: "action", action: "navigate.implementation", label: "Go to Implementation(s)" },
-    { kind: "action", action: "navigate.typeDeclaration", label: "Go to Type Declaration" },
-    { kind: "action", action: "find.usages", label: "Find Usages" },
+    { kind: "action", action: "navigate.declaration" },
     { kind: "separator" },
     ...((hasSel
       ? [
@@ -524,15 +439,13 @@ function phoneEditorMenu(
     slot.model.virtual
       ? { label: "Copy Reference", run: () => void writeClipboardText(slot.model.path) }
       : { kind: "action", action: "editor.copyReference" },
-    { kind: "separator" },
-    { kind: "action", action: "refactor.rename", label: "Rename…" },
     ...menuGroupItems("editor", { paths: [slot.model.path], text: view.state.doc.toString(), line: caretLine }),
     ...(slot.model.virtual
       ? []
       : ([
           { kind: "separator" },
           {
-            label: vcsMenuLabel([slot.model.path]),
+            label: "Git",
             submenu: gitMenuItems({ paths: [slot.model.path], file: true, ignore: true, editorSelection: true }),
           },
         ] as MenuItem[])),

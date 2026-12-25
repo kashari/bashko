@@ -23,8 +23,3 @@
 .gatedOff {
   opacity: 0.5;
 }
-
-.durationAmount {
-  width: 12ch;
-  font-variant-numeric: tabular-nums;
-}

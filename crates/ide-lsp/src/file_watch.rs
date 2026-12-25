@@ -54,7 +54,7 @@ impl Globs {
 
 /// A server's registrations, by registration id.
 #[derive(Default)]
-pub struct FileWatchers(BTreeMap<String, Vec<Watchers>>);
+pub(crate) struct FileWatchers(BTreeMap<String, Vec<Watchers>>);
 
 impl FileWatchers {
     pub fn register(&mut self, id: &str, options: Option<&Value>) {
@@ -123,7 +123,7 @@ impl FileWatchers {
         self.0.insert(id.to_owned(), watchers);
     }
 
-    pub fn unregister(&mut self, id: &str) {
+    pub(crate) fn unregister(&mut self, id: &str) {
         self.0.remove(id);
     }
 
@@ -132,7 +132,7 @@ impl FileWatchers {
     }
 
     /// Whether a server rooted at `root` wants to hear of `change` to `path`.
-    pub fn wants(&self, root: &Path, path: &Path, change: Change) -> bool {
+    pub(crate) fn wants(&self, root: &Path, path: &Path, change: Change) -> bool {
         self.0.values().flatten().any(|w| {
             if w.kind & change.kind_bit() == 0 {
                 return false;

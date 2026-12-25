@@ -88,7 +88,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useI18n.setState({ locale: "en", texts: {} });
   useProject.setState({ settings: {} });
-  useVcs.setState({ available: true, root: "/repo", repo: "/repo", roots: ["/repo"], kinds: {} });
+  useVcs.setState({ available: true, root: "/repo", repo: "/repo", roots: ["/repo"] });
   mocks.blame.mockResolvedValue({ status: "ok", data: lines });
   mocks.log.mockResolvedValue({ status: "ok", data: [fullCommit] });
 });
@@ -102,33 +102,11 @@ afterEach(() => {
 });
 
 describe("git blame gutter and commit popup", () => {
-  it("opens the SVN log for the annotated file in a mixed workspace", async () => {
-    const path = "/workspace/projA/MainA.java";
-    useVcs.setState({
-      repo: "/workspace/git",
-      roots: ["/workspace/git", "/workspace/projA", "/workspace/projB"],
-      kinds: { "/workspace/projA": "subversion", "/workspace/projB": "subversion" },
-    });
-    mocks.blame.mockResolvedValue({ status: "ok", data: [{ ...lines[0], commit: "28" }] });
-    view = new EditorView({
-      parent: document.body,
-      state: EditorState.create({ doc: "line", extensions: [blameSlot()] }),
-    });
-    await toggleAnnotations(view, path);
-    fireEvent.contextMenu(view.dom.querySelector("[data-commit='28']")!);
-    const items = mocks.menu.mock.calls[0]![1] as { label?: string; run?: () => void }[];
-    const reveal = items.find((item) => item.label === "Show Revision in SVN Log");
-    expect(reveal).toBeDefined();
-    reveal!.run!();
-    expect(mocks.action).toHaveBeenCalledWith("vcs.showCommit", { id: "28", path, file: path });
-  });
-
   it("keeps the older SVN line's metadata if the log returns a different revision", async () => {
     const path = "/workspace/projB/MainB.java";
     useVcs.setState({
       repo: "/workspace/projB",
       roots: ["/workspace/projB"],
-      kinds: { "/workspace/projB": "subversion" },
     });
     const older = { commit: "28", author: "Alice", timeMs: Date.UTC(2025, 10, 2), summary: "Initial version" };
     mocks.blame.mockResolvedValue({ status: "ok", data: [older] });
@@ -392,26 +370,6 @@ describe("git blame gutter and commit popup", () => {
       expect(current(historical)).toEqual([otherSha]);
     } finally {
       historical.destroy();
-    }
-  });
-
-  it("offers no Ignore This Commit in a Subversion working copy, which has no list of revisions to skip (Review #2)", async () => {
-    useVcs.setState({ kinds: { "/repo": "subversion" } });
-    try {
-      view = new EditorView({
-        parent: document.body,
-        state: EditorState.create({ doc: "first\nsecond\nthird", extensions: [blameSlot()] }),
-      });
-      await toggleAnnotations(view, "/repo/src/main.py");
-      const firstLine = [...view.dom.querySelectorAll<HTMLElement>(".cm-vcs-blame .cm-gutterElement")].find((el) =>
-        el.querySelector(`[data-commit="${sha}"]`),
-      )!;
-      fireEvent.contextMenu(firstLine);
-      const labels = (mocks.menu.mock.calls[0]![1] as { label?: string }[]).map((i) => i.label);
-      expect(labels).toContain("Annotate Revision");
-      expect(labels).not.toContain("Ignore This Commit");
-    } finally {
-      useVcs.setState({ kinds: {} });
     }
   });
 

@@ -6,7 +6,7 @@
  */
 
 import { FontPicker } from "../components/FontPicker";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { useFormFactor } from "@/platform/formFactor";
 import { shortcutLabel } from "@/platform/keymap";
@@ -32,29 +32,19 @@ import { readAppIcon } from "../appIcon";
 import { appIconChanged, bundledLogo, useCustomAppIcon } from "@/platform/appIcon";
 import { ACCENT_PRESETS, LIMITS, type ThemeId } from "../model/schema";
 import type { PageSpec } from "./spec";
-import { HTTP_PROXY_PAGE } from "./httpProxy";
 import styles from "./Behavior.module.css";
 import { useT, useTx } from "@/platform/i18n";
-import {
-  BUILTIN_THEMES,
-  useContributedIconThemes,
-  useContributedSchemes,
-  useContributedThemes,
-} from "@/platform/themes";
+import { BUILTIN_THEMES, useContributedSchemes } from "@/platform/themes";
 import {
   currentThemeChoice,
-  originDetail,
-  prefersLight,
   previewTheme,
-  resolveThemeChoice,
   schemeSelectOptions,
-  subscribeScheme,
   themeSelectOptions,
   useThemeChoices,
 } from "@/workbench/theme";
 import { themePreview } from "@/workbench/quickSwitch";
 import { selectPage } from "../model/staging";
-import { effectiveBackgroundImage, effectiveGlass, type GlassSettingsValid } from "../model/behaviorSchema";
+import { effectiveGlass, type GlassSettingsValid } from "../model/behaviorSchema";
 
 const BUILTIN_THEME_LABELS = BUILTIN_THEMES.map((t) => t.label);
 
@@ -187,28 +177,6 @@ function ColorSchemeRow() {
     <Indented>
       <Row label="Editor color scheme">
         <Select value={scheme} options={options} onChange={setScheme} aria-label="Editor color scheme" />
-      </Row>
-    </Indented>
-  );
-}
-
-/** Plugins' file icon themes; the row shows once one is installed (or still selected). */
-function FileIconThemeRow() {
-  const [value, setValue] = useSetting<string>("appearance.fileIconTheme");
-  const themes = useContributedIconThemes((s) => s.themes);
-  if (!themes.length && !value) return null;
-  const options: SelectOption[] = [
-    { value: "", label: "Default" },
-    ...[...themes]
-      .sort((a, b) => a.label.localeCompare(b.label))
-      .map((t) => ({ value: t.id, label: t.label, detail: originDetail(t) })),
-  ];
-  if (value && !themes.some((t) => t.id === value))
-    options.push({ value, label: value.slice(value.indexOf("/") + 1), detail: "Plugin not enabled" });
-  return (
-    <Indented>
-      <Row label="File icon theme">
-        <Select value={value ?? ""} options={options} onChange={setValue} aria-label="File icon theme" />
       </Row>
     </Indented>
   );
@@ -549,11 +517,7 @@ const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "av
 function BackgroundImageRows() {
   const [bg, setBg] = useSetting<BackgroundImageValid>("appearance.backgroundImage");
   const set = (patch: Partial<BackgroundImageValid>) => setBg({ ...bg, ...patch });
-  // Without an image of the user's own, the selected theme's shows, with its own opacity, fill and anchor.
-  const themeId = useStagedThemeChoice();
-  const theme = useContributedThemes((s) => s.themes.find((t) => t.id === themeId));
-  const fromTheme = !bg.path && !!theme?.backgroundImage;
-  const image = effectiveBackgroundImage(bg, theme?.backgroundImage);
+  const image = bg;
   const id = useId();
   const tr = useTx();
   const [preview, setPreview] = useState<{ path: string; url?: string; error?: string } | null>(null);
@@ -570,7 +534,6 @@ function BackgroundImageRows() {
     };
   }, [image.path]);
   const shown = preview?.path === image.path ? preview : null;
-  const name = theme?.label ?? "";
   const browse = async () => {
     const { open } = await import("@/platform/dialog");
     const picked = await open({
@@ -583,11 +546,7 @@ function BackgroundImageRows() {
     if (path) set({ path });
   };
   const off = !image.path;
-  const hint = shown?.error
-    ? tr`Cannot load the image: ${shown.error}`
-    : fromTheme
-      ? tr("Choose an image to use your own instead")
-      : undefined;
+  const hint = shown?.error ? tr`Cannot load the image: ${shown.error}` : undefined;
   return (
     <>
       <Row label="Image" htmlFor={id} hint={hint}>
@@ -595,7 +554,7 @@ function BackgroundImageRows() {
           id={id}
           className={styles.pathInput}
           value={bg.path}
-          placeholder={fromTheme ? tr`From the theme ${name}` : tr("None")}
+          placeholder={tr("None")}
           onChange={(e) => set({ path: e.target.value })}
         />
         <IconButton
@@ -616,7 +575,7 @@ function BackgroundImageRows() {
             max={100}
             integer
             unit="%"
-            disabled={off || fromTheme}
+            disabled={off}
             aria-label="Opacity"
             onChange={(opacity) => set({ opacity })}
           />
@@ -625,7 +584,7 @@ function BackgroundImageRows() {
           <Select
             value={image.fill}
             options={FILL_OPTIONS}
-            disabled={off || fromTheme}
+            disabled={off}
             onChange={(fill) => set({ fill })}
             aria-label="Fill"
           />
@@ -634,7 +593,7 @@ function BackgroundImageRows() {
           <Select
             value={image.anchor}
             options={ANCHOR_OPTIONS}
-            disabled={off || fromTheme}
+            disabled={off}
             onChange={(anchor) => set({ anchor })}
             aria-label="Anchor"
           />
@@ -712,23 +671,11 @@ function AppIconRow() {
   );
 }
 
-/** The theme the staged settings select, as `currentThemeChoice` resolves the applied ones. */
-function useStagedThemeChoice() {
-  const [theme] = useSetting<string>("appearance.theme");
-  const [syncWithOs] = useSetting<boolean>("appearance.syncWithOs");
-  const [preferredLightTheme] = useSetting<string>("appearance.preferredLightTheme");
-  const [preferredDarkTheme] = useSetting<string>("appearance.preferredDarkTheme");
-  const systemLight = useSyncExternalStore(subscribeScheme, prefersLight, () => false);
-  return resolveThemeChoice({ theme, syncWithOs, preferredLightTheme, preferredDarkTheme }, systemLight);
-}
-
 /** Appearance › Background Image › Glass: translucent, blurred surfaces over the image. */
 function GlassRows({ disabled }: { disabled: boolean }) {
-  // Unset (`null`), the selected theme's glass applies; the first edit makes it the user's own.
+  // Unset (`null`), glass is off.
   const [own, setGlass] = useSetting<GlassSettingsValid | null>("appearance.glass");
-  const themeId = useStagedThemeChoice();
-  const themeGlass = useContributedThemes((s) => s.themes.find((t) => t.id === themeId)?.glass);
-  const glass = effectiveGlass(own, themeGlass);
+  const glass = effectiveGlass(own);
   const set = (patch: Partial<GlassSettingsValid>) => setGlass({ ...glass, ...patch });
   const off = disabled || !glass.enabled;
   const percent = (label: string, value: number, min: number, max: number, apply: (v: number) => void) => (
@@ -749,11 +696,7 @@ function GlassRows({ disabled }: { disabled: boolean }) {
     <>
       <Toggle
         label="Glass surfaces"
-        hint={
-          disabled && themeGlass?.enabled
-            ? "The theme uses glass surfaces: choose an image to show them"
-            : "Tool windows, the editor, menus and dialogs let the image show through, blurred"
-        }
+        hint={"Tool windows, the editor, menus and dialogs let the image show through, blurred"}
         checked={glass.enabled}
         disabled={disabled}
         onChange={(enabled) => set({ enabled })}
@@ -774,21 +717,6 @@ function GlassRows({ disabled }: { disabled: boolean }) {
           />
         </Row>
         {percent("Saturation", glass.saturation, 100, 300, (saturation) => set({ saturation }))}
-        {themeGlass && own && (
-          <div>
-            <Button
-              size="small"
-              onClick={(e) => {
-                // The button goes away: keep focus in the group, on the Glass surfaces checkbox above it.
-                const group = e.currentTarget.parentElement?.parentElement;
-                group?.previousElementSibling?.querySelector<HTMLInputElement>("input")?.focus();
-                setGlass(null);
-              }}
-            >
-              Use theme defaults
-            </Button>
-          </div>
-        )}
       </Indented>
     </>
   );
@@ -875,12 +803,6 @@ export const BEHAVIOR_PAGES: PageSpec[] = [
             label: "Editor color scheme",
             keywords: ["Theme default", "scheme"],
             component: ColorSchemeRow,
-          },
-          {
-            kind: "custom",
-            label: "File icon theme",
-            keywords: ["icons", "file icons", "icon theme"],
-            component: FileIconThemeRow,
           },
           { kind: "custom", label: "Accent color", keywords: ["accent colour", "highlight"], component: AccentRow },
           { kind: "custom", label: "Different tool window background", component: ToolWindowBackgroundRow },
@@ -1017,5 +939,4 @@ export const BEHAVIOR_PAGES: PageSpec[] = [
       },
     ],
   },
-  HTTP_PROXY_PAGE,
 ];

@@ -8,19 +8,15 @@
  * runs there) unless Appearance › "Open Settings in a separate window" is off;
  * then, and in the browser build, they open as an in-page dialog.
  *
- * `executeAction("file.settings", "keymap")` opens a specific page;
- * `file.newProjectsSettings` (IDEA's Settings for New Projects) edits the
- * global layer only, which new projects inherit.
+ * `executeAction("file.settings", "keymap")` opens a specific page.
  */
-import { hasMachineRoute } from "@/platform/tauriCore";
 import { registerActions } from "@/platform/actions";
 import { call, commands, isTauri } from "@/platform/ipc";
-import { isWebMode } from "@/platform/webBridge";
 import { lazyWhen } from "@/ui";
 import { useProject } from "@/platform/project";
 import { provideSettingsSearchIndex, registerOverlay } from "@/workbench/contributions";
 import { windowBackgroundHex } from "@/workbench/theme";
-import { NEW_PROJECTS_PAGE, settingsActions } from "./actions";
+import { settingsActions } from "./actions";
 import { LazySettingsDialog, loadBuiltinPages, unloadBuiltinPages } from "./dialog/LazySettingsDialog";
 import { openSettings, trackPageHistoryActions, useSettingsDialog } from "./model/staging";
 import { appearanceToggleActions, navigationBarActions, zoomActions } from "./appearanceRuntime";
@@ -37,20 +33,20 @@ export { activateSettingsWindow };
 const separateWindow = () => useProject.getState().settings?.appearance?.settingsInSeparateWindow !== false;
 
 /** The native Settings window when it is enabled and the backend can make one, else the dialog. */
-async function showSettings(page?: string, newProjects = false) {
-  if (isTauri() && !isWebMode() && !hasMachineRoute() && separateWindow()) {
+async function showSettings(page?: string) {
+  if (isTauri() && separateWindow()) {
     try {
-      await call(commands.windowOpenSettings(page ?? null, newProjects, windowBackgroundHex()));
+      await call(commands.windowOpenSettings(page ?? null, windowBackgroundHex()));
       return;
     } catch (e) {
       console.warn("settings window unavailable, using the dialog", e);
     }
   }
-  const targetPage = page ?? (newProjects ? NEW_PROJECTS_PAGE : useSettingsDialog.getState().pageId);
+  const targetPage = page ?? useSettingsDialog.getState().pageId;
   await loadBuiltinPages({ pageId: targetPage });
   // Like a launch into the open window: go to the page, keep the edits not applied yet.
-  if (useSettingsDialog.getState().open) relaunchSettings({ page, newProjects });
-  else openSettings(page, { newProjects });
+  if (useSettingsDialog.getState().open) relaunchSettings({ page });
+  else openSettings(page);
 }
 
 const useAssignShortcutOpen = () => useAssignShortcut((s) => s.actionId !== null);
@@ -72,7 +68,7 @@ export function activate(): () => void {
       ...zoomActions(),
       ...appearanceToggleActions(),
       ...navigationBarActions(),
-      ...settingsActions((page, newProjects) => showSettings(page, newProjects)),
+      ...settingsActions(showSettings),
       {
         // Search Everywhere's ⌥↵ on an action (arg: the action id).
         id: "settings.assignShortcut",

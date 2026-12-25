@@ -9,14 +9,12 @@
  * through `settingsChanged`, which re-reads the effective settings.
  */
 import { LOCALES } from "@/platform/i18n";
-import { registerActions } from "@/platform/actions";
 import { installMonoStack } from "@/platform/fonts";
 import { isTauri, onIdeEvent } from "@/platform/ipc";
 import { applyKeymapSettings } from "@/platform/keymap";
 import { loadSettings, useProject } from "@/platform/project";
-import { quickListToAction, type QuickListValid } from "./quickLists";
-import { contributedThemeAppearance, useContributedThemes } from "@/platform/themes";
-import { currentThemeChoice, useThemeOverride } from "@/workbench/theme";
+import { useContributedThemes } from "@/platform/themes";
+import { useThemeOverride } from "@/workbench/theme";
 import {
   applyAppearanceOptions,
   applyThemeAppearance,
@@ -24,7 +22,6 @@ import {
   installAltDragGuard,
   installIconFont,
   installIdleSave,
-  installLinterOnTheFly,
 } from "./appearanceRuntime";
 import { maybeWarnSystemHotkeys } from "./keymap/systemHotkeys";
 import { validateSettings } from "./model/schema";
@@ -39,34 +36,20 @@ export function applyRuntimeSettings(
   // The keymap just took effect: probe it once for OS-grabbed shortcuts.
   if (opts.probeSystemHotkeys) void maybeWarnSystemHotkeys();
 
-  applyAppearanceOptions(s, root, contributedThemeAppearance(currentThemeChoice()));
+  applyAppearanceOptions(s, root);
   applyLigatures(raw, root);
 
   root.lang = LOCALES[s.appearance.locale].tag;
 }
 
 /** Subscribes to settings changes; returns the unsubscribe function. */
-export function trackRuntimeSettings(
-  opts: { probeSystemHotkeys?: boolean; registerQuickLists?: boolean } = {},
-): () => void {
+export function trackRuntimeSettings(opts: { probeSystemHotkeys?: boolean } = {}): () => void {
   let last: unknown = undefined;
-  let disposeQuickLists = () => {};
-  let lastQuickListsKey = "";
-  const shouldRegisterQuickLists = opts.registerQuickLists !== false;
-  const syncQuickLists = (lists: readonly QuickListValid[]) => {
-    if (!shouldRegisterQuickLists) return;
-    const key = JSON.stringify(lists);
-    if (key === lastQuickListsKey) return;
-    lastQuickListsKey = key;
-    disposeQuickLists();
-    disposeQuickLists = lists.length ? registerActions(lists.map(quickListToAction)) : () => {};
-  };
   const run = (settings: unknown) => {
     if (!settings || settings === last) return;
     last = settings;
     try {
       applyRuntimeSettings(settings, document.documentElement, opts);
-      syncQuickLists(validateSettings(settings).quickLists);
     } catch (e) {
       console.error("applying settings failed", e);
     }
@@ -84,8 +67,7 @@ export function trackRuntimeSettings(
     // A theme's glass and image apply while the user keeps them: follow the theme in effect and its plugin.
     ...[useContributedThemes, useThemeOverride].map((store) =>
       store.subscribe(() => {
-        if (useProject.getState().settings)
-          applyThemeAppearance(current(), contributedThemeAppearance(currentThemeChoice()));
+        if (useProject.getState().settings) applyThemeAppearance(current());
       }),
     ),
     // One Apply writes several keys: re-read once.
@@ -96,10 +78,6 @@ export function trackRuntimeSettings(
     () => clearTimeout(reload),
     installAltDragGuard(() => current().appearance.dndWithAltOnly),
     installIdleSave(() => ({ enabled: current().general.saveOnIdle, seconds: current().general.idleSeconds })),
-    installLinterOnTheFly(() => {
-      const rust = current().languages.rust;
-      return rust.checkOnSave && rust.checkOnTheFly;
-    }),
     installIconFont(),
   ];
   installMonoStack();
@@ -108,7 +86,6 @@ export function trackRuntimeSettings(
     loadSettings().catch((e) => console.warn("cannot load settings", e));
   }
   return () => {
-    disposeQuickLists();
     unsubs.forEach((u) => u());
   };
 }

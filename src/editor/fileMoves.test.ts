@@ -6,7 +6,16 @@ import { getNavigationHistory, openEditorPaths } from "./api";
 import { createMemoryBackend } from "./core/backend";
 import { EditorController, useTabs } from "./core/controller";
 import { initialTabsState } from "./core/model/tabs";
-import { editorsFollowAppliedMoves } from "./fileMoves";
+import { withEditorsFollowing } from "./fileMoves";
+
+type Moves = { from: string; to: string }[];
+
+/** The editors following moves that already happened on disk. */
+const editorsFollowAppliedMoves = (moves: Moves) =>
+  withEditorsFollowing(
+    () => Promise.resolve(),
+    () => moves,
+  );
 
 let ctrl: EditorController | null = null;
 

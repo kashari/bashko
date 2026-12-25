@@ -13,7 +13,7 @@ const conflicted = (path: string): FileStatus => ({
   renamedFrom: null,
 });
 
-afterEach(() => useVcs.setState({ roots: [], kinds: {}, status: [], root: null, repo: null }));
+afterEach(() => useVcs.setState({ roots: [], status: [], root: null, repo: null }));
 
 // The dialog stack is shared: the case that opens no dialog runs first.
 it("stays in the editor when the file was the repository's last conflict", () => {
@@ -21,7 +21,6 @@ it("stays in the editor when the file was the repository's last conflict", () =>
     root: "/p",
     repo: "/p",
     roots: ["/p", "/q"],
-    kinds: { "/p": "git", "/q": "git" },
     status: [conflicted("/p/a.ts"), conflicted("/q/c.ts")],
   });
   render(<VcsDialogHost />);
@@ -34,7 +33,6 @@ it("returns to the Conflicts dialog after a file is resolved while others remain
     root: "/p",
     repo: "/p",
     roots: ["/p", "/q"],
-    kinds: { "/p": "git", "/q": "git" },
     // The status may still list the file just resolved until the refresh lands.
     status: [conflicted("/p/a.ts"), conflicted("/p/b.ts"), conflicted("/q/c.ts")],
   });

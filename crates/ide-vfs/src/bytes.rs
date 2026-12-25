@@ -12,7 +12,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 /// Largest chunk one [`read_range`] call returns (the hex view pages through files).
-pub const MAX_RANGE_LEN: u32 = 1024 * 1024;
+pub(crate) const MAX_RANGE_LEN: u32 = 1024 * 1024;
 /// Largest image [`read_data_url`] inlines.
 pub const MAX_IMAGE_SIZE: u64 = 64 * 1024 * 1024;
 
@@ -197,19 +197,6 @@ pub fn read_data_url(path: &Path, opened: &[std::path::PathBuf]) -> IdeResult<St
     check_image_len(path, fs::metadata(path)?.len())?;
     let bytes = fs::read(path)?;
     Ok(format!("data:{mime};base64,{}", base64(&bytes)))
-}
-
-/// The first `len` bytes of an image [`read_data_url`] would read, for its header.
-pub fn read_image_head(path: &Path, opened: &[std::path::PathBuf], len: usize) -> IdeResult<Vec<u8>> {
-    previewable_image(path, opened)?;
-    if let Some(mut bytes) = archive_bytes(path, MAX_IMAGE_SIZE)? {
-        bytes.truncate(len);
-        return Ok(bytes);
-    }
-    check_image_len(path, fs::metadata(path)?.len())?;
-    let mut head = Vec::new();
-    File::open(path)?.take(len as u64).read_to_end(&mut head)?;
-    Ok(head)
 }
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

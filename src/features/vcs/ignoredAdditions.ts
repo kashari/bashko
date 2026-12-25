@@ -5,7 +5,7 @@ import { useProject } from "@/platform/project";
 import { notifications } from "@/workbench/contributions";
 import { baseName, dirName, relTo } from "./model";
 import { runOp } from "./ops";
-import { repoOf, useVcs, vcsKindOf } from "./store";
+import { repoOf, useVcs } from "./store";
 
 const MAX_LISTED = 5;
 
@@ -18,8 +18,7 @@ export function installIgnoredAdditions() {
   async function check(path: string, signal: AbortSignal) {
     const { available, operations } = useVcs.getState();
     const repo = repoOf(path);
-    if (signal.aborted || !useProject.getState().project?.trusted || !available || !repo || vcsKindOf(repo) !== "git")
-      return;
+    if (signal.aborted || !useProject.getState().project?.trusted || !available || !repo) return;
     if (operations[repo]) return;
 
     // The saved rule and an immediately preceding git add can both predate the next status refresh.

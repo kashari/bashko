@@ -104,7 +104,6 @@ describe("Commit trailer author completion (#8327)", () => {
       root: "/p",
       repo: "/p",
       roots: ["/p"],
-      kinds: { "/p": "git" },
       status: [],
     });
     useCommit.setState({ message: "", amend: false, amendPreview: null, author: "" });

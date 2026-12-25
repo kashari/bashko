@@ -17,7 +17,7 @@
 //! a spec accelerator fire natively for keys the keymap never binds: Quit and
 //! window cycling, next to the macOS clipboard/undo roles that text inputs need.
 
-pub use ide_host::menu::*;
+pub use bashko_host::menu::*;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -59,18 +59,6 @@ pub struct MenuState {
     /// Visible menu last installed. Accelerators of actions that are not on the menu
     /// are not part of this, so they must not redraw the macOS menu bar.
     rendered: Mutex<Option<Vec<RenderedMenu>>>,
-    /// The Remote Development projects of the frontend's recent list.
-    pub remote_recent: Mutex<Vec<RemoteRecent>>,
-}
-
-/// Stores the remote recent list; `false` when it is unchanged.
-pub fn store_remote_recent(state: &MenuState, next: Vec<RemoteRecent>) -> bool {
-    let mut current = state.remote_recent.lock();
-    if *current == next {
-        return false;
-    }
-    *current = next;
-    true
 }
 
 /// Stores `next` when it differs from the config last used to build the menu.
@@ -226,32 +214,6 @@ fn render_items(entries: &[Entry], config: &MenuConfig, recent: &[RecentItem]) -
                     }
                 }));
             }
-            Entry::Dynamic(DYNAMIC_PLUGIN_TOOLS) => {
-                out.extend(config.plugin_tools().map(|(item, children)| {
-                    if children.is_empty() {
-                        render_dynamic(item, config)
-                    } else {
-                        RenderedItem::Submenu {
-                            id: item.item_id(),
-                            title: item.label.replace('&', "&&"),
-                            current: false,
-                            items: children.iter().map(|child| render_dynamic(child, config)).collect(),
-                        }
-                    }
-                }));
-            }
-            Entry::Dynamic(slot) if let Some((id, label)) = dynamic_submenu(slot) => {
-                let items = config.dynamic_items(slot);
-                if !items.is_empty() {
-                    out.push(RenderedItem::Submenu {
-                        id: id.into(),
-                        title: config.label(id, label),
-                        current: false,
-                        items: items.iter().map(|item| render_dynamic(item, config)).collect(),
-                    });
-                    out.push(RenderedItem::Separator);
-                }
-            }
             Entry::Dynamic(slot) => {
                 out.extend(config.dynamic_items(slot).iter().map(|item| render_dynamic(item, config)))
             }
@@ -264,20 +226,7 @@ fn render_items(entries: &[Entry], config: &MenuConfig, recent: &[RecentItem]) -
                 text: config.label("recent.none", "No Recent Projects"),
             }),
             Entry::RecentProjects => {
-                let mut current_section: Option<&str> = None;
                 for item in recent {
-                    if let Some(sec) = &item.section
-                        && current_section != Some(sec.id.as_str())
-                    {
-                        if current_section.is_some() {
-                            out.push(RenderedItem::Separator);
-                        }
-                        out.push(RenderedItem::Placeholder {
-                            id: sec.id.clone(),
-                            text: config.label(&sec.id, &sec.label),
-                        });
-                        current_section = Some(sec.id.as_str());
-                    }
                     out.push(RenderedItem::Action {
                         id: format!("{RECENT_PREFIX}{}", item.path),
                         text: item.label.clone(),
@@ -291,20 +240,17 @@ fn render_items(entries: &[Entry], config: &MenuConfig, recent: &[RecentItem]) -
     out
 }
 
-/// The recent projects the Dock menu offers: those with no window of their own, local and remote.
+/// The recent projects the Dock menu offers: those with no window of their own.
 /// AppKit lists the open windows above them, and choosing one of those only focuses its window.
 /// `open` holds the project path of every open project window.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn dock_recent(
     recent: &[ide_workspace::RecentProject],
-    remote: &[RemoteRecent],
     open: &[PathBuf],
     home: Option<&Path>,
 ) -> Vec<RecentItem> {
-    let closed = |path: &Path| !open.iter().any(|w| crate::windows::same_saved_project(w, path));
-    let recent: Vec<_> = recent.iter().filter(|p| closed(&p.path)).cloned().collect();
-    let remote: Vec<_> = remote.iter().filter(|r| closed(Path::new(&r.location))).cloned().collect();
-    recent_items(&recent, &remote, home)
+    let recent: Vec<_> = recent.iter().filter(|p| !open.iter().any(|path| *path == *p.path)).cloned().collect();
+    recent_items(&recent, home)
 }
 
 /// The macOS Dock icon's menu: New Window, then the projects of File › Open Recent. AppKit adds the
@@ -631,7 +577,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, menu_state: &MenuState, recent: &
         return;
     }
     let home = dirs::home_dir();
-    let items = recent_items(recent, &menu_state.remote_recent.lock(), home.as_deref());
+    let items = recent_items(recent, home.as_deref());
     let config = menu_state.config.lock().clone();
     let disabled = menu_state.disabled.lock().clone();
     let rendered = render_bar(&without_hidden(spec(Os::current()), &config), &config, &items);
@@ -819,7 +765,7 @@ mod tests {
     fn recent_projects_change_only_the_file_menu() {
         let entries = spec(Os::Mac);
         let config = MenuConfig::default();
-        let recent = [RecentItem { path: "/p/a".into(), label: "a  —  ~/a".into(), section: None }];
+        let recent = [RecentItem { path: "/p/a".into(), label: "a  —  ~/a".into() }];
         assert_eq!(
             changed_menus(&render_bar(&entries, &config, &[]), &render_bar(&entries, &config, &recent)),
             ["file"]
@@ -874,7 +820,7 @@ mod tests {
         let recent = [project("/srv/a/api", 40.0), project("/srv/b/api", 30.0), project("/srv/R&D", 20.0)];
         let mut config = MenuConfig::default();
         assert_eq!(
-            dock_rows(&config, &recent_items(&recent, &[], None)),
+            dock_rows(&config, &recent_items(&recent, None)),
             [
                 "New Window (window.new)",
                 "-",
@@ -884,29 +830,14 @@ mod tests {
             ]
         );
 
-        let remote = [RemoteRecent {
-            location: "ssh://devbox/srv/app".into(),
-            name: "app".into(),
-            detail: "me@devbox:/srv/app".into(),
-            opened_at_ms: 10.0,
-        }];
-        config.labels.insert("menu.window.new".into(), "新建窗口".into());
-        config.labels.insert("menu.recent.local".into(), "本地".into());
+        config.labels.insert("menu.window.new".into(), "New Empty Window".into());
         assert_eq!(
-            dock_rows(&config, &recent_items(&recent[2..], &remote, None)),
-            [
-                "新建窗口 (window.new)",
-                "-",
-                "*本地",
-                "R&D (recent:/srv/R&D)",
-                "-",
-                "*SSH · me@devbox",
-                "app  —  /srv/app (recent:ssh://devbox/srv/app)",
-            ]
+            dock_rows(&config, &recent_items(&recent[2..], None)),
+            ["New Empty Window (window.new)", "-", "R&D (recent:/srv/R&D)"]
         );
 
         let many: Vec<_> = (0..40).map(|i| project(&format!("/p/{i}"), f64::from(i))).collect();
-        assert_eq!(dock_rows(&config, &recent_items(&many, &[], None)).len(), MAX_RECENT + 2);
+        assert_eq!(dock_rows(&config, &recent_items(&many, None)).len(), MAX_RECENT + 2);
     }
 
     #[test]
@@ -919,31 +850,20 @@ mod tests {
             missing: false,
         };
         let recent = [project("/srv/a", 30.0), project("/srv/b", 20.0), project("/srv/c", 10.0)];
-        let remote = [RemoteRecent {
-            location: "ssh://devbox/srv/app".into(),
-            name: "app".into(),
-            detail: "me@devbox:/srv/app".into(),
-            opened_at_ms: 40.0,
-        }];
         let config = MenuConfig::default();
         let open = |paths: &[&str]| paths.iter().map(PathBuf::from).collect::<Vec<_>>();
 
         // The windows AppKit lists above these items are left out; the closed project stays.
         assert_eq!(
-            dock_rows(&config, &dock_recent(&recent, &[], &open(&["/srv/a", "/srv/b"]), None)),
-            ["New Window (window.new)", "-", "c (recent:/srv/c)"]
-        );
-        // A remote project is left out by its location, and with it its host's section.
-        assert_eq!(
-            dock_rows(&config, &dock_recent(&recent[2..], &remote, &open(&["ssh://devbox/srv/app/"]), None)),
+            dock_rows(&config, &dock_recent(&recent, &open(&["/srv/a", "/srv/b"]), None)),
             ["New Window (window.new)", "-", "c (recent:/srv/c)"]
         );
         // Every recent project open: no recent part and no separator.
-        let all = open(&["/srv/a", "/srv/b", "/srv/c", "ssh://devbox/srv/app"]);
-        assert_eq!(dock_rows(&config, &dock_recent(&recent, &remote, &all, None)), ["New Window (window.new)"]);
+        let all = open(&["/srv/a", "/srv/b", "/srv/c"]);
+        assert_eq!(dock_rows(&config, &dock_recent(&recent, &all, None)), ["New Window (window.new)"]);
         // Closing their windows brings them back.
         assert_eq!(
-            dock_rows(&config, &dock_recent(&recent, &[], &[], None)),
+            dock_rows(&config, &dock_recent(&recent, &[], None)),
             ["New Window (window.new)", "-", "a (recent:/srv/a)", "b (recent:/srv/b)", "c (recent:/srv/c)"]
         );
     }
@@ -962,13 +882,9 @@ mod tests {
         let spec = spec(Os::Mac);
         assert_eq!(route(&spec, "submenu:file"), None);
         assert_eq!(route(&spec, "recent.none"), None);
-        assert_eq!(route(&spec, "recent.local"), None);
-        assert_eq!(route(&spec, "recent.section:ssh:dev@host:22"), None);
         assert_eq!(route(&spec, "nonexistent.action"), None);
         let disabled = HashSet::new();
         assert!(!item_enabled("recent.none", &disabled));
-        assert!(!item_enabled("recent.local", &disabled));
-        assert!(!item_enabled("recent.section:ssh:dev@host:22", &disabled));
     }
 
     #[test]
@@ -982,8 +898,7 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        let common =
-            ["file", "edit", "view", "navigate", "code", "refactor", "build", "run", "git", "tools", "window", "help"];
+        let common = ["file", "edit", "view", "navigate", "git", "window", "help"];
         assert_eq!(top(Os::Mac), [&["app"][..], &common[..]].concat());
         assert_eq!(top(Os::Windows), common.to_vec());
     }
@@ -1000,10 +915,7 @@ mod tests {
                 "file.openInNewWindow",
                 "file.closeProject",
                 "file.save",
-                "templates.saveFileAsTemplate",
-                "file.projectStructure",
                 "file.settings",
-                "file.newProjectsSettings",
                 "window.new",
                 "window.next",
                 "window.previous",
@@ -1194,14 +1106,7 @@ mod tests {
             };
             assert_eq!(
                 action_ids(new),
-                [
-                    "file.newProject",
-                    "workspace.create",
-                    "vcs.cloneProject",
-                    "file.new",
-                    "file.newScratchFile",
-                    "file.newUntitled"
-                ],
+                ["workspace.create", "vcs.cloneProject", "file.new", "file.newUntitled"],
                 "{os:?}"
             );
         }
@@ -1248,118 +1153,10 @@ mod tests {
             project("/srv/api", None),
             project("/home/me/notes", Some("")),
         ];
-        let items = recent_items(&recent, &[], Some(Path::new("/home/me")));
+        let items = recent_items(&recent, Some(Path::new("/home/me")));
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
         assert_eq!(labels, ["openidea [main]", "~/work/api [develop]", "/srv/api", "notes"]);
         assert_eq!(items[0].path, "/home/me/code/openidea");
-    }
-
-    #[test]
-    fn remote_projects_group_open_recent_by_host_in_mru_order() {
-        let local = |path: &str, at: f64| ide_workspace::RecentProject {
-            path: path.into(),
-            name: path.rsplit('/').next().unwrap().into(),
-            opened_at_ms: at,
-            branch: None,
-            missing: false,
-        };
-        let recent = vec![local("/home/me/new", 30.0), local("/home/me/old", 10.0)];
-        let remote = [
-            RemoteRecent {
-                location: "ssh://devbox/home/coder/app".into(),
-                name: "app".into(),
-                detail: "dev@devbox.coder:22:/home/coder/app".into(),
-                opened_at_ms: 25.0,
-            },
-            RemoteRecent {
-                location: "wsl://Ubuntu/home/me/api".into(),
-                name: "api".into(),
-                detail: "Ubuntu:/home/me/api".into(),
-                opened_at_ms: 20.0,
-            },
-            RemoteRecent {
-                location: "ssh://devbox/home/coder/lib".into(),
-                name: "lib".into(),
-                detail: "dev@devbox.coder:22:/home/coder/lib".into(),
-                opened_at_ms: 5.0,
-            },
-        ];
-        let items = recent_items(&recent, &remote, Some(Path::new("/home/me")));
-        let paths: Vec<&str> = items.iter().map(|i| i.path.as_str()).collect();
-        assert_eq!(
-            paths,
-            [
-                "/home/me/new",
-                "/home/me/old",
-                "ssh://devbox/home/coder/app",
-                "ssh://devbox/home/coder/lib",
-                "wsl://Ubuntu/home/me/api",
-            ]
-        );
-        assert_eq!(items[0].section.as_ref().map(|s| s.label.as_str()), Some("Local"));
-        assert_eq!(items[2].section.as_ref().map(|s| s.label.as_str()), Some("SSH · dev@devbox.coder:22"));
-        assert_eq!(items[2].label, "app  —  /home/coder/app");
-        assert_eq!(items[4].section.as_ref().map(|s| s.label.as_str()), Some("WSL · Ubuntu"));
-        assert_eq!(items[4].label, "api  —  /home/me/api");
-
-        let spec = vec![sub("openRecent", "Open Recent", vec![Entry::RecentProjects])];
-        let mut config = MenuConfig::default();
-        config.labels.insert("menu.recent.local".into(), "本地".into());
-        let MenuNode::Submenu { children, .. } = &model(&spec, &items, &config)[0] else { panic!("not a submenu") };
-        assert_eq!(
-            children,
-            &[
-                MenuNode::Placeholder { id: "recent.local".into(), label: "本地".into() },
-                MenuNode::Action {
-                    id: OPEN_RECENT_ACTION.into(),
-                    label: "new".into(),
-                    hint: None,
-                    arg: Some("/home/me/new".into()),
-                    checked: None,
-                },
-                MenuNode::Action {
-                    id: OPEN_RECENT_ACTION.into(),
-                    label: "old".into(),
-                    hint: None,
-                    arg: Some("/home/me/old".into()),
-                    checked: None,
-                },
-                MenuNode::Separator,
-                MenuNode::Placeholder {
-                    id: "recent.section:ssh:dev@devbox.coder:22".into(),
-                    label: "SSH · dev@devbox.coder:22".into(),
-                },
-                MenuNode::Action {
-                    id: OPEN_RECENT_ACTION.into(),
-                    label: "app  —  /home/coder/app".into(),
-                    hint: None,
-                    arg: Some("ssh://devbox/home/coder/app".into()),
-                    checked: None,
-                },
-                MenuNode::Action {
-                    id: OPEN_RECENT_ACTION.into(),
-                    label: "lib  —  /home/coder/lib".into(),
-                    hint: None,
-                    arg: Some("ssh://devbox/home/coder/lib".into()),
-                    checked: None,
-                },
-                MenuNode::Separator,
-                MenuNode::Placeholder { id: "recent.section:wsl:Ubuntu".into(), label: "WSL · Ubuntu".into() },
-                MenuNode::Action {
-                    id: OPEN_RECENT_ACTION.into(),
-                    label: "api  —  /home/me/api".into(),
-                    hint: None,
-                    arg: Some("wsl://Ubuntu/home/me/api".into()),
-                    checked: None,
-                },
-            ]
-        );
-
-        let many: Vec<_> = (0..20).map(|i| local(&format!("/p/{i}"), f64::from(i))).collect();
-        let items = recent_items(&many, &remote[1..2], None);
-        assert_eq!(items.len(), MAX_RECENT);
-        assert_eq!([items[0].path.as_str(), items[1].path.as_str()], ["wsl://Ubuntu/home/me/api", "/p/19"]);
-        assert_eq!(items[MAX_RECENT - 1].path, format!("/p/{}", 20 - MAX_RECENT + 1), "the remote one takes a slot");
     }
 
     #[test]
@@ -1369,7 +1166,7 @@ mod tests {
             "File",
             vec![Entry::Native(Native::Undo), act("file.save", "Save All"), SEP, Entry::RecentProjects],
         )];
-        let recent = [RecentItem { path: "/p/a".into(), label: "a  —  ~/a".into(), section: None }];
+        let recent = [RecentItem { path: "/p/a".into(), label: "a  —  ~/a".into() }];
         let MenuNode::Submenu { children, .. } = &model(&spec, &recent, &MenuConfig::default())[0] else {
             panic!("not a submenu")
         };
@@ -1466,21 +1263,6 @@ mod tests {
     }
 
     #[test]
-    fn plugin_tools_submenus_keep_child_action_routes() {
-        let mut config = MenuConfig::default();
-        let parent = dynamic_item("plugin.notes.menu", None, "Docs & Notes");
-        let child = dynamic_item("plugin.notes.new", None, "New Note");
-        config.dynamic.insert(DYNAMIC_PLUGIN_TOOLS.into(), vec![parent]);
-        config.dynamic.insert("pluginTools/plugin.notes.menu".into(), vec![child.clone()]);
-        let entries = [Entry::Dynamic(DYNAMIC_PLUGIN_TOOLS)];
-        let items = render_items(&entries, &config, &[]);
-        let RenderedItem::Submenu { title, items, .. } = &items[0] else { panic!("missing submenu") };
-        assert_eq!(title, "Docs && Notes");
-        assert!(rendered_action(items, &child.item_id()).is_some());
-        assert_eq!(route(&entries, &child.item_id()).unwrap().action, child.action);
-    }
-
-    #[test]
     fn dynamic_items_route_with_their_argument() {
         let spec = spec(Os::Mac);
         let plain = dynamic_item("toolwindow.project", None, "Project");
@@ -1555,19 +1337,7 @@ mod tests {
             let spec = spec(os);
             let mut found = Vec::new();
             slots(&spec, &mut found);
-            assert_eq!(
-                found,
-                [
-                    DYNAMIC_TOOL_WINDOWS,
-                    DYNAMIC_STATUS_BAR_WIDGETS,
-                    DYNAMIC_FLUTTER_BUILD,
-                    DYNAMIC_XCODE_BUILD,
-                    DYNAMIC_CMAKE_BUILD,
-                    DYNAMIC_PLUGIN_TOOLS,
-                    DYNAMIC_LAYOUTS
-                ],
-                "{os:?}"
-            );
+            assert_eq!(found, [DYNAMIC_TOOL_WINDOWS, DYNAMIC_STATUS_BAR_WIDGETS, DYNAMIC_LAYOUTS], "{os:?}");
             assert!(!action_ids(&spec).iter().any(|id| {
                 id.starts_with("toolwindow.")
                     && *id != "toolwindow.hideAll"
@@ -1658,7 +1428,6 @@ mod tests {
                 "vcs.newWorktree",
                 "vcs.worktrees",
                 "gitSubmodules",
-                "subversion",
                 "|",
                 "vcs.showLog",
                 "gitPatch",
@@ -1688,32 +1457,17 @@ mod tests {
         for os in ALL_OS {
             let ids = action_ids(&spec(os));
             for required in [
-                "file.newProject",
                 "file.renameProject",
                 "file.reloadAllFromDisk",
                 "file.exportSettings",
                 "file.importSettings",
-                "file.importJetBrainsSettings",
-                "file.importJetBrainsRecentProjects",
-                "file.syncSettings",
                 "file.togglePowerSave",
-                "macro.startRecording",
-                "macro.stopRecording",
-                "macro.playBack",
-                "macro.playSaved",
-                "macro.edit",
                 "navigate.toggleBookmark",
                 "navigate.showBookmarks",
-                "code.quickDefinition",
-                "code.quickTypeDefinition",
                 "localHistory.recentChanges",
-                "vim.toggle",
-                "code.saveAsLiveTemplate",
                 "editor.resetFontSize",
                 "diff.compareWithClipboard",
                 "view.quickSwitchScheme",
-                "code.cleanup",
-                "runAnything.show",
                 "layout.saveCurrent",
                 "layout.restoreCurrent",
                 "layout.save",
@@ -1721,94 +1475,9 @@ mod tests {
                 "toolwindow.hideActive",
                 "editor.closeOtherTabs",
                 "toolbar.customize",
-                "build.compileFile",
             ] {
                 assert!(ids.contains(&required), "{required} missing on {os:?}");
             }
         }
-    }
-
-    #[test]
-    fn flutter_build_submenu_leads_build_only_when_filled() {
-        let build_items = |config: &MenuConfig| {
-            render_bar(&spec(Os::Mac), config, &[]).into_iter().find(|m| m.id == "build").expect("Build menu").items
-        };
-        let mut config = MenuConfig::default();
-        assert!(matches!(&build_items(&config)[0], RenderedItem::Action { id, .. } if id == "build.buildProject"));
-
-        config.labels.insert("menu.build.flutter".into(), "Flutter".into());
-        config.dynamic.insert(
-            DYNAMIC_FLUTTER_BUILD.into(),
-            vec![
-                dynamic_item("flutter.build.apk", None, "Build APK"),
-                dynamic_item("flutter.build.web", None, "Build Web"),
-            ],
-        );
-        let items = build_items(&config);
-        let RenderedItem::Submenu { id, title, items: flutter, .. } = &items[0] else { panic!("no Flutter submenu") };
-        assert_eq!((id.as_str(), title.as_str(), flutter.len()), ("build.flutter", "Flutter", 2));
-        assert!(matches!(items[1], RenderedItem::Separator));
-        let model = model(&spec(Os::Mac), &[], &config);
-        let build = model.iter().find_map(|n| match n {
-            MenuNode::Submenu { id, children, .. } if id == "build" => Some(children),
-            _ => None,
-        });
-        assert!(
-            matches!(&build.unwrap()[0], MenuNode::Submenu { id, children, .. } if id == "build.flutter" && children.len() == 2)
-        );
-    }
-
-    #[test]
-    fn xcode_build_submenu_follows_flutter_when_filled() {
-        let mut config = MenuConfig::default();
-        config.dynamic.insert(
-            DYNAMIC_XCODE_BUILD.into(),
-            vec![
-                dynamic_item("xcode.cleanBuildFolder", None, "Clean Build Folder"),
-                dynamic_item("xcode.deleteDerivedData", None, "Delete DerivedData"),
-            ],
-        );
-        config.dynamic.insert(DYNAMIC_FLUTTER_BUILD.into(), vec![dynamic_item("flutter.build.ios", None, "Build iOS")]);
-        let build = render_bar(&spec(Os::Mac), &config, &[]).into_iter().find(|m| m.id == "build").unwrap().items;
-        let ids: Vec<_> = build
-            .iter()
-            .take(4)
-            .map(|i| match i {
-                RenderedItem::Submenu { id, title, items, .. } => format!("{id}:{title}:{}", items.len()),
-                RenderedItem::Separator => "-".into(),
-                _ => "?".into(),
-            })
-            .collect();
-        assert_eq!(ids, ["build.flutter:Flutter:1", "-", "build.xcode:Xcode:2", "-"]);
-    }
-
-    #[test]
-    fn build_menu_lists_recompile_and_patches_its_label() {
-        for os in ALL_OS {
-            let entries = spec(os);
-            let Entry::Submenu { children, .. } =
-                entries.iter().find(|e| matches!(e, Entry::Submenu { id: "build", .. })).unwrap()
-            else {
-                panic!("Build menu missing")
-            };
-            assert_eq!(
-                action_ids(children),
-                [
-                    "build.buildProject",
-                    "build.buildModule",
-                    "build.compileFile",
-                    "build.rebuildProject",
-                    "build.buildArtifacts",
-                ],
-                "{os:?}"
-            );
-            assert!(!fires_natively(&entries, "build.compileFile"));
-        }
-        let entries = spec(Os::Mac);
-        let mut base = MenuConfig::default();
-        base.labels.insert("menu.build.compileFile".into(), "Recompile".into());
-        let mut active = base.clone();
-        active.labels.insert("menu.build.compileFile".into(), "Recompile 'Main.java'".into());
-        assert_eq!(changed_menus(&render_bar(&entries, &base, &[]), &render_bar(&entries, &active, &[])), ["build"]);
     }
 }

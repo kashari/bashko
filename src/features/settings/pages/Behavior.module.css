@@ -51,16 +51,6 @@
   margin: 0 -6px;
   border-radius: var(--radius-row);
 }
-.idleDuration {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-}
-.fileSynchronization {
-  display: grid;
-  gap: var(--space-1);
-  padding-top: var(--space-2);
-}
 .customFontRow {
   display: grid;
   grid-template-columns: fit-content(42%) minmax(0, 280px) max-content;
@@ -97,34 +87,12 @@
 .pathInput {
   width: 320px;
 }
-.directoryBrowse {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.directoryBrowse > button {
-  flex: none;
-}
 .backgroundPreview {
   height: var(--h-control);
   max-width: 64px;
   object-fit: cover;
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
-}
-.patternInput {
-  width: 160px;
-}
-.patternHint,
-.preview {
-  color: var(--fg-subtle);
-  font-size: var(--fs-small);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.preview {
-  font-variant-numeric: tabular-nums;
 }
 
 /* Two-column checkbox grid (UI Options, Tool Windows). */
@@ -150,106 +118,6 @@
 @container settings-content (max-width: 580px) {
   .grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.radios {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-}
-.radio {
-  display: inline-flex;
-  flex: none;
-  max-inline-size: 100%;
-  align-items: center;
-  gap: var(--space-1-5);
-}
-.radio input {
-  flex: none;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.notificationGroups {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  align-items: start;
-  gap: var(--space-4);
-}
-.notificationList {
-  height: calc(10 * var(--h-list-row) + 2px);
-  min-width: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-}
-.notificationGroupLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.notificationDetails {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-  gap: var(--space-2);
-}
-.notificationTitle {
-  margin: 0;
-  color: var(--fg-strong);
-  font-size: var(--fs-ui);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.notificationDetails .notificationPopupRow {
-  grid-template-columns: fit-content(42%) minmax(0, 1fr);
-  align-self: stretch;
-  padding-inline: 0;
-  margin-inline: 0;
-}
-.notificationPopupRow label {
-  white-space: normal;
-}
-.mutedNotifications {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-}
-.mutedNotificationList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.mutedNotificationRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.mutedNotificationId {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mutedNotificationScope {
-  flex-shrink: 0;
-  color: var(--fg-subtle);
-  font-size: var(--fs-small);
-}
-@container settings-content (max-width: 440px) {
-  .notificationGroups {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .notificationList {
-    height: calc(5 * var(--h-list-row) + 2px);
   }
 }
 

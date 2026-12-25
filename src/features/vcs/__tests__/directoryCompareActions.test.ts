@@ -110,23 +110,6 @@ describe("directory compare actions", () => {
     expect(mocks.openDiff).not.toHaveBeenCalled();
   });
 
-  it("uses remote paths and validates the selected directory via the routed filesystem", async () => {
-    mocks.remote.mockReturnValue(true);
-    mocks.prompt.mockResolvedValue({ value: "/remote/right" });
-    const unselect = provideProjectViewSelection(() => ["/remote/left"]);
-    try {
-      await getAction("diff.compareWith")!.run({ ctx: {} });
-      expect(mocks.prompt).toHaveBeenCalledWith(
-        expect.objectContaining({ label: "Directory path", initial: "/remote/left" }),
-      );
-      expect(mocks.pick).not.toHaveBeenCalled();
-      expect(mocks.read).toHaveBeenCalledWith("/remote/right");
-      expect(mocks.show).toHaveBeenCalledWith("/remote/left", "/remote/right");
-    } finally {
-      unselect();
-    }
-  });
-
   it("leaves file Compare With on the existing diff flow", async () => {
     mocks.pick.mockResolvedValue("/p/b.txt");
     await getAction("diff.compareWith")!.run({ ctx: {}, arg: "/p/a.txt" });

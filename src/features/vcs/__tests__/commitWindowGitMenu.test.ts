@@ -44,7 +44,6 @@ beforeEach(() => {
     available: true,
     root: "/p",
     roots: ["/p"],
-    kinds: { "/p": "git" },
     repo: null,
     status: [fs("a.txt")],
   });
@@ -55,7 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   off.reverse().forEach((dispose) => dispose());
   setContext("vcsKind", "git");
-  useVcs.setState({ roots: [], kinds: {}, repo: null, status: [] });
+  useVcs.setState({ roots: [], repo: null, status: [] });
 });
 
 const submenu = (items: MenuItem[], label: string): MenuItem[] | null => {
@@ -82,18 +81,5 @@ describe("the Commit window's Git submenu", () => {
   it("offers them on a change's menu too", () => {
     const menu = nodeMenu([node(fs("a.txt"))], ["/p"]);
     expect(labels(submenu(menu, "Git"))).toEqual(expect.arrayContaining(["Stash Changes…", "Unstash Changes…"]));
-  });
-
-  it("keeps the submenu empty of Git's rows for a Subversion working copy", () => {
-    useVcs.setState({ roots: ["/p/wc"], kinds: { "/p/wc": "subversion" }, repo: "/p/wc" });
-    setContext("vcsKind", "subversion");
-    setContext("vcsAnyGit", false);
-    const svnFile = fs("notes.txt");
-    svnFile.path = "/p/wc/notes.txt";
-    const menu = nodeMenu([node(svnFile)], ["/p/wc"]);
-    const svn = submenu(menu, "Subversion");
-    const svnLabels = labels(svn);
-    expect(svnLabels).toEqual(expect.arrayContaining(["Cleanup"]));
-    expect(svnLabels).not.toContain("Stash Changes…");
   });
 });

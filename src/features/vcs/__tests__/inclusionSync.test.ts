@@ -40,7 +40,7 @@ beforeEach(() => {
   emitTo.mockClear();
   listeners.clear();
   useCommit.setState({ checks: new Map(), excludedHunks: new Map(), excludedHunkLines: new Map() });
-  useVcs.setState({ root: "/p", repo: "/p", roots: ["/p"], kinds: { "/p": "git" }, status: [file("/p/a.ts")] });
+  useVcs.setState({ root: "/p", repo: "/p", roots: ["/p"], status: [file("/p/a.ts")] });
 });
 afterEach(() => uninstall());
 

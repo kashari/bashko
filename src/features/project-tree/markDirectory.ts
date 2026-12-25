@@ -32,17 +32,6 @@ const ROLES = [
   ["excluded", "Excluded", "folder-excluded"],
 ] as const;
 
-/** Effective role of the folder: marked by the user or detected from a build file. */
-export function directoryRole(path: string): FolderRole | null {
-  const { project } = useProject.getState();
-  if (!project) return null;
-  const attached = attachedProjectOf(path);
-  if (attached) {
-    return rootRole(effectiveRoots(attached.detected, attached.structure), relativeTo(attached.root, path));
-  }
-  return rootRole(currentRoots(), relativeTo(project.root, path));
-}
-
 /** Group by settings owner so marking siblings doesn't overwrite earlier marks. */
 function directoryGroups(paths: string[]) {
   const { project } = useProject.getState();

@@ -4108,7 +4108,7 @@ fn deleting_more_added_files_than_one_command_line_holds_drops_them_all() {
     }
     fx.git(&["add", "-A"]);
     std::fs::remove_dir_all(fx.path(&folder)).unwrap();
-    Backend::files_deleted(&fx.repo(), &paths).unwrap();
+    fx.repo().files_deleted(&paths).unwrap();
     assert_eq!(porcelain(&fx), "");
 }
 
@@ -4160,16 +4160,16 @@ fn deleting_an_added_file_drops_it_from_the_index() {
     }
     let repo = fx.repo();
     let paths = ["dir/new one.txt", "tracked.txt", "staged.txt", "dir/kept.txt"].map(|rel| fx.path(rel));
-    Backend::files_deleted(&repo, &paths).unwrap();
+    repo.files_deleted(&paths).unwrap();
     // Only the added file that is gone leaves the index; committed files stay deletions.
     assert_eq!(porcelain(&fx), "A  dir/kept.txt\nMD staged.txt\n D tracked.txt");
 }
 
-/// What the project tree does for Rename/Move: the disk first, then `file_moved`.
+/// What the project tree does for Rename/Move: the disk first, then `move_index_entries`.
 fn move_in_ide(fx: &Fixture, from: &str, to: &str) {
     std::fs::create_dir_all(fx.path(to).parent().unwrap()).unwrap();
     std::fs::rename(fx.path(from), fx.path(to)).unwrap();
-    Backend::file_moved(&fx.repo(), &fx.path(from), &fx.path(to)).unwrap();
+    fx.repo().move_index_entries(&fx.path(from), &fx.path(to), None).unwrap();
 }
 
 fn status_all(fx: &Fixture) -> String {
@@ -4584,7 +4584,7 @@ fn moving_with_a_held_index_lock_in_the_ide_leaves_the_index_unchanged() {
     let index_lock = fx.path(".git/index.lock");
     std::fs::write(&index_lock, b"another writer").unwrap();
     std::fs::rename(fx.path("old"), fx.path("new")).unwrap();
-    assert!(Backend::file_moved(&fx.repo(), &fx.path("old"), &fx.path("new")).is_err());
+    assert!(fx.repo().move_index_entries(&fx.path("old"), &fx.path("new"), None).is_err());
     assert_eq!(std::fs::read(&index).unwrap(), before);
     assert_eq!(std::fs::read(&index_lock).unwrap(), b"another writer");
 }
@@ -4598,7 +4598,7 @@ fn moving_with_a_split_index_in_the_ide_leaves_the_index_unchanged() {
     let index = fx.path(".git/index");
     let before = std::fs::read(&index).unwrap();
     std::fs::rename(fx.path("old.txt"), fx.path("new.txt")).unwrap();
-    assert!(Backend::file_moved(&fx.repo(), &fx.path("old.txt"), &fx.path("new.txt")).is_err());
+    assert!(fx.repo().move_index_entries(&fx.path("old.txt"), &fx.path("new.txt"), None).is_err());
     assert_eq!(std::fs::read(&index).unwrap(), before);
 }
 
@@ -4613,7 +4613,7 @@ fn moving_with_a_sparse_index_in_the_ide_leaves_the_index_unchanged() {
     let index = fx.path(".git/index");
     let before = std::fs::read(&index).unwrap();
     std::fs::rename(fx.path("kept/old.txt"), fx.path("kept/new.txt")).unwrap();
-    assert!(Backend::file_moved(&fx.repo(), &fx.path("kept/old.txt"), &fx.path("kept/new.txt")).is_err());
+    assert!(fx.repo().move_index_entries(&fx.path("kept/old.txt"), &fx.path("kept/new.txt"), None).is_err());
     assert_eq!(std::fs::read(&index).unwrap(), before);
 }
 
@@ -4631,7 +4631,7 @@ fn moving_with_an_unknown_index_extension_in_the_ide_leaves_the_index_unchanged(
     std::fs::write(&index, &before).unwrap();
     assert_eq!(fx.git(&["ls-files"]), "old.txt");
     std::fs::rename(fx.path("old.txt"), fx.path("new.txt")).unwrap();
-    assert!(Backend::file_moved(&fx.repo(), &fx.path("old.txt"), &fx.path("new.txt")).is_err());
+    assert!(fx.repo().move_index_entries(&fx.path("old.txt"), &fx.path("new.txt"), None).is_err());
     assert_eq!(std::fs::read(&index).unwrap(), before);
 }
 

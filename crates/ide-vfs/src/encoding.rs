@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Default size limit for callers loading text without project editor settings.
-pub const LARGE_FILE_THRESHOLD: u64 = 5 * 1024 * 1024;
+pub(crate) const LARGE_FILE_THRESHOLD: u64 = 5 * 1024 * 1024;
 /// Files above this size open read-only.
 pub const READ_ONLY_THRESHOLD: u64 = 50 * 1024 * 1024;
 /// Files above this size are refused outright to protect memory.
-pub const MAX_OPEN_SIZE: u64 = 512 * 1024 * 1024;
+pub(crate) const MAX_OPEN_SIZE: u64 = 512 * 1024 * 1024;
 /// How much of a file the binary / UTF-16 heuristics look at.
 pub(crate) const SNIFF_LEN: usize = 8 * 1024;
 
@@ -245,7 +245,7 @@ fn source_bytes(path: &Path) -> IdeResult<(Vec<u8>, f64)> {
     Ok((fs::read(path)?, mtime_ms(&meta)))
 }
 
-pub(crate) fn load_text(path: &Path) -> IdeResult<LoadedText> {
+pub fn load_text(path: &Path) -> IdeResult<LoadedText> {
     let (bytes, mtime_ms) = source_bytes(path)?;
     let len = bytes.len() as u64;
     let (text, enc, has_bom, binary) = decode_owned(bytes);
@@ -258,52 +258,6 @@ pub(crate) fn load_text(path: &Path) -> IdeResult<LoadedText> {
         large: len > LARGE_FILE_THRESHOLD,
         too_large: len > READ_ONLY_THRESHOLD,
         mtime_ms,
-    })
-}
-
-/// Bounded disk snapshots for background consumers that share editor decoding.
-pub(crate) fn load_text_bounded(
-    path: &Path,
-    fallback: Option<Fallback<'_>>,
-    max_bytes: usize,
-) -> IdeResult<LoadedText> {
-    use std::io::Read;
-    let regular = |meta: &fs::Metadata| meta.is_file() && meta.len() <= max_bytes as u64;
-    if !regular(&fs::metadata(path)?) {
-        return Err(IdeError::invalid("document is too large or is not a regular file"));
-    }
-    let file = fs::File::open(path)?;
-    let meta = file.metadata()?;
-    if !regular(&meta) {
-        return Err(IdeError::invalid("document is too large or is not a regular file"));
-    }
-    let mut bytes = Vec::new();
-    file.take(max_bytes.saturating_add(1) as u64).read_to_end(&mut bytes)?;
-    if bytes.len() > max_bytes {
-        return Err(IdeError::invalid("document is too large"));
-    }
-    let len = bytes.len() as u64;
-    let (mut text, mut enc, has_bom, binary) = decode(&bytes);
-    match resolve(&text, enc, has_bom, binary, fallback) {
-        Resolution::Keep => {}
-        Resolution::Relabel(fallback) => enc = fallback,
-        Resolution::Redecode(fallback) => {
-            text = fallback.decode_without_bom_handling(&bytes).0.into_owned();
-            enc = fallback;
-        }
-    }
-    if text.len() > max_bytes {
-        return Err(IdeError::invalid("decoded document is too large"));
-    }
-    Ok(LoadedText {
-        source_bytes: len,
-        text,
-        encoding: encoding_label(enc),
-        has_bom,
-        binary,
-        large: len > LARGE_FILE_THRESHOLD,
-        too_large: len > READ_ONLY_THRESHOLD,
-        mtime_ms: mtime_ms(&meta),
     })
 }
 
@@ -523,12 +477,6 @@ pub fn sync(file: &fs::File, path: &Path) -> std::io::Result<()> {
 /// file. A new file is written atomically. Returns the new mtime in ms.
 pub fn save_file(path: &Path, bytes: &[u8]) -> IdeResult<f64> {
     save_file_impl(path, bytes, false)
-}
-
-/// [`save_file`] that never writes an existing file without that copy: in a folder that allows
-/// no new file, it fails and leaves the file as it was.
-pub fn save_file_strict(path: &Path, bytes: &[u8]) -> IdeResult<f64> {
-    save_file_impl(path, bytes, true)
 }
 
 fn save_file_impl(path: &Path, bytes: &[u8], strict: bool) -> IdeResult<f64> {
@@ -753,32 +701,6 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"original notebook");
     }
 
-    /// In a folder that allows no new file there is no room for the copy: only the strict save
-    /// refuses to write without it.
-    #[cfg(unix)]
-    #[test]
-    fn a_save_in_a_read_only_folder_needs_no_copy_unless_strict() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("notebook.ipynb");
-        fs::write(&path, b"original").unwrap();
-        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o555)).unwrap();
-        // Privileged test runners can bypass directory permissions.
-        if fs::File::create(dir.path().join("probe")).is_ok() {
-            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
-            return;
-        }
-        let strict = save_file_strict(&path, b"strict");
-        let lenient = save_file(&path, b"in place");
-        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
-
-        assert_eq!(strict.unwrap_err().kind, ide_core::error::ErrorKind::PermissionDenied);
-        lenient.unwrap();
-        assert_eq!(fs::read(&path).unwrap(), b"in place");
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "no copy left behind");
-    }
-
     #[test]
     fn a_failed_write_puts_the_copy_back() {
         let dir = tempfile::tempdir().unwrap();
@@ -835,44 +757,6 @@ mod tests {
         assert_eq!(decode_owned(b"\xEF\xBB\xBFhi".to_vec()).0, "hi");
         assert!(decode_owned(b"\x7FELF\x00\x00".to_vec()).3);
         assert_eq!(decode_owned(Vec::new()).0, "");
-    }
-
-    #[test]
-    fn bounded_snapshots_match_editor_decoding_and_enforce_both_limits() {
-        let tmp = tempfile::tempdir().unwrap();
-        let path = tmp.path().join("text");
-        for (encoding, bom) in [
-            ("utf-8", true),
-            ("utf-16le", true),
-            ("utf-16be", true),
-            ("utf-16le", false),
-            ("utf-16be", false),
-            ("gbk", false),
-        ] {
-            let text = if encoding == "gbk" {
-                "中文测试，这是一段中文文本。"
-            } else {
-                "hello world 😀\nline two\n"
-            };
-            let text = format!("{text}{}", "padding ".repeat(16));
-            crate::save_text(&path, &text, encoding, bom).unwrap();
-            let ordinary = crate::load_text_with_fallback(&path, Some(Fallback { encoding, ascii: true })).unwrap();
-            let bounded = load_text_bounded(&path, Some(Fallback { encoding, ascii: true }), 1024).unwrap();
-            assert!(!bounded.binary, "{encoding} BOM={bom}");
-            assert_eq!(bounded.text, text, "{encoding} BOM={bom}");
-            assert_eq!(
-                (&bounded.text, &bounded.encoding, bounded.has_bom),
-                (&ordinary.text, &ordinary.encoding, ordinary.has_bom)
-            );
-            assert!(load_text_bounded(&path, Some(Fallback { encoding, ascii: true }), 2).is_err());
-        }
-        fs::write(&path, [0xe9; 4]).unwrap();
-        assert!(
-            load_text_bounded(&path, Some(Fallback { encoding: "windows-1252", ascii: true }), 4).is_err(),
-            "decoded UTF-8 expansion is bounded"
-        );
-        fs::write(&path, b"\x7fELF\0\0").unwrap();
-        assert!(load_text_bounded(&path, None, 1024).unwrap().binary);
     }
 
     #[test]

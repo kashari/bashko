@@ -3,21 +3,12 @@
  * nodes (filtering, sorting, IDEA's "Compact Middle Packages") and plans the
  * incremental refresh for `fsChanged` events. No React, no IPC.
  */
-import type { ClassKind, FileEntry, OutlineItem } from "@/bindings";
+import type { FileEntry, OutlineItem } from "@/bindings";
 import { isIgnoredName } from "@/platform/ignoredNames";
 import { ipcPath, isArchiveEntryPath, isArchiveFilePath } from "@/platform/paths";
 import { useProject } from "@/platform/project";
 import type { MenuItem } from "@/ui/Menu";
-import {
-  ancestorsWithin,
-  insideAnyOf,
-  isInside,
-  isSameOrInside,
-  joinPath,
-  nameOf,
-  parentOf,
-  relativeTo,
-} from "./paths";
+import { ancestorsWithin, insideAnyOf, isInside, isSameOrInside, nameOf, parentOf, relativeTo } from "./paths";
 
 export interface TreeOptions {
   /** Applied only by the Unity pane, never persisted as a user preference. */
@@ -95,7 +86,6 @@ export interface ProjectNode {
   /** A nested class row under a read-only library class file. */
   classChild?: boolean;
   /** Declared type of a library class row, from access flags or the outline. */
-  classKind?: ClassKind | null;
   /** Real `.class` file path of a nested row (`path` points at the navigation target instead). */
   classFilePath?: string;
   /** Outer `.class` file of a nested row; resolve it to source before navigating. */
@@ -117,52 +107,7 @@ export interface TreeModel {
 
 export type Listings = ReadonlyMap<string, readonly FileEntry[]>;
 
-/** The project's assets folder: the root of the Unity view. */
-export const unityAssetsRoot = (root: string) => joinPath(root, "Assets");
-/** The package folder shown alongside the assets root in the Unity view. */
-export const unityPackagesRoot = (root: string) => joinPath(root, "Packages");
-
-/** Top-level roots of the Unity view, in display order: Assets, then Packages. */
-function unityViewRoots(root: string): [assets: string, packages: string] {
-  return [unityAssetsRoot(root), unityPackagesRoot(root)];
-}
-
-/** The Unity view root containing `path` (Assets or Packages), if any. */
-export function unityViewRootFor(root: string, path: string): string | null {
-  for (const viewRoot of unityViewRoots(root)) if (isSameOrInside(path, viewRoot)) return viewRoot;
-  return null;
-}
-
-export function unityPathVisible(path: string, opts: TreeOptions): boolean {
-  if (opts.unityRoot && path.startsWith(opts.unityRoot + "/")) {
-    const relative = path.slice(opts.unityRoot.length + 1);
-    // The full Project / Project Files panes retain access to generated files.
-    if (!opts.showUnityGenerated) {
-      if (/^(Library|Temp|Obj|obj|Logs|Build|Builds|UserSettings|\.vs|\.idea|\.vscode)(\/|$)/.test(relative))
-        return false;
-      if (!relative.includes("/") && /\.(csproj|sln|slnx|suo|user|pidb|booproj|unityproj)$/i.test(relative))
-        return false;
-    }
-    if (!opts.showUnityMeta && /\.meta$/i.test(relative)) return false;
-  }
-  return true;
-}
-
-/** The Unreal pane hides what UBT writes: build output, and the project files it generates. */
-export function unrealPathVisible(path: string, opts: TreeOptions): boolean {
-  if (opts.unrealRoot && path.startsWith(opts.unrealRoot + "/")) {
-    const relative = path.slice(opts.unrealRoot.length + 1);
-    if (!opts.showUnityGenerated) {
-      if (/^(Binaries|Intermediate|Saved|DerivedDataCache|\.vs)(\/|$)/.test(relative)) return false;
-      if (!relative.includes("/") && /\.(sln|slnx|suo|user|vcxproj|pidb)$/i.test(relative)) return false;
-    }
-  }
-  return true;
-}
-
 export function isVisible(entry: FileEntry, opts: TreeOptions): boolean {
-  if (!unityPathVisible(entry.path, opts)) return false;
-  if (!unrealPathVisible(entry.path, opts)) return false;
   // Ignored names are also excluded on the backend; only "Show Hidden" brings them back.
   if (isIgnoredName(entry.name)) return opts.showHidden;
   // Git-ignored files stay visible (dimmed); the option hides only excluded ones.
@@ -482,7 +427,7 @@ export function keyLike(like: string, path: string): string {
 export const MEMBER_PREFIX = "\0sym:";
 
 /** The key of a member row; `n` disambiguates same-named siblings. */
-export function memberKey(file: string, item: OutlineItem, n = 0): string {
+function memberKey(file: string, item: OutlineItem, n = 0): string {
   return `${MEMBER_PREFIX}${file}\u0000${item.kind}:${item.name}${n ? `#${n}` : ""}`;
 }
 

@@ -31,8 +31,8 @@ const ZERO_RECT = {
 };
 
 function gitRootsOf(): Array<string | null> {
-  const { roots, kinds, repo, root } = useVcs.getState();
-  const gitRoots = roots.filter((r) => (kinds[r] ?? "git") === "git");
+  const { roots, repo, root } = useVcs.getState();
+  const gitRoots = roots;
   if (gitRoots.length > 0) return gitRoots;
   if (repo !== null) return [repo];
   if (root !== null) return [root];

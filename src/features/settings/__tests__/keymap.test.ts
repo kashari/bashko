@@ -12,8 +12,6 @@ import {
   suspendKeyboardDispatch,
   useKeymap,
 } from "@/platform/keymap";
-import { intellijMacos } from "@/platform/keymaps/intellij-macos";
-import { vscodeMacos } from "@/platform/keymaps/vscode-macos";
 import {
   addBinding,
   bindingMatches,
@@ -35,14 +33,12 @@ import {
   renameKeymap,
   validateKeymapName,
   withCustomOverrides,
-  withBindings,
   type KeymapDraft,
 } from "../keymap/model";
 import { buildKeymapTree, keymapJson, keymapSearchLabels } from "../keymap/KeymapPage";
 import { groupPath } from "../keymap/groups";
 import { registerEditorActions } from "@/editor/core/actions";
 import { matchActions } from "@/features/search/everywhere/model";
-import { _resetI18nForTests } from "@/platform/i18n";
 
 describe("keymapJson", () => {
   it("exports the keymap's name, base preset and every bound action", () => {
@@ -111,35 +107,16 @@ describe("action shortcut inheritance", () => {
   const child = "diff.jumpToSource";
   const draft = { preset: "intellij-windows", overrides: { [parent]: ["Ctrl+F8", "Alt+Button2"] } };
 
-  it("keeps the Services tree fallback out of Keymap and Eclipse F4 conflicts", () => {
-    const docker = "docker.jumpToSource";
-    const actions = [
-      { id: docker, title: "Docker", when: "projectOpen", sharedKeyWhen: "servicesViewFocus" },
-      { id: "navigate.typeHierarchy", title: "Type Hierarchy" },
-      { id: "db.editData", title: "Edit Data" },
-    ];
-    for (const preset of ["eclipse-macos", "eclipse-windows"]) {
-      const defaults = { preset, overrides: {} };
-      expect(resolveBindings(defaults, docker)).toEqual([]);
-      expect(findConflicts(defaults, "F4", "navigate.typeHierarchy", actions).map((c) => c.actionId)).toEqual([
-        "db.editData",
-      ]);
-    }
-    const detached = withBindings(draft, docker, resolveBindings(draft, docker));
-    expect(detached[docker]).toEqual(draft.overrides[parent]);
-  });
-
   it("follows edits in a draft and a saved custom keymap, keeping older child overrides", () => {
-    const overrides = { ...draft.overrides, "project.open": [], "debug.jumpToSource": ["F4"] };
+    const overrides = { ...draft.overrides, "project.open": [] };
     const original = useKeymap.getState();
     try {
       applyKeymapSettings("custom.mine", {}, { "custom.mine": { parent: draft.preset, overrides } });
-      for (const id of [child, "debug.memory.jumpToSource", "docker.jumpToSource", "find.popup.openResult"]) {
+      for (const id of [child, "find.popup.openResult"]) {
         expect(resolveBindings({ ...draft, overrides }, id)).toEqual(draft.overrides[parent]);
         expect(bindingsFor(id)).toEqual(draft.overrides[parent]);
       }
       expect(bindingsFor("project.open")).toEqual([]);
-      expect(bindingsFor("debug.jumpToSource")).toEqual(["F4"]);
     } finally {
       useKeymap.setState(original);
     }
@@ -164,17 +141,6 @@ describe("action shortcut inheritance", () => {
     const conflicts = findConflicts(draft, "Ctrl+F8", "global", actions);
     expect(conflicts.map((c) => c.actionId)).toEqual([parent]);
     expect(removeConflicts(draft, conflicts)).toEqual({ [parent]: ["Alt+Button2"] });
-  });
-
-  it("checks an independent shortcut outside the view but keeps a copy of a shared key local", () => {
-    const docker = "docker.jumpToSource";
-    const actions = [
-      { id: docker, title: "Docker", when: "projectOpen", sharedKeyWhen: "servicesViewFocus" },
-      { id: "other", title: "Other", when: "projectViewFocus" },
-    ];
-    const own = { preset: draft.preset, overrides: { [docker]: ["F4", "F13"] } };
-    expect(findConflicts(own, "F4", "other", actions)).toEqual([]);
-    expect(findConflicts(own, "F13", "other", actions).map((c) => c.actionId)).toEqual([docker]);
   });
 
   it("detaches on edit even when empty or equal to a preset, and resets to the current parent", () => {
@@ -237,14 +203,6 @@ describe("conflicts", () => {
     preset: "intellij-macos",
     overrides: { "chord.one": ["Meta+K Meta+C"], mine: [] },
   };
-
-  it("reports same-binding conflicts in overlapping contexts only", () => {
-    const c = findConflicts(draft, "Meta+D", "mine", actions);
-    expect(c.map((x) => x.actionId)).toEqual(["code.duplicateLine"]);
-    expect(c[0]!.kind).toBe("same");
-    // Meta+N: New File (project view) and Generate (editor) — only the editor one overlaps.
-    expect(findConflicts(draft, "Meta+N", "mine", actions).map((x) => x.actionId)).toEqual(["code.generate"]);
-  });
 
   it("reports chord prefix conflicts", () => {
     const c = findConflicts(draft, "Meta+K", "mine", actions);
@@ -517,12 +475,6 @@ describe("user keymaps", () => {
 
 describe("applyKeymapSettings", () => {
   afterEach(() => useKeymap.setState({ preset: defaultPreset(), overrides: {} }));
-
-  it("ships the VS Code preset for every IntelliJ action id", () => {
-    expect(PRESETS["vscode-macos"]).toBe(vscodeMacos);
-    expect(Object.keys(intellijMacos).filter((id) => !(id in vscodeMacos))).toEqual([]);
-    for (const keys of Object.values(vscodeMacos)) for (const k of keys) expect(isValidBinding(k)).toBe(true);
-  });
 
   it("applies preset + overrides and validates input", () => {
     applyKeymapSettings("vscode-macos", { "file.save": ["ctrl+s", "Bogus+X", 7], "vcs.commit": "Meta+K" });

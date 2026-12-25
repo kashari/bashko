@@ -360,8 +360,7 @@ function tagList(nodes: ChangeNode[], id: string): ChangeNode[] {
  * (`ChangelistState.files` keys are project-relative paths). With several
  * repositories (`repos`), each group's files are grouped by repository first, with
  * each repository's branch (`heads`) beside its name, unless `byRepo` is off. With
- * `byStaging`, "Changes" becomes "Staged Changes" and "Unstaged Changes" instead, for the files
- * `indexed` says have an index (Git's); the others stay under "Changes", with their checkboxes.
+ * `byStaging`, "Changes" becomes "Staged Changes" and "Unstaged Changes" instead.
  * Without `showUnversionedSeparately`, untracked files join Changes (the active list)
  * or Unstaged Changes; their Git status and default commit inclusion stay unchanged.
  */
@@ -378,7 +377,6 @@ export function buildChangeTree(
   ignored: FileStatus[] = [],
   modules: readonly ChangeModule[] = [],
   byModule = false,
-  indexed: (path: string) => boolean = () => true,
 ): ChangeNode[] {
   const repoRoots = byRepo ? repos : [];
   const moduleList = byModule ? modules : [];
@@ -396,10 +394,9 @@ export function buildChangeTree(
     const files = byGroup.get(g) ?? [];
     if (g === "changes" && byStaging) {
       // A partially staged file is listed under both, each opening its own side of the index.
-      const index = files.filter((f) => indexed(f.path));
       const sides: Array<["staged" | "unstaged", FileStatus[]]> = [
-        ["staged", index.filter((f) => !!f.staged)],
-        ["unstaged", index.filter((f) => !!f.unstaged)],
+        ["staged", files.filter((f) => !!f.staged)],
+        ["unstaged", files.filter((f) => !!f.unstaged)],
       ];
       for (const [side, own] of sides) {
         if (!own.length) continue;
@@ -411,17 +408,6 @@ export function buildChangeTree(
           group: side,
           children,
           files: own,
-        });
-      }
-      const others = files.filter((f) => !indexed(f.path));
-      if (others.length) {
-        roots.push({
-          key: "group:changes",
-          type: "group",
-          label: GROUP_LABEL.changes,
-          group: g,
-          children: repoNodes(others, root, g, groupByDir, g, repoRoots, heads, moduleList),
-          files: others,
         });
       }
       continue;

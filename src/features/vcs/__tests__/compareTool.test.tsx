@@ -279,40 +279,6 @@ describe("CompareToolWindow", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Cannot compare server against main: revision unavailable");
   });
 
-  it("shows Java and Kotlin declarations from the compared repository and skips deleted files", async () => {
-    const base = "/workspace/client/src/";
-    mocks.worktree.mockResolvedValue({
-      status: "ok",
-      data: [
-        { ...modified, path: "src/PricingRule.java", kind: "renamed", oldPath: "src/Rule.java" },
-        { ...modified, path: "src/Order.java" },
-        { ...modified, path: "src/OrderTest.java", kind: "added" },
-        { ...modified, path: "src/Removed.java", kind: "deleted" },
-        { ...modified, path: "src/Pricing.kt" },
-        modified,
-      ],
-    });
-    mocks.presentations.mockResolvedValue({
-      status: "ok",
-      data: [
-        { path: base + "PricingRule.java", presentation: { kind: "interface" } },
-        { path: base + "Order.java", presentation: { kind: "class" } },
-        { path: base + "OrderTest.java", presentation: { kind: "class" } },
-        { path: base + "Pricing.kt", presentation: { kind: "object" } },
-      ],
-    });
-    render(<CompareToolWindow />);
-    expect(await screen.findByTestId("icon-interface")).toBeInTheDocument();
-    expect(screen.getByText("PricingRule.java").previousElementSibling).toBe(screen.getByTestId("icon-interface"));
-    expect(screen.getByText("Order.java").previousElementSibling).toBe(screen.getByTestId("icon-class"));
-    expect(screen.getByText("OrderTest.java").previousElementSibling).toBe(screen.getByTestId("icon-jvm-test"));
-    expect(screen.getByText("Removed.java").previousElementSibling).toBe(screen.getByTestId("icon-file-java"));
-    expect(screen.getByText("Pricing.kt").previousElementSibling).toBe(screen.getByTestId("icon-kotlin-object"));
-    expect(mocks.presentations.mock.calls.flatMap(([paths]) => paths).sort()).toEqual(
-      ["Order.java", "OrderTest.java", "Pricing.kt", "PricingRule.java"].map((name) => base + name),
-    );
-  });
-
   it("keeps the file-type icon for a comparison of two revisions", async () => {
     mocks.revisions.mockResolvedValue({ status: "ok", data: [{ ...modified, path: "src/PricingRule.java" }] });
     render(<ChangesBetweenDialog from={from} to={{ rev: "next", label: "next" }} onClose={() => {}} />);

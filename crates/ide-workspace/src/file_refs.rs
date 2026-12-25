@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// Whether `value` names a local file at all (not a URL, an anchor, a data URI
 /// or a template expression), so an unresolved one is worth reporting.
-pub fn is_file_reference(value: &str) -> bool {
+pub(crate) fn is_file_reference(value: &str) -> bool {
     let v = value.trim();
     !(v.is_empty()
         || v.starts_with('#')
@@ -28,7 +28,7 @@ fn has_scheme(v: &str) -> bool {
 }
 
 /// The path part: no `?query` / `#fragment`, percent-decoded.
-pub fn path_part(value: &str) -> String {
+pub(crate) fn path_part(value: &str) -> String {
     let bare = value.trim().split(['?', '#']).next().unwrap_or_default();
     percent_decode(bare)
 }
@@ -69,7 +69,7 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 /// Directories a reference's path is looked up in, most likely first.
-pub fn base_dirs(path: &str, from: &Path, root: Option<&Path>, resource_roots: &[PathBuf]) -> Vec<PathBuf> {
+pub(crate) fn base_dirs(path: &str, from: &Path, root: Option<&Path>, resource_roots: &[PathBuf]) -> Vec<PathBuf> {
     // A file outside the project is not served from its roots.
     let root = root.filter(|r| from.starts_with(r));
     let mut dirs: Vec<PathBuf> = Vec::new();

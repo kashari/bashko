@@ -7,11 +7,9 @@ import { call, commands, isTauri, type OpenProject } from "@/platform/ipc";
 import { HighlightedText, Icon, PickerPopup, SearchField, showContextMenu, type IconName, T } from "@/ui";
 import type { ProjectPopupProps } from "@/workbench/contributions";
 import { askRemoveRecent, openProjectMenu, ProjectBadge, recentMenu, unavailableTitle } from "./RecentList";
-import { RemoteKindTag } from "@/workbench/ProjectBadge";
 import { filterRecent, loadRecent, openRecent, useRecent, type RecentMatch } from "./recent";
 import styles from "./ProjectPopup.module.css";
 import { tx } from "@/platform/i18n";
-import { parseRemoteLocation } from "@/platform/remote";
 import { projectWindowOverride, type ProjectWindowOverride } from "@/workbench/projectWindow";
 
 type Entry =
@@ -22,7 +20,6 @@ const ACTIONS: { id: string; label: string; icon: IconName }[] = [
   { id: "file.newProject", label: "New Project…", icon: "plus" },
   { id: "file.openProject", label: "Open…", icon: "folder" },
   { id: "vcs.clone", label: "Clone Repository…", icon: "branch" },
-  { id: "remote.connect", label: "Remote Development…", icon: "remote" },
 ];
 
 function useOpenProjects(): OpenProject[] {
@@ -81,8 +78,7 @@ export function ProjectPopup({ anchor, onClose }: ProjectPopupProps) {
     onClose();
     if (e.kind === "action") void executeAction(e.id);
     // An open project goes to its window.
-    else if (e.open && !parseRemoteLocation(e.m.project.path))
-      void call(commands.windowOpenProject(e.m.project.path, false, [], false)).catch(() => undefined);
+    else if (e.open) void call(commands.windowOpenProject(e.m.project.path, false, [], false)).catch(() => undefined);
     // Opening a remote location focuses the window already connected to it.
     else void openRecent(e.m.project, override);
   };
@@ -226,10 +222,7 @@ function ProjectRow({ m, active }: { m: RecentMatch; active: boolean }) {
         className={styles.badge}
         missing={!!m.project.missing}
       />
-      <span
-        className={styles.text}
-        title={unavailableTitle(m.project) ?? (m.remote ? `${m.remote.kindLabel}: ${m.displayPath}` : undefined)}
-      >
+      <span className={styles.text} title={unavailableTitle(m.project)}>
         <span className={styles.top}>
           <HighlightedText
             className={clsx(styles.name, m.project.missing && styles.unavailable)}
@@ -237,7 +230,6 @@ function ProjectRow({ m, active }: { m: RecentMatch; active: boolean }) {
             indices={m.nameMatch}
             tone={active ? "accent" : "strong"}
           />
-          {m.remote && <RemoteKindTag kind={m.remote.kind} label={m.remote.kindLabel} />}
         </span>
         <HighlightedText className={styles.path} text={m.displayPath} indices={m.pathMatch} />
         {m.project.branch && (

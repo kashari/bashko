@@ -425,7 +425,7 @@ mod runtime {
 
     fn persist(app: &AppHandle) {
         let write = || -> Result<(), Box<dyn std::error::Error>> {
-            let dir = ide_host::data_dirs::config_dir(&app.config().identifier)?;
+            let dir = bashko_host::data_dirs::config_dir(&app.config().identifier)?;
             std::fs::create_dir_all(&dir)?;
             let cache = app.state::<Mutex<Cache>>();
             let data = serde_json::to_vec_pretty(&cache.lock().saved)?;
@@ -448,7 +448,7 @@ mod runtime {
                 use gtk::prelude::GtkSettingsExt;
                 let layout = gtk::Settings::default().and_then(|s| s.gtk_decoration_layout()).map(|l| l.to_string());
                 let _ = DECORATION_LAYOUT.set(super::decoration::read(layout, is_wayland()));
-                let saved = ide_host::data_dirs::config_dir(&app.config().identifier)
+                let saved = bashko_host::data_dirs::config_dir(&app.config().identifier)
                     .ok()
                     .and_then(|dir| std::fs::read(dir.join(FILE)).ok())
                     .and_then(|data| serde_json::from_slice(&data).ok())

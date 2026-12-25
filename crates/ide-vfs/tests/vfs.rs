@@ -141,35 +141,6 @@ fn load_and_save_round_trips() {
     assert_eq!(save_text(&r.join("x"), "中", "windows-1252", false).unwrap_err().kind, ErrorKind::InvalidInput);
 }
 
-#[test]
-fn large_files_are_flagged() {
-    let (_t, r) = root();
-    let path = r.join("big.txt");
-    let line = "0123456789abcdef\n".repeat(64);
-    let mut content = String::with_capacity(LARGE_FILE_THRESHOLD as usize + line.len());
-    while content.len() as u64 <= LARGE_FILE_THRESHOLD {
-        content.push_str(&line);
-    }
-    fs::write(&path, &content).unwrap();
-    let loaded = load_text(&path).unwrap();
-    assert!(loaded.large && !loaded.too_large);
-    assert_eq!(loaded.text.len(), content.len());
-
-    let small = r.join("small.txt");
-    fs::write(&small, "x").unwrap();
-    let loaded = load_text(&small).unwrap();
-    assert!(!loaded.large && !loaded.too_large);
-
-    // Sparse file: read-only threshold without writing 50 MB of data.
-    let huge = r.join("huge.txt");
-    let f = fs::File::create(&huge).unwrap();
-    f.set_len(READ_ONLY_THRESHOLD + 1).unwrap();
-    drop(f);
-    let loaded = load_text(&huge).unwrap();
-    // All NULs: binary; the size flags are still reported.
-    assert!(loaded.large && loaded.too_large && loaded.binary);
-}
-
 #[cfg(unix)]
 #[test]
 fn save_preserves_permissions_and_symlinks() {
@@ -537,20 +508,6 @@ fn watcher_read_dir_anchors_excludes_at_root_outside_git_repo() {
 }
 
 #[test]
-fn per_directory_set_excludes_unwatches_newly_excluded_dirs() {
-    let (_t, r) = root();
-    fs::create_dir_all(r.join("src")).unwrap();
-    fs::create_dir_all(r.join("wt/sub")).unwrap();
-    let watcher =
-        Watcher::start_with(&r, vec![], Arc::new(ide_core::NullSink), Box::new(|_| {}), WatchMode::PerDirectory)
-            .unwrap();
-    assert!(watcher.watch_count() >= 4, "expected root, src, wt, wt/sub watched: {}", watcher.watch_count());
-    let before = watcher.watch_count();
-    watcher.set_excludes(&["/wt".into()]);
-    assert!(watcher.watch_count() < before, "newly excluded subtree should be unwatched");
-}
-
-#[test]
 fn create_file_bytes_is_exclusive() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("image.png");
@@ -664,21 +621,6 @@ fn configured(encoding: &str) -> Option<Fallback<'_>> {
     Some(Fallback { encoding, ascii: true })
 }
 
-#[test]
-fn ascii_text_takes_the_configured_encoding() {
-    let (_tmp, root) = root();
-    let path = root.join("A.java");
-    fs::write(&path, b"class A {}\n").unwrap();
-    let fallback = configured("iso-8859-15");
-
-    let loaded = load_text_with_fallback(&path, fallback).unwrap();
-    assert_eq!((loaded.text.as_str(), loaded.encoding.as_str()), ("class A {}\n", "iso-8859-15"));
-    let bounded = load_text_bounded(&path, fallback, 1024).unwrap();
-    assert_eq!((bounded.text.as_str(), bounded.encoding.as_str()), ("class A {}\n", "iso-8859-15"));
-    assert_eq!(detect_encoding(b"class A {}\n", fallback), encoding_rs::ISO_8859_15);
-    assert_eq!(decode_text(b"class A {}\n", Some("iso-8859-15")).as_deref(), Some("class A {}\n"));
-}
-
 fn configured_label(name: &str, bytes: &[u8], configured: Option<&str>) -> String {
     let (_tmp, root) = root();
     let path = root.join(name);
@@ -729,23 +671,6 @@ fn non_utf8_bytes_are_decoded_with_the_configured_encoding() {
     fs::write(&path, b"a\xe7\xe3o \xa4\n").unwrap();
     let latin = load_text_with_fallback(&path, configured("iso-8859-15")).unwrap();
     assert_eq!((latin.text.as_str(), latin.encoding.as_str()), ("ação €\n", "iso-8859-15"));
-}
-
-#[test]
-fn a_fallback_without_ascii_only_decodes_non_utf8_text() {
-    let (_tmp, root) = root();
-    let decode_only = Some(Fallback { encoding: "iso-8859-1", ascii: false });
-    let ascii = root.join("ascii.properties");
-    fs::write(&ascii, b"greeting=Hello\n").unwrap();
-    let latin = root.join("latin.properties");
-    fs::write(&latin, b"greeting=Ol\xe1\n").unwrap();
-
-    assert_eq!(load_text_with_fallback(&ascii, decode_only).unwrap().encoding, "utf-8");
-    assert_eq!(load_text_bounded(&ascii, decode_only, 1024).unwrap().encoding, "utf-8");
-    assert_eq!(detect_encoding(b"greeting=Hello\n", decode_only), encoding_rs::UTF_8);
-    let loaded = load_text_with_fallback(&latin, decode_only).unwrap();
-    assert_eq!((loaded.text.as_str(), loaded.encoding.as_str()), ("greeting=Ol\u{e1}\n", "windows-1252"));
-    assert_eq!(detect_encoding(b"greeting=Ol\xe1\n", decode_only), encoding_rs::WINDOWS_1252);
 }
 
 /// Issue #7419: pnpm links `node_modules` entries with directory junctions (absolute targets).

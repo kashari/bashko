@@ -51,11 +51,11 @@ fn ensure_parent(path: &Path) -> IdeResult<()> {
     Ok(())
 }
 
-pub(crate) fn create_file(path: &Path) -> IdeResult<()> {
+pub fn create_file(path: &Path) -> IdeResult<()> {
     create_file_bytes(path, &[])
 }
 
-pub(crate) fn create_file_bytes(path: &Path, data: &[u8]) -> IdeResult<()> {
+pub fn create_file_bytes(path: &Path, data: &[u8]) -> IdeResult<()> {
     use std::io::Write;
     validate_destination(path)?;
     if exists(path) {
@@ -69,7 +69,7 @@ pub(crate) fn create_file_bytes(path: &Path, data: &[u8]) -> IdeResult<()> {
 
 /// IDEA's "Toggle Read-only Attribute": read-only clears every write bit,
 /// writable adds the owner's.
-pub(crate) fn set_writable(path: &Path, writable: bool) -> IdeResult<()> {
+pub fn set_writable(path: &Path, writable: bool) -> IdeResult<()> {
     let meta = fs::metadata(path).map_err(|_| not_found(path))?;
     let mut perms = meta.permissions();
     #[cfg(unix)]
@@ -84,7 +84,7 @@ pub(crate) fn set_writable(path: &Path, writable: bool) -> IdeResult<()> {
     Ok(())
 }
 
-pub(crate) fn create_dir(path: &Path) -> IdeResult<()> {
+pub fn create_dir(path: &Path) -> IdeResult<()> {
     validate_destination(path)?;
     if exists(path) {
         return Err(already_exists(path));
@@ -115,7 +115,7 @@ pub(crate) fn reach_same_file(a: &Path, b: &Path) -> IdeResult<bool> {
     Ok(same_file(&fs::canonicalize(a)?, &fs::canonicalize(b)?))
 }
 
-pub(crate) fn validate_rename(from: &Path, to: &Path) -> IdeResult<()> {
+pub fn validate_rename(from: &Path, to: &Path) -> IdeResult<()> {
     if !exists(from) {
         return Err(not_found(from));
     }
@@ -130,7 +130,7 @@ pub(crate) fn validate_rename(from: &Path, to: &Path) -> IdeResult<()> {
     Ok(())
 }
 
-pub(crate) fn rename(from: &Path, to: &Path) -> IdeResult<()> {
+pub fn rename(from: &Path, to: &Path) -> IdeResult<()> {
     validate_rename(from, to)?;
     if from == to {
         return Ok(());
@@ -160,7 +160,7 @@ pub(crate) fn has_trash() -> bool {
     cfg!(not(target_os = "android"))
 }
 
-pub(crate) fn delete(path: &Path, use_trash: bool) -> IdeResult<()> {
+pub fn delete(path: &Path, use_trash: bool) -> IdeResult<()> {
     delete_with(path, use_trash, move_to_trash)
 }
 
@@ -206,7 +206,7 @@ fn move_to_trash(path: &Path) -> Result<(), String> {
     })
 }
 
-pub(crate) fn copy(from: &Path, to: &Path) -> IdeResult<()> {
+pub fn copy(from: &Path, to: &Path) -> IdeResult<()> {
     let meta = fs::symlink_metadata(from).map_err(|_| not_found(from))?;
     validate_destination(to)?;
     if exists(to) {

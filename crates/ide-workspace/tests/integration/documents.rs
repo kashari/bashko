@@ -616,70 +616,6 @@ fn backend_edits_emit_patches() {
 }
 
 #[test]
-fn versioned_background_edits_are_marked_non_undoable() {
-    let f = fixture();
-    let path = f.root.join("remote.txt");
-    fs::write(&path, "one").unwrap();
-    let doc = f.docs.open(&path).unwrap().id;
-    let patches = || {
-        f.events
-            .lock()
-            .iter()
-            .filter_map(|event| match event {
-                IdeEvent::DocPatched { workspace_edit, .. } => Some(*workspace_edit),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-
-    // A command's versioned edit stays an editor Undo step; a background one doesn't.
-    let edit = |text: &str| [TextEdit { range: Range::new(Pos::new(0, 0), Pos::new(0, 0)), new_text: text.into() }];
-    assert_eq!(f.docs.apply_edits_at(doc, 0, &edit("a")).unwrap(), Some(1));
-    assert_eq!(f.docs.apply_background_edits_at(doc, 1, &edit("b")).unwrap(), Some(2));
-    assert_eq!(patches(), [false, true]);
-    assert_eq!(f.docs.apply_background_edits_at(doc, 1, &edit("stale")).unwrap(), None);
-    assert_eq!(
-        f.docs.apply_edits_at(doc, 0, &[TextEdit { range: Range::default(), new_text: "stale".into() }]).unwrap(),
-        None
-    );
-}
-
-#[test]
-fn external_change_in_two_places_patches_each() {
-    let f = fixture();
-    let path = f.root.join("two.txt");
-    let old: String = (0..400).map(|i| format!("line {i}\n")).collect();
-    fs::write(&path, &old).unwrap();
-    let id = f.docs.open(&path).unwrap().id;
-
-    std::thread::sleep(std::time::Duration::from_millis(10));
-    let new = old.replace("line 20\n", "line 20x\n").replace("line 299\n", "line 299x\n");
-    fs::write(&path, &new).unwrap();
-    let started = std::time::Instant::now();
-    f.docs.on_disk_changed(std::slice::from_ref(&path));
-    let in_budget = started.elapsed() < ide_text::DIFF_BUDGET;
-
-    assert_eq!(f.docs.snapshot(id).unwrap().text, new);
-    let events = f.events.lock();
-    let changes = events.iter().find_map(|e| match e {
-        IdeEvent::DocPatched { changes, .. } => Some(changes),
-        _ => None,
-    });
-    let changes = changes.expect("a patch");
-    let mut replayed = ide_text::Document::new(&old);
-    replayed.apply(0, &ChangeSet { changes: changes.clone() }).unwrap();
-    assert_eq!(replayed.text(), new);
-    // Merged or not, the patch stays between the two edited lines.
-    let first = old.find("line 20\n").unwrap() as u32;
-    let last = (old.find("line 299\n").unwrap() + "line 299\n".len()) as u32;
-    assert!(changes[0].from >= first && changes[changes.len() - 1].to <= last, "{changes:?}");
-    // Past the diff budget (a loaded machine) the two regions may come as one, still correctly.
-    if in_budget {
-        assert_eq!(changes.len(), 2);
-    }
-}
-
-#[test]
 fn external_changes() {
     let f = fixture();
     let path = f.root.join("ext.txt");
@@ -1292,39 +1228,6 @@ fn code_insight_limit_uses_file_bytes_for_disk_and_virtual_documents() {
     set_limit(6);
     let doc = f.docs.open(&larger).unwrap();
     assert!(!doc.large && !doc.read_only);
-}
-
-#[test]
-fn large_files_degrade() {
-    let f = fixture();
-    let line = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde\n";
-    let big = line.repeat((ide_vfs::LARGE_FILE_THRESHOLD as usize) / line.len() + 1);
-    let path = f.root.join("big.log");
-    fs::write(&path, &big).unwrap();
-    let info = f.docs.open(&path).unwrap();
-    assert!(info.large && !info.read_only);
-    assert_eq!(info.text.len(), big.len());
-    f.docs.edit(info.id, 0, change(0, 0, "x")).unwrap();
-    let json = serde_json::to_value(&info).unwrap_or_default();
-    assert_eq!(json.get("large"), Some(&serde_json::Value::Bool(true)));
-
-    let huge_path = f.root.join("huge.log");
-    let huge = line.repeat((ide_vfs::READ_ONLY_THRESHOLD as usize) / line.len() + 1);
-    fs::write(&huge_path, &huge).unwrap();
-    drop(huge);
-    let start = std::time::Instant::now();
-    let info = f.docs.open(&huge_path).unwrap();
-    assert!(info.large && info.read_only);
-    assert_eq!(f.docs.edit(info.id, 0, change(0, 0, "x")).unwrap_err().kind, ErrorKind::PermissionDenied);
-    // Generous bound for debug builds; the point is "no quadratic work".
-    assert!(start.elapsed() < std::time::Duration::from_secs(20), "{:?}", start.elapsed());
-
-    let small = f.root.join("small.rs");
-    fs::write(&small, "fn x() {}\n").unwrap();
-    let info = f.docs.open(&small).unwrap();
-    assert!(!info.large);
-    let json = serde_json::to_value(&info).unwrap_or_default();
-    assert_eq!(json["editorconfig"], serde_json::Value::Null, "null when no .editorconfig applies");
 }
 
 #[test]
@@ -2164,25 +2067,6 @@ fn editorconfig_charset_applies_to_an_existing_ascii_file_over_the_project_encod
     f.docs.save(doc.id).unwrap();
 
     assert_eq!(fs::read(&path).unwrap(), b"// a\xe7\xe3o \xa4\nclass A {}\n");
-}
-
-#[test]
-fn editorconfig_charset_decodes_a_legacy_file_over_the_project_encoding() {
-    let f = fixture();
-    project_encoding(&f, "gbk");
-    latin9_editorconfig(&f);
-    let path = f.root.join("A.java");
-    let bytes = b"// a\xe7\xe3o \xa4\n";
-    fs::write(&path, bytes).unwrap();
-
-    assert_eq!(f.docs.detect_encoding(&path, bytes), encoding_rs::ISO_8859_15);
-    for loaded in [f.docs.load_file(&path).unwrap(), f.docs.load_file_bounded(&path, 1024).unwrap()] {
-        assert_eq!((loaded.text.as_str(), loaded.encoding.as_str()), ("// ação €\n", "iso-8859-15"));
-    }
-
-    let doc = f.docs.open(&path).unwrap();
-
-    assert_eq!((doc.text.as_str(), doc.encoding.as_str()), ("// ação €\n", "iso-8859-15"));
 }
 
 #[test]

@@ -110,7 +110,7 @@ pub(crate) struct OutlineQuery {
 }
 
 impl OutlineQuery {
-    pub(crate) fn new(language: &tree_sitter::Language, source: &str) -> Result<Self, String> {
+    pub fn new(language: &tree_sitter::Language, source: &str) -> Result<Self, String> {
         let query = Query::new(language, source).map_err(|e| e.to_string())?;
         let mut roles = Vec::new();
         for name in query.capture_names() {
@@ -205,11 +205,7 @@ fn collect(g: &Grammar, q: &OutlineQuery, tree: &Tree, text: &str) -> Vec<Built>
         }
         names.sort_by_key(|n| n.start_byte());
         names.dedup_by_key(|n| n.id());
-        let mut base = names.iter().map(|n| name_text(n, text)).collect::<Vec<_>>().join(".");
-        // Objective-C selectors: `- (id)initWithName:(id)n age:(int)a` is `initWithName:age:`.
-        if g.spec.name == "objc" && node.children(&mut node.walk()).any(|c| c.kind() == "method_parameter") {
-            base = names.iter().map(|n| format!("{}:", name_text(n, text))).collect();
-        }
+        let base = names.iter().map(|n| name_text(n, text)).collect::<Vec<_>>().join(".");
         if base.is_empty() {
             continue;
         }
@@ -259,14 +255,8 @@ fn collect(g: &Grammar, q: &OutlineQuery, tree: &Tree, text: &str) -> Vec<Built>
                 .flatten()
                 .map(|t| trait_name(t))
                 .map(|n| idx.range(n.start_byte(), n.end_byte())),
-            definition: is_definition(g, node),
-            // The index needs every class's bases; Python is the grammar that has them.
-            bases: match kind {
-                ItemKind::Symbol(SymbolKind::Class) if g.spec.name == "python" => {
-                    super::inheritance::class_base_names(node, text)
-                }
-                _ => Vec::new(),
-            },
+            definition: true,
+            bases: Vec::new(),
         };
         match by_node.get(&raw.node_id) {
             Some(existing) if existing.pattern <= raw.pattern => {}
@@ -278,16 +268,6 @@ fn collect(g: &Grammar, q: &OutlineQuery, tree: &Tree, text: &str) -> Vec<Built>
     let mut raws: Vec<Raw> = by_node.into_values().collect();
     raws.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)).then(a.pattern.cmp(&b.pattern)));
     build_tree(g, raws)
-}
-
-/// Whether a matched declaration carries its implementation. A C/C++ prototype is a
-/// `declaration` or `field_declaration`; every other grammar's outline tag names a
-/// definition, or a construct whose definition the index does not distinguish.
-fn is_definition(g: &Grammar, node: Node) -> bool {
-    if g.spec.name != "c" && g.spec.name != "cpp" {
-        return true;
-    }
-    !matches!(node.kind(), "declaration" | "field_declaration")
 }
 
 fn build_tree(g: &Grammar, raws: Vec<Raw>) -> Vec<Built> {
@@ -333,7 +313,7 @@ fn push_child(stack: &mut [Built], roots: &mut Vec<Built>, item: Built) {
     }
 }
 
-pub(crate) fn outline(g: &Grammar, q: &OutlineQuery, tree: &Tree, text: &str) -> Vec<OutlineItem> {
+pub fn outline(g: &Grammar, q: &OutlineQuery, tree: &Tree, text: &str) -> Vec<OutlineItem> {
     fn convert(b: Built) -> OutlineItem {
         let detail = b.raw.detail.or(match b.raw.kind {
             ItemKind::Extension => Some("extension".to_owned()),
@@ -367,10 +347,6 @@ pub(crate) fn outline_nested(
     block: &impl Fn(&LanguageId, &str) -> Vec<OutlineItem>,
 ) -> Vec<OutlineItem> {
     let mut items = outline(g, q, tree, text);
-    if g.spec.name == "cfml" {
-        attach_cfml_scripts(&mut items, tree, text, block);
-        return items;
-    }
     if g.spec.name != "html" {
         return items;
     }
@@ -389,46 +365,6 @@ pub(crate) fn outline_nested(
         }
     }
     items
-}
-
-/// Adds the declarations of each `<cfscript>` block and script-style component to `items`,
-/// inside the innermost entry that covers them.
-fn attach_cfml_scripts(
-    items: &mut Vec<OutlineItem>,
-    tree: &Tree,
-    text: &str,
-    block: &impl Fn(&LanguageId, &str) -> Vec<OutlineItem>,
-) {
-    let lines = LineIndex::new(text);
-    for region in super::cfml::script_regions(tree, text) {
-        let mut decls = block(&region.language, &region.text);
-        shift_outline(&mut decls, lines.pos(region.base));
-        for decl in decls {
-            insert_by_range(items, decl);
-        }
-    }
-}
-
-fn insert_by_range(items: &mut Vec<OutlineItem>, decl: OutlineItem) {
-    let encloses = |outer: &ide_core::Range, inner: &ide_core::Range| {
-        (outer.start.line, outer.start.col) <= (inner.start.line, inner.start.col)
-            && (inner.end.line, inner.end.col) <= (outer.end.line, outer.end.col)
-    };
-    match items.iter_mut().find(|item| encloses(&item.range, &decl.range)) {
-        Some(parent) => {
-            let mut decl = decl;
-            if parent.kind == SymbolKind::Class && decl.kind == SymbolKind::Function {
-                decl.kind = SymbolKind::Method;
-            }
-            insert_by_range(&mut parent.children, decl);
-        }
-        None => {
-            let at = items.partition_point(|item| {
-                (item.range.start.line, item.range.start.col) <= (decl.range.start.line, decl.range.start.col)
-            });
-            items.insert(at, decl);
-        }
-    }
 }
 
 /// Recursively shifts region-local positions in `items` to document coordinates.
@@ -462,7 +398,7 @@ fn attach_script(items: &mut [OutlineItem], base: Pos, decls: &mut Option<Vec<Ou
     false
 }
 
-pub(crate) fn tags(g: &Grammar, q: &OutlineQuery, tree: &Tree, text: &str) -> Vec<SymbolTag> {
+pub fn tags(g: &Grammar, q: &OutlineQuery, tree: &Tree, text: &str) -> Vec<SymbolTag> {
     fn walk(items: Vec<Built>, container: Option<&str>, out: &mut Vec<SymbolTag>) {
         for b in items {
             let own_container = b.raw.explicit_container.as_deref().or(container);
@@ -570,18 +506,7 @@ fn implicit_visibility(
     match lang {
         "rust" => (!in_interface && !parent_trait_impl && kind != K::Macro).then_some(Visibility::Private),
         "java" => (!in_interface).then_some(Visibility::Package),
-        "csharp" => match parent {
-            _ if in_interface => None,
-            Some(ItemKind::Symbol(K::Class | K::Struct | K::Enum)) => Some(Visibility::Private),
-            _ => Some(Visibility::Package),
-        },
         "go" => name.starts_with(|c: char| c.is_lowercase() || c == '_').then_some(Visibility::Package),
-        "python" => {
-            (name.starts_with('_') && !(name.starts_with("__") && name.ends_with("__"))).then_some(Visibility::Private)
-        }
-        "dart" => name.starts_with('_').then_some(Visibility::Private),
-        // Labelled fields take their type's visibility, so only declarations default to private.
-        "gleam" => matches!(kind, K::Function | K::Constant | K::Enum | K::TypeAlias).then_some(Visibility::Private),
         "typescript" | "tsx" | "javascript" => name.starts_with('#').then_some(Visibility::Private),
         _ => None,
     }

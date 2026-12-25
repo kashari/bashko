@@ -1,4 +1,4 @@
-//! Settings › Appearance › App icon: a custom icon for the app (Dock, taskbar, windows, tray). The
+//! Settings › Appearance › App icon: a custom icon for the app (Dock, taskbar, windows). The
 //! installed app never changes. While the app is closed, a Dock tile plug-in (`dock-tile/`) shows it on
 //! macOS, this user's shortcuts and Explorer menu entries do on Windows (see `shortcuts`), and a
 //! per-user copy of the launcher entry does on Linux (see `launcher`).
@@ -61,6 +61,7 @@ impl Icon {
         SIZES.iter().position(|s| *s == size).map(|i| self.pngs[i].as_slice())
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn image(&self, size: u32) -> Option<Image<'static>> {
         Image::from_bytes(self.png(size)?).ok()
     }
@@ -107,7 +108,7 @@ fn store(file: &Path, images: Option<&[String]>) -> IdeResult<Option<Icon>> {
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::new("app-icon")
         .setup(|app, _| {
-            if let Ok(config) = ide_host::data_dirs::config_dir(&app.config().identifier) {
+            if let Ok(config) = bashko_host::data_dirs::config_dir(&app.config().identifier) {
                 let file = config.join("app-icon.json");
                 let icon = load(&file).map(Arc::new);
                 // Again at each start: an update writes the installed icon back (Windows) or changes the
@@ -139,11 +140,6 @@ fn current(app: &AppHandle) -> Option<Arc<Icon>> {
     app.try_state::<AppIcon>()?.icon.lock().clone()
 }
 
-/// The custom icon at `size` px, for the tray.
-pub fn image(app: &AppHandle, size: u32) -> Option<Image<'static>> {
-    current(app)?.image(size)
-}
-
 /// The custom icon as a base64 PNG for the settings page; `None` while the installed one is used.
 pub fn preview(app: &AppHandle) -> Option<String> {
     current(app)?.png(PREVIEW_SIZE).map(|png| STANDARD.encode(png))
@@ -170,7 +166,6 @@ pub fn set(app: &AppHandle, images: Option<&[String]>) -> IdeResult<()> {
         for webview in handle.webview_windows().values() {
             native::show_in_window(&webview.as_ref().window(), icon.as_deref());
         }
-        crate::tray::refresh_icon(&handle);
     })
     .map_err(|e| IdeError::internal(e.to_string()))
 }

@@ -9,11 +9,9 @@ mod detect;
 pub mod eclipse;
 pub(crate) use detect::{BUILD_FILES, virtual_env_marker};
 mod gradle;
-mod java;
 mod maven;
 
-pub use detect::{PYTHON_FILES, affects_roots, detect};
-pub use java::unmanaged_java_source_paths;
+pub use detect::{affects_roots, detect};
 
 use ide_core::IpcPath;
 use ide_core::settings::ProjectStructureSettings;
@@ -109,7 +107,7 @@ impl ProjectRoots {
     }
 
     /// The innermost root containing `rel` (a project-relative path).
-    pub fn root_for(&self, rel: &str) -> Option<&SourceFolder> {
+    pub(crate) fn root_for(&self, rel: &str) -> Option<&SourceFolder> {
         self.roots.iter().filter(|r| is_inside(rel, &r.path)).max_by_key(|r| r.path.len())
     }
 
@@ -139,7 +137,7 @@ impl ProjectRoots {
 }
 
 /// Test files recognised by name, whatever their folder.
-pub fn is_test_file_name(name: &str) -> bool {
+pub(crate) fn is_test_file_name(name: &str) -> bool {
     if name.ends_with("_test.go") {
         return true;
     }

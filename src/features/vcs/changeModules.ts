@@ -2,17 +2,14 @@
 import { useMemo } from "react";
 import type { RootFolder } from "@/platform/languageSettings";
 import { useProject } from "@/platform/project";
-import { useBuildPresentation, useProjectPresentation, type BuildPresentation } from "@/platform/projectPresentation";
 import { useDetectedRoots, useProjectRoots, type AttachedProject } from "@/platform/projectRoots";
 import { baseName, stripSlash } from "./model";
 
 export interface ChangeModule {
   /** Absolute path of the module root directory (no trailing slash). */
   path: string;
-  /** Display name (Maven displayName/artifactId, Gradle name, sbt id, or folder basename). */
+  /** Display name (the folder name). */
   name: string;
-  /** Build tool when known. */
-  tool?: "maven" | "gradle";
 }
 
 interface ChangeModulesInput {
@@ -21,7 +18,6 @@ interface ChangeModulesInput {
   workspaceProjects?: readonly string[];
   detected?: readonly RootFolder[];
   attached?: readonly AttachedProject[];
-  build?: BuildPresentation;
 }
 
 const EMPTY_ATTACHED: AttachedProject[] = [];
@@ -48,12 +44,11 @@ export function resolveChangeModules({
   workspaceProjects,
   detected = [],
   attached = [],
-  build,
 }: ChangeModulesInput): ChangeModule[] {
   const byPath = new Map<string, ChangeModule>();
   const cleanProjectRoot = projectRoot ? stripSlash(projectRoot) : null;
 
-  const add = (path: string, name?: string, tool?: "maven" | "gradle") => {
+  const add = (path: string, name?: string) => {
     const p = stripSlash(path);
     if (!p) return;
     const prev = byPath.get(p);
@@ -61,7 +56,6 @@ export function resolveChangeModules({
     byPath.set(p, {
       path: p,
       name: name?.trim() || prev?.name || fallback,
-      tool: tool ?? prev?.tool,
     });
   };
 
@@ -85,18 +79,6 @@ export function resolveChangeModules({
   for (const memberRoot of workspaceProjects ?? []) {
     add(memberRoot);
   }
-  if (build) {
-    for (const [dir, tool] of build.modules) {
-      if (cleanProjectRoot || isAbsolute(dir)) {
-        add(absPath(cleanProjectRoot ?? "", dir), build.moduleNames?.get(dir), tool);
-      }
-    }
-    for (const [dir, name] of build.moduleNames ?? []) {
-      if (!build.modules.has(dir) && (cleanProjectRoot || isAbsolute(dir))) {
-        add(absPath(cleanProjectRoot ?? "", dir), name);
-      }
-    }
-  }
 
   return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
@@ -107,7 +89,6 @@ export function useChangeModules(): ChangeModule[] {
   const detected = useDetectedRoots();
   const projectRoot = project?.root ?? null;
   const attached = useProjectRoots((s) => (s.root === projectRoot ? s.attached : EMPTY_ATTACHED));
-  const build = useProjectPresentation();
   return useMemo(
     () =>
       resolveChangeModules({
@@ -116,9 +97,8 @@ export function useChangeModules(): ChangeModule[] {
         workspaceProjects: project?.workspace?.projects,
         detected,
         attached,
-        build,
       }),
-    [projectRoot, project?.name, project?.workspace?.projects, detected, attached, build],
+    [projectRoot, project?.name, project?.workspace?.projects, detected, attached],
   );
 }
 
@@ -134,6 +114,5 @@ export function currentChangeModules(): ChangeModule[] {
     workspaceProjects: project?.workspace?.projects,
     detected: sameRoot ? rootsState.detected : [],
     attached: sameRoot ? rootsState.attached : [],
-    build: useBuildPresentation.getState(),
   });
 }

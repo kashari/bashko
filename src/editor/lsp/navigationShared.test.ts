@@ -12,19 +12,18 @@ import { usePlatform } from "@/platform/platformInfo";
 import { resetNavigationModifier } from "@/platform/navigationModifier";
 
 type GotoResult = Awaited<ReturnType<typeof commands.lspGoto>>;
-const { lspGoto, lspHover, lspDocumentLinks } = vi.hoisted(() => ({
+const { lspGoto, lspHover } = vi.hoisted(() => ({
   lspGoto: vi.fn<typeof commands.lspGoto>(),
-  lspHover: vi.fn<typeof commands.lspHover>(async () => ({ status: "ok", data: null })),
-  lspDocumentLinks: vi.fn<typeof commands.lspDocumentLinks>(async () => ({ status: "ok", data: [] })),
+  lspHover: vi.fn<typeof commands.lspMouseHover>(async () => ({ status: "ok", data: null })),
 }));
 vi.mock("@/platform/ipc", async (orig) => {
   const real = await orig<typeof import("@/platform/ipc")>();
-  return { ...real, isTauri: () => true, commands: { ...real.commands, lspGoto, lspHover, lspDocumentLinks } };
+  return { ...real, isTauri: () => true, commands: { ...real.commands, lspGoto, lspMouseHover: lspHover } };
 });
 
 const { gotoTargets, navigationExtension } = await import("./navigation");
 const { lspDoc } = await import("./lsp");
-const { quickDefinition, requestHover } = await import("./hover");
+const { requestHover } = await import("./hover");
 const { invalidateConfigurationNavigation } = await import("./configurationNavigation");
 const { closePopup } = await import("./popupStore");
 const { provideEditorService } = await import("@/workbench/contributions");
@@ -293,15 +292,6 @@ describe.each(cases)("shared definition requests in $language", (c) => {
 
 describe("shared request keys", () => {
   const java = cases[0]!;
-
-  it("lets Quick Definition reuse the hover probe's request", async () => {
-    editor(java);
-    hover(java.word);
-    await vi.waitFor(() => expect(view.dom.querySelector(".cm-lsp-link")).not.toBeNull());
-    view.dispatch({ selection: { anchor: java.inside } });
-    await quickDefinition(view);
-    expect(lspGoto).toHaveBeenCalledOnce();
-  });
 
   it("keeps navigation kinds apart", async () => {
     editor(java);

@@ -4,7 +4,6 @@ import { useProject } from "@/platform/project";
 import { userScopes } from "@/platform/scopes";
 import { useEditorPrefs } from "@/platform/editorSettings";
 import { useTreeStickyScroll } from "@/ui/treeStickyScroll";
-import { useProjectViewRoots } from "@/workbench/contributions";
 import { isPluginProjectViewPane, projectViewPanes, useProjectViewPanes } from "@/workbench/projectViewPanes";
 import { openFileNestingDialog } from "./FileNestingDialog";
 import {
@@ -27,14 +26,10 @@ import type { SortKey } from "./model";
 export function useProjectTitleMenu(): { label: string; items: MenuItem[]; verbatim?: boolean } {
   const mode = useProjectTree((s) => s.mode);
   const scope = useProjectTree((s) => s.scope);
-  const unity = useProjectTree((s) => s.unity);
-  const unreal = useProjectTree((s) => s.unreal);
-  const dotnet = useProjectTree((s) => s.dotnet);
   const pluginPanes = useProjectViewPanes((s) => s.panes);
   const pluginPane = isPluginProjectViewPane(mode) ? pluginPanes.get(mode) : undefined;
-  const roots = useProjectViewRoots((s) => s.roots);
   // The engine panes only exist in a project of that engine; Solution needs C# / Unity data.
-  const available = (id: string) => modeAvailable({ unity, unreal, dotnet }, id as ViewMode, roots);
+  const available = (id: string) => modeAvailable(id as ViewMode);
   // User scopes (Settings › Scopes) follow the built-in panes, as in IDEA.
   const scopes = userScopes(useProject((s) => (s.settings as { scopes?: unknown } | null)?.scopes));
   const items: MenuItem[] = VIEW_MODES.filter(([id]) => available(id)).map(([id, label]) => ({
@@ -136,19 +131,8 @@ export function ProjectHeaderActions() {
   // IDEA hides Select Opened File while Always Select Opened File keeps the tree in sync.
   const alwaysSelect = useProjectTree((s) => s.options.autoscrollFromSource);
   const hasSelection = useProjectTree(hasVisibleSelection);
-  const solution = useProjectTree((s) => s.mode === "solution");
-  const showAllFiles = useProjectTree((s) => s.options.showAllFiles);
   return (
     <>
-      {solution && (
-        <IconButton
-          icon="show-all-files"
-          action="project.option.showAllFiles"
-          title="Show All Files"
-          size="small"
-          pressed={showAllFiles}
-        />
-      )}
       {!alwaysSelect && (
         <IconButton
           icon="locate"
@@ -187,8 +171,6 @@ export function useProjectHeaderMenu(): MenuItem[] {
     checked: toggleState(key, options, preview, sticky),
     run: () => flipToggle(key),
   });
-  const unity = useProjectTree((s) => s.mode === "unity");
-  const unityProject = useProjectTree((s) => !!s.unity);
   return [
     {
       label: "Behavior",
@@ -197,10 +179,8 @@ export function useProjectHeaderMenu(): MenuItem[] {
     {
       label: "Appearance",
       submenu: [
-        ...(unity
-          ? [option("showUnityMeta", "Show Meta Files"), option("showUnityGenerated", "Show Generated Files")]
-          : []),
-        ...(unityProject ? [option(...META_WARNINGS)] : []),
+        ...[],
+        ...[],
         ...APPEARANCE_OPTIONS.map(([key, label]) => option(key, label)),
         { kind: "separator" },
         { id: "project.fileNesting", label: "File Nesting…", run: openFileNestingDialog },

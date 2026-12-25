@@ -2,7 +2,7 @@ import { EditorSelection, EditorState, type Extension } from "@codemirror/state"
 import { isolateHistory } from "@codemirror/commands";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { call, commands, IpcError, isTauri } from "@/platform/ipc";
-import { invokeLocal } from "@/platform/tauriCore";
+import { invoke } from "@/platform/tauriCore";
 import { ipcPath } from "@/platform/paths";
 import { tx } from "@/platform/i18n";
 import { notifications } from "@/workbench/contributions";
@@ -116,7 +116,7 @@ type ImageSource = () => Promise<{ blob: Blob | string; name: string }>;
 // OS paths belong to this client even in a remote project.
 const fileSource =
   (path: string): ImageSource =>
-  async () => ({ blob: await invokeLocal<string>("fs_read_image", { path }), name: path.replace(/^.*[\\/]/, "") });
+  async () => ({ blob: await invoke<string>("fs_read_image", { path }), name: path.replace(/^.*[\\/]/, "") });
 
 const imageInserters = new WeakMap<EditorView, (sources: ImageSource[]) => void>();
 

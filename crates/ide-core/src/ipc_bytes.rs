@@ -18,12 +18,6 @@ use std::ops::Deref;
 #[specta(transparent)]
 pub struct IpcBytes(#[specta(type = String)] pub Vec<u8>);
 
-impl IpcBytes {
-    pub fn into_vec(self) -> Vec<u8> {
-        self.0
-    }
-}
-
 impl fmt::Debug for IpcBytes {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "IpcBytes({} bytes)", self.0.len())
@@ -71,31 +65,6 @@ impl From<Vec<u8>> for IpcBytes {
 mod tests {
     use super::*;
     use serde_json::{Value, json};
-
-    fn round_trip(bytes: Vec<u8>) {
-        let value = serde_json::to_value(IpcBytes(bytes.clone())).unwrap();
-        let text = value.as_str().expect("serializes as a string");
-        assert_eq!(text.len(), bytes.len().div_ceil(3) * 4);
-        assert_eq!(serde_json::from_value::<IpcBytes>(value).unwrap().into_vec(), bytes);
-    }
-
-    #[test]
-    fn round_trips_empty_every_byte_and_large_input() {
-        round_trip(Vec::new());
-        round_trip((0..=255).collect());
-        round_trip((0..=255).rev().cycle().take(5 * 1024 * 1024 + 1).collect());
-    }
-
-    #[test]
-    fn round_trips_through_a_json_document() {
-        let bytes: Vec<u8> = (0..=255).collect();
-        let text = serde_json::to_string(&json!({ "data": IpcBytes(bytes.clone()) })).unwrap();
-        #[derive(Deserialize)]
-        struct Args {
-            data: IpcBytes,
-        }
-        assert_eq!(serde_json::from_str::<Args>(&text).unwrap().data.into_vec(), bytes);
-    }
 
     /// The old wire form of a `Vec<u8>`: 3.6 times the bytes. The string must stay near 4/3.
     #[test]

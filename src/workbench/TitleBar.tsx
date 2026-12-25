@@ -2,16 +2,8 @@ import { ContributedToolbar } from "./ContributedToolbar";
 import { useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { useActions } from "@/platform/actions";
-import { isWebMode } from "@/platform/webBridge";
 import { shortcutLabel, useKeymap } from "@/platform/keymap";
-import { useProject } from "@/platform/project";
-import {
-  openingDisplayName,
-  openingDisplayPath,
-  parseRemoteLocation,
-  remoteLocation,
-  useRemote,
-} from "@/platform/remote";
+import { projectFolderName, useProject } from "@/platform/project";
 import { BarButton, Icon, IconButton, Menu, type MenuItem, showContextMenu, T } from "@/ui";
 import { useChromeIconSize } from "@/ui/density";
 import { useContributions, useWorkbenchSlots, type TitleItemContribution } from "./contributions";
@@ -35,7 +27,7 @@ import {
 import { WindowControls } from "./WindowControls";
 import { captionButtons } from "./windowButtons";
 import { usePlatform } from "@/platform/platformInfo";
-import { ProjectAvatar, RemoteProjectCorner } from "./ProjectBadge";
+import { ProjectAvatar } from "./ProjectBadge";
 import { keymapItems, themeItems, themePreview, type ThemePreview, VIEW_MODE_ITEMS } from "./quickSwitch";
 import { useContributedThemes } from "@/platform/themes";
 import { currentThemeChoice, useThemeOverride } from "./theme";
@@ -62,15 +54,12 @@ export function TitleItem({ item }: { item: TitleItemContribution }) {
 
 export function ProjectButton() {
   const name = useProject((s) =>
-    s.openingPath ? openingDisplayName(s.openingPath) : s.project?.displayName || s.project?.name,
+    s.openingPath ? projectFolderName(s.openingPath) : s.project?.displayName || s.project?.name,
   );
   const openingPath = useProject((s) => s.openingPath);
   const projectRoot = useProject((s) => s.project?.root);
-  const remoteTarget = useRemote((s) => s.session?.target ?? null);
-  const location =
-    openingPath ?? (remoteTarget && projectRoot ? remoteLocation(remoteTarget, projectRoot) : projectRoot);
-  const remote = location ? parseRemoteLocation(location) : null;
-  const tooltip = location ? openingDisplayPath(location) : undefined;
+  const location = openingPath ?? projectRoot;
+  const tooltip = location ?? undefined;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const actions = useActions((s) => s.actions);
@@ -97,15 +86,8 @@ export function ProjectButton() {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <span
-          className={clsx(styles.avatar, remote && styles.avatarRemote)}
-          aria-hidden="true"
-          data-project-widget-icon=""
-          data-remote-badge={remote ? "" : undefined}
-          data-remote-kind={remote?.target.kind}
-        >
+        <span className={clsx(styles.avatar, false)} aria-hidden="true" data-project-widget-icon="">
           <ProjectAvatar name={label} root={location} />
-          {remote && <RemoteProjectCorner kind={remote.target.kind} className={styles.remoteCorner} />}
         </span>
         <span className={styles.widgetText} data-toolbar-label="">
           {label}
@@ -186,7 +168,7 @@ export function customizeToolbarItems(
 }
 
 /**
- * IDEA's main toolbar gear: Run Anything, Project Structure, Settings, Plugins, mobile pairing, quick switches,
+ * The main toolbar gear: Settings, quick switches,
  * toolbar customization, updates. With `preview`, a theme under the pointer shows as in Quick Switch.
  */
 export function gearMenuItems(
@@ -198,12 +180,7 @@ export function gearMenuItems(
 ): MenuItem[] {
   const restore = preview && (() => preview.restore());
   return [
-    { kind: "action", action: "runAnything.show" },
-    { kind: "separator" },
-    { kind: "action", action: "file.projectStructure" },
     { kind: "action", action: "file.settings" },
-    { kind: "action", action: "plugins.settings" },
-    { kind: "action", action: "mobile.pair" },
     { kind: "separator" },
     {
       id: "gear.theme",
@@ -349,7 +326,7 @@ export function TitleBar({
 }) {
   const overlay = usePlatform((s) => s.overlayTitleBar);
   const frameless = usePlatform((s) => s.framelessTitleBar);
-  const showMainMenu = frameless || isWebMode();
+  const showMainMenu = frameless;
   const windowButtons = usePlatform((s) => s.windowButtons);
   const { map, shown, menu } = useToolbar();
   const [menuExpanded, setMenuExpanded] = useState(false);

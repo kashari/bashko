@@ -94,31 +94,4 @@ describe("GitHub settings pages", () => {
       ),
     ).toBeInTheDocument();
   });
-
-  it("shows primary Sign In… when gh is installed without accounts, and Install GitHub CLI when missing", async () => {
-    useGhProjectAccount.setState({
-      status: {
-        ghInstalled: true,
-        accounts: [],
-        configuredAccount: "",
-        effectiveAccount: null,
-        suggestedAccount: null,
-      },
-    });
-    const { rerender } = render(<GithubSettingsPage />);
-    expect(screen.getByRole("button", { name: "Sign In…" })).toBeInTheDocument();
-
-    useGhProjectAccount.setState({
-      status: {
-        ghInstalled: false,
-        accounts: [],
-        configuredAccount: "",
-        effectiveAccount: null,
-        suggestedAccount: null,
-      },
-    });
-    rerender(<GithubSettingsPage />);
-    expect(screen.getByRole("button", { name: "Install GitHub CLI" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download manually…" })).toBeInTheDocument();
-  });
 });

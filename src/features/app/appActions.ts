@@ -1,5 +1,4 @@
-import { executeAction, isActionKeyEnabled, type Action } from "@/platform/actions";
-import { actionForShortcut } from "@/platform/keymap";
+import { executeAction, getAction, isActionKeyEnabled, type Action } from "@/platform/actions";
 import { shortcutFamilies } from "@/platform/keymaps/shortcutInheritance";
 import { revealInFileManager } from "@/platform/fileManager";
 import { t } from "@/platform/i18n";
@@ -50,7 +49,7 @@ export async function showLog(): Promise<void> {
   if (!isTauri()) return;
   try {
     const loc = await call(commands.appLogLocation());
-    await revealInFileManager(loc.file ?? loc.dir, null);
+    await revealInFileManager(loc.file ?? loc.dir);
   } catch (e) {
     notifications().notify({ level: "error", title: t("app.log.failed"), body: errorText(e) });
   }
@@ -129,7 +128,7 @@ export function appActions(): Action[] {
       run: () => {
         // Direct invocations (e.g. IdeaVim's EditSource) also target the focused view.
         const target = shortcutFamilies.get("view.jumpToSource")!.findLast((id) => {
-          const action = actionForShortcut(id);
+          const action = getAction(id);
           return action && isActionKeyEnabled(action);
         });
         if (target) void executeAction(target);

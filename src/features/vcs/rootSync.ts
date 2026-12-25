@@ -4,7 +4,7 @@ import { tx } from "@/platform/i18n";
 import { onWorkflowSettingsChange, workflowSettings } from "@/platform/workflowSettings";
 import { setFileDecorations, type DecorationSegment, type FileDecoration } from "@/workbench/contributions";
 import { rootOf } from "./model";
-import { unfetchedBranch, useVcs, vcsKindOf, type RepoHead } from "./store";
+import { unfetchedBranch, useVcs, type RepoHead } from "./store";
 import { outgoingCount } from "./syncCommits";
 
 const PROVIDER = "vcs-root-sync";
@@ -137,7 +137,7 @@ export function installRootSync(): () => void {
   const visibleRoots = () => {
     const { available, roots } = useVcs.getState();
     if (!available || !workflowSettings().vcs.git.showBranchInProjectView) return [];
-    const git = roots.filter((root) => vcsKindOf(root) === "git");
+    const git = roots;
     return git.length > 1 ? git : [];
   };
 
@@ -212,7 +212,6 @@ export function installRootSync(): () => void {
   const unsubVcs = useVcs.subscribe((s, prev) => {
     if (
       s.available !== prev.available ||
-      s.kinds !== prev.kinds ||
       s.roots.join("\n") !== prev.roots.join("\n") ||
       // A commit, checkout or update moved a HEAD; a fetch or push finished.
       headsMoved(s.heads, prev.heads) ||

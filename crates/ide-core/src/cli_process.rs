@@ -212,7 +212,7 @@ impl CliTool {
 }
 
 /// Appends a stderr line to `tail`, which keeps only the last [`STDERR_TAIL`].
-pub fn keep_stderr_line(tail: &mut Vec<String>, line: String) {
+pub(crate) fn keep_stderr_line(tail: &mut Vec<String>, line: String) {
     tail.push(line);
     if tail.len() > STDERR_TAIL {
         tail.remove(0);

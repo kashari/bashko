@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   read: vi.fn(),
   write: vi.fn(),
+  kind: vi.fn(),
   ask: vi.fn(),
   confirm: vi.fn(),
   error: vi.fn(),
@@ -25,7 +26,10 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open, save: mocks.save
 vi.mock("@/workbench/messages", () => ({ ask: mocks.ask, confirm: mocks.confirm, showError: mocks.error }));
 vi.mock("@/platform/ipc", async (original) => {
   const actual = await original<typeof import("@/platform/ipc")>();
-  return { ...actual, commands: { ...actual.commands, fsReadText: mocks.read, fsCreateFileBytes: mocks.write } };
+  return {
+    ...actual,
+    commands: { ...actual.commands, fsReadText: mocks.read, fsCreateFileBytes: mocks.write, fsEntryKind: mocks.kind },
+  };
 });
 const value = (key: string) => stagedValue(useSettingsDialog.getState(), "global", `editor.${key}`);
 const run = (name: string) =>
@@ -56,6 +60,7 @@ beforeEach(() => {
   hideContextMenu();
   mocks.open.mockResolvedValue("/schemes/forest.icls");
   mocks.save.mockResolvedValue("/schemes/export.icls");
+  mocks.kind.mockRejectedValue({ kind: "notFound", message: "missing" });
   mocks.read.mockResolvedValue({
     status: "ok",
     data: readFileSync("src/platform/__fixtures__/colorSchemes/forest.icls", "utf8"),

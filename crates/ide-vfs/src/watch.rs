@@ -78,6 +78,12 @@ struct Inner {
 }
 
 impl Watcher {
+    /// Number of OS-level watches (1 in recursive and flat mode).
+    #[cfg(test)]
+    fn watch_count(&self) -> usize {
+        self.inner.state.watched.lock().len()
+    }
+
     pub fn start(root: &Path, excludes: Vec<String>, sink: SharedSink, on_change: OnChange) -> IdeResult<Self> {
         Self::start_with(root, excludes, sink, on_change, WatchMode::default())
     }
@@ -236,11 +242,6 @@ impl Watcher {
                 state.enqueue(Event { paths: paths.to_vec(), ..Event::new(kind) });
             }
         }
-    }
-
-    /// Number of OS-level watches (1 in recursive and flat mode).
-    pub fn watch_count(&self) -> usize {
-        self.inner.state.watched.lock().len()
     }
 
     fn start_native(root: &Path, filter: EventFilter, emit: Emit, mode: WatchMode) -> IdeResult<Inner> {
@@ -1038,7 +1039,7 @@ impl EventFilter {
     /// Whether a directory deserves its own watch in per-directory mode: not
     /// explicitly excluded; inside `.git` only metadata needed by VCS and
     /// repository-level ignore rules is watched.
-    pub fn should_watch_dir(&self, dir: &Path) -> bool {
+    pub(crate) fn should_watch_dir(&self, dir: &Path) -> bool {
         self.should_watch_dir_inner(dir, false)
     }
 
@@ -1111,7 +1112,7 @@ impl EventFilter {
 
     /// The coalesced, filtered batch plus the directories whose ignore rules
     /// changed (their cached matchers have been rebuilt already).
-    pub fn batch_detailed(&self, events: &[Event]) -> (FsBatch, Vec<PathBuf>) {
+    pub(crate) fn batch_detailed(&self, events: &[Event]) -> (FsBatch, Vec<PathBuf>) {
         let events = events.iter().filter(|event| is_change_event(event));
         let mut changes: BTreeMap<PathBuf, Change> = BTreeMap::new();
         for ev in events.clone() {

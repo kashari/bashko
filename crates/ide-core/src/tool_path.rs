@@ -8,21 +8,6 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-/// Why netcoredbg can't be installed here, for the two platforms Samsung publishes no build
-/// for; the tool installer and the debugger's "not found" error both say it.
-pub fn netcoredbg_no_prebuilt(intel_mac: bool, windows_arm64: bool) -> Option<String> {
-    let platform = match (intel_mac, windows_arm64) {
-        (true, _) => "Intel Macs",
-        (_, true) => "Windows on ARM64",
-        _ => return None,
-    };
-    Some(format!(
-        "Samsung publishes no prebuilt netcoredbg for {platform}. Build it from source \
-         (https://github.com/Samsung/netcoredbg#building-from-source-code), then put `netcoredbg` on PATH \
-         or set its executable path in Settings › Languages & Frameworks › Language Servers"
-    ))
-}
-
 /// Where executables are looked up: this process's `PATH` (the login shell's in the
 /// app), the login shell's `PATH` as last read, then per-user directories and mise's,
 /// asdf's and pyenv's shims, for when the shell's setup didn't reach the app. Language server
@@ -63,21 +48,6 @@ fn compute_search_path(dir: Option<&Path>) -> OsString {
     std::env::join_paths(dirs).unwrap_or_default()
 }
 
-/// Ruby code printing where `gem install` puts executables: the Ruby's own `Gem.bindir`, which
-/// Homebrew's Ruby keeps off `PATH`, and the `--user-install` one.
-pub const RUBY_GEM_BIN_SCRIPT: &str = "puts Gem.bindir, File.join(Gem.user_dir, 'bin')";
-
-/// The directories [`RUBY_GEM_BIN_SCRIPT`] printed that exist.
-pub fn gem_bin_dirs(output: &str) -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for dir in output.lines().map(str::trim).map(PathBuf::from) {
-        if dir.is_absolute() && dir.is_dir() && !dirs.contains(&dir) {
-            dirs.push(dir);
-        }
-    }
-    dirs
-}
-
 /// Resolves a command on the shared path, or an explicit path relative to `root`.
 pub fn find_command(command: &str, search: &OsStr, root: &Path) -> Option<PathBuf> {
     let path = Path::new(command);
@@ -105,16 +75,7 @@ pub fn find_gh_executable() -> Option<PathBuf> {
     find_gh_in(explicit.as_deref(), &search_path(), GH_FALLBACK_PATHS)
 }
 
-/// Locates a pre-installed `gh` outside [`search_path`] (`OPENIDEA_GH`, Windows Program Files,
-/// Linux Snap) so tool detection reports it as available without prompting for a duplicate install.
-pub fn find_gh_outside_search_path() -> Option<PathBuf> {
-    if let Some(explicit) = std::env::var_os("OPENIDEA_GH").map(PathBuf::from).filter(|p| is_executable(p)) {
-        return Some(explicit);
-    }
-    GH_FALLBACK_PATHS.iter().map(PathBuf::from).find(|p| is_executable(p))
-}
-
-pub fn find_gh_in(explicit: Option<&Path>, search: &OsStr, fallbacks: &[&str]) -> Option<PathBuf> {
+pub(crate) fn find_gh_in(explicit: Option<&Path>, search: &OsStr, fallbacks: &[&str]) -> Option<PathBuf> {
     if let Some(explicit) = explicit.filter(|p| is_executable(p)) {
         return Some(explicit.to_path_buf());
     }
@@ -185,12 +146,6 @@ pub const RUSTUP_PROXY_DIRS: &[&str] =
 
 const SYSTEM_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/go/bin", "/usr/local/bin", "/usr/bin", "/bin"];
 
-/// Whether `dir` is one of the system's own bin directories, which [`search_path`] adds
-/// whatever `PATH` holds.
-pub fn is_system_dir(dir: &Path) -> bool {
-    SYSTEM_DIRS.iter().any(|d| Path::new(d) == dir)
-}
-
 /// The `bin` directories of nvm's Node versions in `dir`, newest first.
 fn nvm_bins(dir: &Path) -> Vec<PathBuf> {
     let mut versions: Vec<(Vec<u64>, PathBuf)> = std::fs::read_dir(dir)
@@ -204,7 +159,7 @@ fn nvm_bins(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// `v22.10.1` as `[22, 10, 1]`: v22 is newer than v9, v20.10 newer than v20.9.
-pub fn version_key(name: &str) -> Vec<u64> {
+pub(crate) fn version_key(name: &str) -> Vec<u64> {
     name.trim_start_matches('v').split('.').map(|n| n.parse().unwrap_or(0)).collect()
 }
 

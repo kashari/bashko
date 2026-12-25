@@ -22,7 +22,7 @@ static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
 static GUARD: Mutex<Option<WorkerGuard>> = Mutex::new(None);
 
 pub fn log_dir_for(identifier: &str) -> Option<PathBuf> {
-    ide_host::data_dirs::log_dir(identifier).map_err(|error| eprintln!("{error}")).ok()
+    bashko_host::data_dirs::log_dir(identifier).map_err(|error| eprintln!("{error}")).ok()
 }
 
 fn filter() -> EnvFilter {
@@ -48,7 +48,7 @@ pub fn init(identifier: &str) {
         GUARD.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(guard);
         log_panics(dir.clone());
         // Each language server's stderr goes beside it (`ide_lsp::server_log`).
-        ide_host::set_language_server_log_dir(dir.join("lsp"));
+        bashko_host::set_language_server_log_dir(dir.join("lsp"));
         let _ = LOG_DIR.set(dir);
         Some(tracing_subscriber::fmt::layer().with_ansi(false).with_writer(writer).with_filter(filter()))
     });

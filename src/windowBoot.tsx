@@ -14,7 +14,6 @@ import { installPointerFocus } from "./platform/pointerFocus";
 import { installReorderedTapClick } from "./platform/reordered-tap-click";
 import { hideSplash } from "./platform/splash";
 import { installFileIcons } from "./ui/bashkoIcons";
-import { isWebMode } from "./platform/webBridge";
 import { installMiddleClickPasteGuard, installWebKitClipboardGuard } from "./platform/webkitClipboard";
 import { installMacCmdInputGuard } from "./platform/webkitCmdInput";
 import { prefetchLazyComponents } from "./ui/lazy";
@@ -39,7 +38,7 @@ export function activateList(what: string, list: ReadonlyArray<readonly [string,
 export async function installCommonWindowBoot(): Promise<void> {
   const os = guessOs();
   document.documentElement.dataset.os = os;
-  const desktop = isTauri() && !isWebMode();
+  const desktop = isTauri();
   if (import.meta.env.DEV && desktop) {
     // The Tauri MCP bridge returns eval results via `window.__TAURI__` on Windows/Linux
     // (macOS evaluates natively). Dev only, so release builds keep withGlobalTauri off.

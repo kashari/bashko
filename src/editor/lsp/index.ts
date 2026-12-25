@@ -6,7 +6,6 @@ import { EditorView, tooltips } from "@codemirror/view";
  * through `editor/api` as CodeMirror extensions plus actions; editor/core is
  * never imported.
  */
-import { historyGroupExtension } from "./historyGroup";
 import type { Extension } from "@codemirror/state";
 import { registerEditorContribution, type EditorDocContext, type WorkingCopyResolver } from "@/editor/api";
 import { registerEditorBanner, registerOverlay } from "@/workbench/contributions";
@@ -23,7 +22,7 @@ import { LspPopups } from "./Popups";
 import { prefetchMarkdown } from "./markdown";
 import { outsideProjectBanner } from "./outsideProject";
 
-export function lspExtensions(ctx: EditorDocContext): Extension[] {
+function lspExtensions(ctx: EditorDocContext): Extension[] {
   return [
     lspDoc.of(ctx),
     lspTheme,
@@ -31,7 +30,6 @@ export function lspExtensions(ctx: EditorDocContext): Extension[] {
     diagnosticsExtension(),
     hoverExtension(),
     navigationExtension(),
-    historyGroupExtension,
     semanticExtension(ctx),
     syntaxErrorsExtension(),
   ];

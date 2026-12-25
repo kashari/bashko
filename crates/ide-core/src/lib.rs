@@ -3,48 +3,35 @@
 //! Anything that crosses a crate boundary or the IPC boundary lives here, so
 //! feature crates depend on `ide-core` and never on each other's internals.
 //! All IPC-facing types derive `specta::Type`, which generates `src/bindings.ts`.
-
-pub mod build_jobs;
 pub mod canonical;
 pub mod cli_process;
-pub mod cmake_file_api;
-pub mod container;
-pub mod editor_settings;
+pub(crate) mod editor_settings;
 pub mod error;
 pub mod event;
 pub mod go;
 pub mod ids;
 pub mod ignored;
-pub mod input;
-pub mod inspection_settings;
-pub mod ipc_bytes;
+pub(crate) mod inspection_settings;
+pub(crate) mod ipc_bytes;
 pub mod ipc_path;
-pub mod java_runtime;
 pub mod jsonc;
-pub mod maven_config;
 pub mod memory;
 pub mod network_path;
 pub mod output_encoding;
-pub mod output_rate;
 pub mod platform;
-pub mod private_temp;
 pub mod process;
 pub mod project_dir;
 pub mod project_env;
 pub mod project_roots;
 pub mod proxy_settings;
 pub mod pty;
-pub mod real_path;
-pub mod remote_settings;
+pub(crate) mod real_path;
 pub mod replace;
 pub mod settings;
 pub mod task;
 pub mod text;
 pub mod tool_path;
-pub mod updates;
-pub mod utf8;
-pub mod version_managers;
-pub mod web_server_settings;
+pub(crate) mod version_managers;
 pub mod workflow_settings;
 pub mod wsl;
 

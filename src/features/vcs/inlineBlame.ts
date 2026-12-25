@@ -18,7 +18,7 @@ import { call, commands, isTauri } from "@/platform/ipc";
 import { onWorkflowSettingsChange, workflowSettings } from "@/platform/workflowSettings";
 import { isUncommitted } from "./blame";
 import { committedPath } from "./changes";
-import { repoOf, statusOf, useVcs, vcsKindOf } from "./store";
+import { repoOf, statusOf, useVcs } from "./store";
 
 export function relativeBlameDate(timeMs: number | null, now = Date.now()): string {
   if (timeMs === null) return "";
@@ -389,10 +389,7 @@ function blameBase(path: string): string | null {
     status?.unstaged === "ignored"
   )
     return null;
-  // Systems other than Git have no head commit: there the file's own change coming or going
-  // (committed, updated, rolled back) is what gives it another blame, as for annotations.
-  const own = vcsKindOf(repo) === "git" ? null : `${status?.staged}/${status?.unstaged}`;
-  return JSON.stringify([repo, vcs.heads[repo]?.headCommit, own]);
+  return JSON.stringify([repo, vcs.heads[repo]?.headCommit, null]);
 }
 
 export function inlineBlame(ctx: EditorDocContext): Extension {
@@ -522,7 +519,7 @@ export function inlineBlame(ctx: EditorDocContext): Extension {
               const text = await call(commands.vcsFileAt(committedPath(statusOf(ctx.path), ctx.path), "HEAD"));
               if (text === null) return null;
               const { ignoreWhitespace } = workflowSettings().vcs.git.annotate;
-              const git = vcsKindOf(repoOf(ctx.path)) === "git";
+              const git = true;
               const lines = git
                 ? new Set(text.split(/\r\n|\r|\n/).map((l) => diffKey(l, ignoreWhitespace)))
                 : undefined;

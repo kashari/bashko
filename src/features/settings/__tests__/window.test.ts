@@ -16,7 +16,6 @@ describe("settings window bridge", () => {
         title: "B",
         when: "editorFocus",
         keyWhen: "!popupOpen",
-        sharedKeyWhen: "servicesViewFocus",
         run: () => {},
       },
     ]);
@@ -25,7 +24,6 @@ describe("settings window bridge", () => {
       title: "B",
       when: "editorFocus",
       keyWhen: "!popupOpen",
-      sharedKeyWhen: "servicesViewFocus",
     });
     expect(JSON.parse(JSON.stringify(info))).toEqual(info);
   });

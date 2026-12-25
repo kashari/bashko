@@ -5,13 +5,13 @@
  * tooltip — `hover.ts` renders diagnostics together with documentation).
  */
 import type { Text } from "@codemirror/state";
-import { ChangeSet, StateEffect, StateField } from "@codemirror/state";
+import { ChangeSet, EditorSelection, StateEffect, StateField } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { forEachDiagnostic, linter, setDiagnostics, type Diagnostic as LintDiagnostic } from "@codemirror/lint";
 import type { Diagnostic, Severity } from "@/bindings";
 import { commands, ideEventsReady, isTauri, onIdeEvent } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
-import { useRemote } from "@/platform/remote";
+import { editorPrefs } from "@/platform/editorSettings";
 import { publishLocalDiagnostics } from "@/platform/localDiagnostics";
 import { intentionsChanged, isLibraryPath, scrollbarMarks, shownAgain, type ScrollbarMark } from "@/editor/api";
 import { inlineBackground } from "@/editor/core/cm/inlineBg";
@@ -22,12 +22,10 @@ import { highlightingLevelOf, setHighlightingLevel } from "@/editor/core/cm/loca
 import { showHint } from "./hint";
 import {
   applyProfile,
-  diagnosticInspection,
   inspectionProfile,
   isTypoStyled,
   noteDiagnosticCodes,
   subscribeInspectionProfile,
-  type InspectionRef,
 } from "@/platform/inspections";
 
 interface DiagnosticPublication {
@@ -87,23 +85,6 @@ export function diagnosticsFor(path: string): Diagnostic[] {
   return [...sources].flatMap(([source, items]) => applyProfile(profile, source, items));
 }
 
-/** Inspections reporting a problem at `pos` of `path` (profile applied), most severe first. */
-export function inspectionsAt(path: string, doc: Text, pos: number): InspectionRef[] {
-  const sources = byPath.get(path);
-  if (!sources) return [];
-  const profile = inspectionProfile();
-  const found: { ref: InspectionRef; rank: number }[] = [];
-  for (const [producer, items] of sources) {
-    for (const d of applyProfile(profile, producer, items)) {
-      const { from, to } = rangeToOffsets(doc, d.range);
-      if (pos < from || pos > to) continue;
-      const ref = diagnosticInspection(producer, d);
-      if (ref && !found.some((f) => f.ref.id === ref.id)) found.push({ ref, rank: SEVERITY_RANK[d.severity] });
-    }
-  }
-  return found.sort((a, b) => a.rank - b.rank).map((f) => f.ref);
-}
-
 export function subscribeDiagnostics(path: string, l: Listener): () => void {
   let set = listeners.get(path);
   if (!set) listeners.set(path, (set = new Set()));
@@ -136,26 +117,18 @@ export function installDiagnosticsEvents(): () => void {
     clearDiagnostics();
     if (s.project) resend();
   });
-  const offRemote = useRemote.subscribe((s, prev) => {
-    const changedSession = s.session !== prev.session;
-    const lostConnection = s.lost !== null && prev.lost === null;
-    if (!prev.session || (!changedSession && !lostConnection)) return;
-    clearDiagnostics();
-    if (changedSession && s.session && useProject.getState().project) resend();
-  });
   // Another inspection profile (or edits to it) re-filters every open file.
   const offProfile = subscribeInspectionProfile(() => listeners.forEach((set) => set.forEach((l) => l())));
   return () => {
     off();
     offProfile();
     offProject();
-    offRemote();
   };
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { error: 0, warning: 1, info: 2, hint: 3 };
 
-export interface EditorDiagnostic extends LintDiagnostic {
+interface EditorDiagnostic extends LintDiagnostic {
   problem?: Diagnostic;
 }
 
@@ -474,6 +447,39 @@ export function diagnosticsAt(view: EditorView, pos: number): PlacedDiagnostic[]
     if (from <= pos && pos <= to) out.push({ from, to, diagnostic: d });
   });
   return out.sort((a, b) => SEVERITY_RANK[a.diagnostic.severity] - SEVERITY_RANK[b.diagnostic.severity]);
+}
+
+/**
+ * F2 / ⇧F2: the next highlighted problem after (before) the caret, wrapping.
+ * Like IDEA, errors take priority: warnings are visited only when the file has
+ * no errors. Hints are skipped unless nothing else exists.
+ */
+export function gotoDiagnostic(view: EditorView, dir: 1 | -1): boolean {
+  const all: PlacedDiagnostic[] = [];
+  forEachDiagnostic(view.state, (d, from, to) => all.push({ from, to, diagnostic: d }));
+  if (!all.length) {
+    showHint(view, "No problems in this file");
+    return false;
+  }
+  const best = Math.min(...all.map((p) => Math.min(SEVERITY_RANK[p.diagnostic.severity], 2)));
+  // "Next error action goes to high priority problems only" (Code Editing).
+  const highOnly = editorPrefs().codeEditing.nextErrorErrorsOnly;
+  const list = all
+    .filter((p) => (highOnly ? Math.min(SEVERITY_RANK[p.diagnostic.severity], 2) === best : true))
+    .sort((a, b) => a.from - b.from);
+  const head = view.state.selection.main.head;
+  const target =
+    dir === 1
+      ? (list.find((p) => p.from > head) ?? list[0]!)
+      : ([...list].reverse().find((p) => p.from < head && !(p.from <= head && head <= p.to)) ?? list[list.length - 1]!);
+  view.dispatch({ selection: EditorSelection.cursor(target.from), scrollIntoView: true, userEvent: "select.navigate" });
+  showHint(view, target.diagnostic.message, {
+    pos: target.from,
+    tone:
+      target.diagnostic.severity === "error" ? "error" : target.diagnostic.severity === "warning" ? "warning" : "info",
+    timeout: 6000,
+  });
+  return true;
 }
 
 /** ⌘F1 Show Error Description: the problems at the caret, worst first. */

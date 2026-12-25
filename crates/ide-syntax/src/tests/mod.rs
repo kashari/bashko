@@ -1,7 +1,6 @@
 //! Test helpers: sources are plain strings; positions are named by the n-th
 //! whole-word occurrence of an identifier (1-based), so fixtures stay readable.
 
-mod jvm;
 mod locals_langs;
 mod structure;
 mod tree;
@@ -11,12 +10,12 @@ use ide_core::{LanguageId, Pos, Range};
 use ide_language::{Syntax, SyntaxCache};
 use std::sync::{Arc, OnceLock};
 
-pub(crate) fn service() -> &'static StructureService {
+pub fn service() -> &'static StructureService {
     static S: OnceLock<StructureService> = OnceLock::new();
     S.get_or_init(|| StructureService::new(Arc::new(SyntaxCache::new(Arc::new(Syntax::new())))))
 }
 
-pub(crate) fn none() -> CancellationToken {
+pub fn none() -> CancellationToken {
     CancellationToken::new()
 }
 
@@ -57,7 +56,7 @@ pub(crate) fn span(src: &str, snippet: &str) -> Range {
     Range::new(pos_of(src, b), pos_of(src, b + snippet.len()))
 }
 
-pub(crate) fn lang(id: &str) -> LanguageId {
+pub fn lang(id: &str) -> LanguageId {
     LanguageId::new(id)
 }
 

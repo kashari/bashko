@@ -10,8 +10,7 @@ import { Popup, selectableText } from "@/ui";
 import { isSubmenuAim, type MenuPointer } from "@/ui/menuAim";
 import { IssueText } from "./issueLinks";
 import { formatTime } from "./model";
-import { repoOf, vcsKindOf } from "./store";
-import { showCommitInLogLabel } from "./vcsKind";
+import { repoOf } from "./store";
 import styles from "./BlamePopup.module.css";
 
 interface BlamePopupState {
@@ -184,7 +183,7 @@ function BlamePopupView({ state }: { state: BlamePopupState }) {
             <button
               type="button"
               className={styles.hashLink}
-              title={tx(showCommitInLogLabel(vcsKindOf(repo)))}
+              title={tx("Show Commit in Git Log")}
               onClick={() => {
                 closeBlamePopup();
                 void executeAction("vcs.showCommit", { id: line.commit, path, file: line.originPath ?? path });

@@ -18,15 +18,12 @@ type Group = ide_workspace::window_groups::WindowGroup;
 
 fn is_project_window(app: &AppHandle, label: &str) -> bool {
     let state = app.state::<AppState>();
-    state.remote_dev.get(label).is_some() || state.project(label).is_ok_and(|p| !p.light)
+    state.project(label).is_ok_and(|p| !p.light)
 }
 
 fn is_project_or_opening_window(app: &AppHandle, label: &str) -> bool {
     is_project_window(app, label)
-        || app
-            .try_state::<WindowsState>()
-            .and_then(|s| s.pending(label))
-            .is_some_and(|l| l.project.is_some() || l.remote.is_some())
+        || app.try_state::<WindowsState>().and_then(|s| s.pending(label)).is_some_and(|l| l.project.is_some())
 }
 
 pub fn open_in_tab_enabled(app: &AppHandle) -> bool {
@@ -117,8 +114,6 @@ pub struct WindowTab {
     pub name: String,
     pub root: Option<ide_core::IpcPath>,
     pub current: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remote_host: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dormant: bool,
 }
@@ -127,43 +122,24 @@ pub(crate) fn dormant_tab_from_path_with_name(
     path: &std::path::Path,
     custom_name: Option<String>,
 ) -> windows::DormantTab {
-    if let Some(remote) = windows::saved_remote(path) {
-        let name = remote
-            .path
-            .trim_end_matches('/')
-            .rsplit('/')
-            .next()
-            .filter(|s| !s.is_empty() && *s != "~")
-            .unwrap_or(&remote.path)
-            .to_owned();
-        let remote_host = match &remote.target {
-            crate::remote_dev::RemoteTarget::Ssh { config } => Some(config.clone()),
-            crate::remote_dev::RemoteTarget::Wsl { distro } => Some(distro.clone()),
-            crate::remote_dev::RemoteTarget::DevContainer { .. } | crate::remote_dev::RemoteTarget::Iroh { .. } => None,
-        };
-        return windows::DormantTab { path: path.to_path_buf(), name, remote_host };
-    }
     let name = custom_name
         .map(|n| n.trim().to_owned())
         .filter(|s| !s.is_empty())
         .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|s| !s.is_empty()))
         .unwrap_or_else(|| path.display().to_string());
-    windows::DormantTab { path: path.to_path_buf(), name, remote_host: None }
+    windows::DormantTab { path: path.to_path_buf(), name }
 }
 
 pub(crate) fn dormant_custom_name(path: &std::path::Path, recent_name: Option<String>) -> Option<String> {
-    ide_host::ops::project::own_name(path)
+    bashko_host::ops::project::own_name(path)
         .or_else(|| recent_name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()))
 }
 
 pub(crate) fn dormant_tab_from_path(app: &AppHandle, path: &std::path::Path) -> windows::DormantTab {
-    if windows::saved_remote(path).is_some() {
-        return dormant_tab_from_path_with_name(path, None);
-    }
-    let recent_name = app.state::<AppState>().recent.list().into_iter().find_map(|entry| {
-        (windows::same_saved_project(&entry.path, path) && !entry.name.trim().is_empty())
-            .then(|| entry.name.trim().to_owned())
-    });
+    let recent_name =
+        app.state::<AppState>().recent.list().into_iter().find_map(|entry| {
+            (entry.path == path && !entry.name.trim().is_empty()).then(|| entry.name.trim().to_owned())
+        });
     dormant_tab_from_path_with_name(path, dormant_custom_name(path, recent_name))
 }
 
@@ -181,40 +157,23 @@ pub fn current(app: &AppHandle, caller: &str) -> Vec<WindowTab> {
                     name: d.name,
                     root: Some(d.path.into()),
                     current: false,
-                    remote_host: d.remote_host,
                     dormant: true,
                 });
             }
             let window = app.get_webview_window(label)?;
-            let (name, root, remote_host) = if let Some(c) = host.remote_dev.get(label) {
-                let loc = crate::remote_dev::remote_location(&c.target, &c.root);
-                (c.display_name.clone(), Some(PathBuf::from(loc).into()), Some(c.host.clone()))
-            } else if let Ok(p) = host.project(label) {
-                (ide_host::ops::project::display_name(&p), Some(p.root.clone().into()), None)
+            let (name, root) = if let Ok(p) = host.project(label) {
+                (bashko_host::ops::project::display_name(&p), Some(p.root.clone().into()))
             } else if let Some(launch) = state.pending(label) {
-                if let Some(remote) = launch.remote {
-                    let loc = crate::remote_dev::remote_location(&remote.target, &remote.path);
-                    let name = remote
-                        .path
-                        .trim_end_matches('/')
-                        .rsplit('/')
-                        .next()
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| window.title().unwrap_or_default());
-                    (name, Some(PathBuf::from(loc).into()), None)
-                } else {
-                    let name = launch
-                        .project
-                        .as_ref()
-                        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-                        .unwrap_or_else(|| window.title().unwrap_or_default());
-                    (name, launch.project, None)
-                }
+                let name = launch
+                    .project
+                    .as_ref()
+                    .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .unwrap_or_else(|| window.title().unwrap_or_default());
+                (name, launch.project)
             } else {
-                (window.title().unwrap_or_default(), None, None)
+                (window.title().unwrap_or_default(), None)
             };
-            Some(WindowTab { label: label.clone(), name, root, current: label == caller, remote_host, dormant: false })
+            Some(WindowTab { label: label.clone(), name, root, current: label == caller, dormant: false })
         })
         .collect()
 }
@@ -596,7 +555,7 @@ pub fn join(app: &AppHandle, anchor: &str, new_window: &str) -> IdeResult<()> {
             anchor,
             new_window,
             has_window,
-            |label| state.dormant(label).is_some_and(|d| windows::saved_project_window(app, &d.path).is_none()),
+            |label| state.dormant(label).is_some_and(|d| windows::find_project_window(app, &d.path).is_none()),
             // The page of a woken tab would otherwise merge it into `anchor`'s group and take the focus.
             |next| select_returning_label(app, new_window, next, true).map(|_| ()),
         )?;
@@ -1530,14 +1489,8 @@ pub async fn persist(app: &AppHandle) -> IdeResult<()> {
         if let Some(path) = windows::window_project_path(app, label) {
             return Some(path);
         }
-        // Taken its launch, not finished opening: keep the remote location or local folder.
-        state.pending(label).and_then(|launch| {
-            launch
-                .remote
-                .as_ref()
-                .map(|remote| PathBuf::from(crate::remote_dev::remote_location(&remote.target, &remote.path)))
-                .or_else(|| launch.project.clone().map(Into::into))
-        })
+        // Taken its launch, not finished opening: keep its folder.
+        state.pending(label).and_then(|launch| launch.project.map(Into::into))
     };
     let Some(saved) = ide_workspace::window_groups::session(&groups, &windows, project_of) else {
         return Ok(());
@@ -1593,9 +1546,7 @@ pub async fn restore(app: &AppHandle, caller: &str) -> IdeResult<()> {
     };
     // The caller's own group first (it already shows one of its projects), then every other
     // group and single window that was open at quit. Missing folders are skipped.
-    let owns = |group: &ide_workspace::window_groups::SavedWindows| {
-        group.projects.iter().any(|path| windows::same_saved_project(path, &root))
-    };
+    let owns = |group: &ide_workspace::window_groups::SavedWindows| group.projects.contains(&root);
     let order = saved.iter().filter(|group| owns(group)).chain(saved.iter().filter(|group| !owns(group)));
     let merge_all = open_in_tab_enabled(app);
     let can_wake = |path: &std::path::Path| windows::saved_project_launch(path).is_some();
@@ -1618,7 +1569,7 @@ pub async fn restore(app: &AppHandle, caller: &str) -> IdeResult<()> {
         let mut selected = None;
         let selected_path = group.projects.get(group.selected);
         for path in &group.projects {
-            let is_caller = windows::same_saved_project(path, &root);
+            let is_caller = *path == root;
             let label = if is_caller {
                 Some(caller.to_owned())
             } else if shown_path == Some(path) {
@@ -1700,9 +1651,6 @@ pub fn can_hibernate(app: &AppHandle, label: &str) -> Result<(), &'static str> {
         return Err("Window is not open");
     }
     let host = app.state::<AppState>();
-    if host.remote_dev.get(label).is_some() {
-        return Err("Cannot hibernate a remote project tab");
-    }
     let Ok(project) = host.project(label) else {
         return Err("No local project open");
     };
@@ -1726,19 +1674,6 @@ pub fn can_hibernate(app: &AppHandle, label: &str) -> Result<(), &'static str> {
     if state.is_hibernation_blocked(label) {
         return Err("Project has unsaved page state or an open dialog");
     }
-    let term_key = host.terminal_key(label);
-    if !host.terminals.list_key(&term_key, label).is_empty() {
-        return Err("Project has an open terminal session");
-    }
-    if !host.processes.running_in(&project.root).is_empty() {
-        return Err("Project has running tasks");
-    }
-    if !host.debugger.sessions(Some(label)).is_empty() || host.debugger.has_live_under(&project.root) {
-        return Err("Project has an active debug session");
-    }
-    if project.agents.has_live_work() {
-        return Err("Project has an active agent task");
-    }
     Ok(())
 }
 
@@ -1751,11 +1686,8 @@ pub fn hibernate(app: &AppHandle, label: &str) -> IdeResult<()> {
     let host = app.state::<AppState>();
     let project = host.project(label).map_err(|_| IdeError::invalid("No local project open"))?;
     let window = app.get_webview_window(label).ok_or_else(|| IdeError::not_found("Window closed"))?;
-    let dormant = windows::DormantTab {
-        path: project.root.clone(),
-        name: ide_host::ops::project::display_name(&project),
-        remote_host: None,
-    };
+    let dormant =
+        windows::DormantTab { path: project.root.clone(), name: bashko_host::ops::project::display_name(&project) };
     let dormant_label = state.insert_dormant(dormant);
     if !state.groups.lock().replace_member(label, &dormant_label) {
         state.take_dormant(&dormant_label);
@@ -1867,9 +1799,7 @@ mod tests {
             let labels = tabs
                 .iter()
                 .map(|tab| match tab.strip_prefix('~') {
-                    Some(name) => {
-                        state.insert_dormant(DormantTab { path: name.into(), name: name.into(), remote_host: None })
-                    }
+                    Some(name) => state.insert_dormant(DormantTab { path: name.into(), name: name.into() }),
                     None => (*tab).to_owned(),
                 })
                 .collect();
@@ -1953,10 +1883,6 @@ mod tests {
 
         let local = dormant_tab_from_path_with_name(Path::new("/projects/traffic-core"), None);
         assert_eq!(local.name, "traffic-core");
-        assert_eq!(local.remote_host, None);
-        let remote = dormant_tab_from_path_with_name(Path::new("ssh://box/home/me/traffic-core/"), None);
-        assert_eq!(remote.name, "traffic-core");
-        assert_eq!(remote.remote_host.as_deref(), Some("box"));
 
         let state = WindowsState::default();
         let dormant_label = state.insert_dormant(local);
@@ -2055,9 +1981,9 @@ mod tests {
         use crate::windows::{DormantTab, WindowsState};
 
         let state = WindowsState::default();
-        let d1 = state.insert_dormant(DormantTab { path: "/tmp/p1".into(), name: "p1".into(), remote_host: None });
-        let d2 = state.insert_dormant(DormantTab { path: "/tmp/p2".into(), name: "p2".into(), remote_host: None });
-        let d3 = state.insert_dormant(DormantTab { path: "/tmp/p3".into(), name: "p3".into(), remote_host: None });
+        let d1 = state.insert_dormant(DormantTab { path: "/tmp/p1".into(), name: "p1".into() });
+        let d2 = state.insert_dormant(DormantTab { path: "/tmp/p2".into(), name: "p2".into() });
+        let d3 = state.insert_dormant(DormantTab { path: "/tmp/p3".into(), name: "p3".into() });
         state.groups.lock().merge(vec!["main".into(), d1, d2], "main").unwrap();
         state.groups.lock().merge(vec!["project-1".into(), d3], "project-1").unwrap();
 

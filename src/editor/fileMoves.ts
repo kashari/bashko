@@ -8,7 +8,7 @@ import { isSameOrInside } from "@/platform/paths";
 import { useProject } from "@/platform/project";
 import { maybeEditorService } from "@/workbench/contributions";
 
-export async function saveAllQuietly(editor: { saveAll(): Promise<void> }) {
+async function saveAllQuietly(editor: { saveAll(): Promise<void> }) {
   try {
     await editor.saveAll();
   } catch {
@@ -23,18 +23,14 @@ export function reversedMoves(moves: readonly FileMove[]): FileMove[] {
 
 /**
  * Runs `run`, which moves the files `done` names, with the editors following: unsaved changes
- * are saved first (unless `save` is false), tabs reopen at the new paths.
+ * are saved first, tabs reopen at the new paths.
  */
-export async function withEditorsFollowing<T>(
-  run: () => Promise<T>,
-  done: (r: T) => readonly FileMove[],
-  { save = true }: { save?: boolean } = {},
-): Promise<T> {
+export async function withEditorsFollowing<T>(run: () => Promise<T>, done: (r: T) => readonly FileMove[]): Promise<T> {
   const projectRoot = () => useProject.getState().project?.root ?? null;
   const root = projectRoot();
   const editor = maybeEditorService();
   const openBefore = editor ? openEditorPaths() : [];
-  if (editor && save) await saveAllQuietly(editor);
+  if (editor) await saveAllQuietly(editor);
   const active = editor?.activePath() ?? null;
   const last = editor?.lastTextEditor?.();
   const range = last?.state.selection.main;
@@ -81,17 +77,4 @@ export async function withEditorsFollowing<T>(
   };
   await (editor.withoutNavigationHistory ? editor.withoutNavigationHistory(reopen) : reopen());
   return result;
-}
-
-/**
- * Editors follow `moves` that a workspace edit already made (a server's rename, Move, a quick
- * fix): called when the backend reports the edit, before the file watcher closes their tabs.
- */
-export function editorsFollowAppliedMoves(moves: readonly FileMove[]): Promise<void> {
-  if (!moves.length) return Promise.resolve();
-  return withEditorsFollowing(
-    () => Promise.resolve(),
-    () => moves,
-    { save: false },
-  );
 }

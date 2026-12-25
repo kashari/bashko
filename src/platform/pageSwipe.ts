@@ -15,7 +15,7 @@ export function ownsHorizontalScroll(element: Element | null): boolean {
     // Terminal applications consume wheel events themselves (including alternate-screen apps).
     // Embedded iframes (plugin web views, previews, DevTools) may be opaque or cross-origin, so
     // the host cannot inspect whether content inside them scrolls horizontally.
-    if (el.tagName === "IFRAME" || el.classList.contains("xterm") || el.hasAttribute("data-wheel-scroll")) return true;
+    if (el.tagName === "IFRAME" || el.hasAttribute("data-wheel-scroll")) return true;
     const overflow = getComputedStyle(el).overflowX;
     if (el.scrollWidth > el.clientWidth && /^(auto|scroll|overlay)$/.test(overflow)) return true;
   }

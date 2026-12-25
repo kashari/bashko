@@ -101,7 +101,7 @@ fn sample() -> Fixture {
         ("src/order/Order.java", "class Order { int id; }\n"),
         ("src/other/OtherCollection.ts", "export class OtherCollection {\n  add(x: number) {}\n}\n"),
         ("src/ui/Button.tsx", "export function Button() { return <button/>; }\n"),
-        ("web/app.py", "class App:\n    def run(self):\n        pass\n\ndef main():\n    pass\n"),
+        ("web/app.ts", "export class App {\n  run() {}\n}\nfunction main() {}\n"),
         ("docs/maintenance.md", "# Maintenance\n"),
         ("node_modules/lib/index.js", "function hidden() {}\n"),
         ("target/debug/gen.rs", "fn generated() {}\n"),
@@ -289,18 +289,6 @@ fn shorter_paths_win_ties_and_recent_files_boost() {
 }
 
 #[test]
-fn c_function_symbols_carry_whether_they_are_definitions() {
-    let f = Fixture::new(&[
-        ("src/proto.h", "int add(int a, int b);\nint add(int a, int b) { return a + b; }\n"),
-        ("src/inline.h", "static inline int min(int a, int b) { return a < b ? a : b; }\n"),
-    ]);
-    let idx = f.open();
-    let add: Vec<bool> = idx.symbols_named("add", None, 10).into_iter().map(|s| s.definition).collect();
-    assert_eq!(add, [false, true], "a prototype is not a definition");
-    assert!(idx.symbols_named("min", None, 10).iter().all(|s| s.definition), "static inline is a definition");
-}
-
-#[test]
 fn symbol_ranking_is_idea_like() {
     let fx = sample();
     let idx = fx.open();
@@ -385,7 +373,7 @@ fn camel_hump_abbreviations_rank_their_word_starts_first() {
 fn recent_files_skip_deleted_files_but_keep_virtual_documents() {
     let fx = sample();
     let idx = fx.open();
-    let app = fx.root.join("web/app.py");
+    let app = fx.root.join("web/app.ts");
     let virt = PathBuf::from("jdt://contents/rt.jar/java.lang/String.class");
     idx.mark_recent(&app);
     idx.mark_recent(&virt);
@@ -400,7 +388,7 @@ fn recent_files_keep_files_outside_the_project() {
     let scratches = tempfile::tempdir().unwrap();
     let scratch = ide_core::canonicalize(scratches.path()).unwrap().join("generated-requests.http");
     std::fs::write(&scratch, "GET http://localhost\n").unwrap();
-    let app = fx.root.join("web/app.py");
+    let app = fx.root.join("web/app.ts");
     {
         let idx = fx.open();
         idx.mark_recent(&app);
@@ -420,7 +408,7 @@ fn persistence_skips_unchanged_files_on_reopen() {
     {
         let idx = fx.open();
         assert_eq!(idx.shared.parsed.load(Ordering::SeqCst), 8);
-        idx.mark_recent(&fx.root.join("web/app.py"));
+        idx.mark_recent(&fx.root.join("web/app.ts"));
         assert!(idx.wait_idle(WAIT));
     }
     {
@@ -428,8 +416,8 @@ fn persistence_skips_unchanged_files_on_reopen() {
         assert_eq!(idx.shared.parsed.load(Ordering::SeqCst), 0, "nothing changed");
         assert_eq!(idx.status().files, 8);
         assert_eq!(symbols(&idx, "OrderController", SymbolFilter::Types)[0], "OrderController");
-        assert_eq!(idx.recent_files(), vec![fx.root.join("web/app.py")]);
-        idx.remove_recent(&fx.root.join("web/app.py"));
+        assert_eq!(idx.recent_files(), vec![fx.root.join("web/app.ts")]);
+        idx.remove_recent(&fx.root.join("web/app.ts"));
         assert!(idx.recent_files().is_empty());
         assert!(idx.wait_idle(WAIT));
     }
@@ -453,7 +441,7 @@ fn incremental_updates() {
     let before = idx.status();
 
     // New file.
-    let p = fx.write("src/new/Fresh.kt", "class FreshThing {\n  fun go() {}\n}\n");
+    let p = fx.write("src/new/Fresh.java", "class FreshThing {\n  void go() {}\n}\n");
     idx.update(std::slice::from_ref(&p), &[]);
     assert!(idx.wait_idle(WAIT));
     assert_eq!(symbols(&idx, "FreshThing", SymbolFilter::Types), vec!["FreshThing"]);
@@ -461,7 +449,7 @@ fn incremental_updates() {
 
     // Modified file.
     std::thread::sleep(Duration::from_millis(20));
-    fx.write("src/new/Fresh.kt", "class Renamed {\n}\n");
+    fx.write("src/new/Fresh.java", "class Renamed {\n}\n");
     idx.update(std::slice::from_ref(&p), &[]);
     assert!(idx.wait_idle(WAIT));
     assert!(symbols(&idx, "FreshThing", SymbolFilter::Types).is_empty());
@@ -807,7 +795,6 @@ fn css_selectors_are_symbols_not_classes() {
     let idx = f.open();
     assert_eq!(symbols(&idx, "card", SymbolFilter::Types), ["Card"]);
     assert_eq!(symbols(&idx, "card", SymbolFilter::All).iter().filter(|n| *n == ".card").count(), 3);
-    assert_eq!(idx.inheritance().into_iter().map(|c| c.name).collect::<Vec<_>>(), ["Card"]);
 }
 
 #[test]
@@ -894,29 +881,6 @@ fn symbols_named_any_resolves_directory_case_aliases() {
     let idx = fixture.open();
     let found = idx.symbols_named_any(&["Config".to_string()], &alias, 2);
     assert_eq!(found.into_iter().map(|m| m.rel_path).collect::<Vec<_>>(), vec![expected]);
-}
-
-#[test]
-fn inheritance_reports_python_classes_and_their_bases() {
-    let f = Fixture::new(&[(
-        "app.py",
-        "class Base:\n    pass\n\nclass Child(Base, other.Mixin):\n    pass\n\nclass Plain:\n    pass\n",
-    )]);
-    let idx = f.open();
-    let mut found: Vec<(String, u32, Vec<String>)> =
-        idx.inheritance().into_iter().map(|c| (c.name, c.range.start.line, c.bases)).collect();
-    found.sort();
-    assert_eq!(
-        found,
-        vec![
-            ("Base".to_string(), 0, Vec::new()),
-            ("Child".to_string(), 3, vec!["Base".to_string(), "Mixin".to_string()]),
-            ("Plain".to_string(), 6, Vec::new()),
-        ]
-    );
-    // Every class of the project is reported, even without a superclass: the UI needs
-    // them to resolve the base names of other files.
-    assert_eq!(idx.inheritance().len(), 3);
 }
 
 #[test]

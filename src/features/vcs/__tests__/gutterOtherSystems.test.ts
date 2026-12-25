@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => [] as string[]);
 vi.mock("@/platform/ipc", async (importOriginal) => {
@@ -38,7 +38,7 @@ import { changeMarkers, editorHunks } from "../gutter";
 import { useVcs } from "../store";
 
 afterEach(() => {
-  useVcs.setState({ available: false, roots: [], kinds: {}, byPath: new Map() });
+  useVcs.setState({ available: false, roots: [], byPath: new Map() });
   useProject.setState({ project: null, settings: null });
   vi.useRealTimers();
   calls.length = 0;
@@ -135,30 +135,4 @@ it.each([
     unregister();
     close();
   }
-});
-
-describe("change markers of a working copy's file in a project with Git's staging area on", () => {
-  it("are read against its base, not Git's index (Review #2 P0 7)", async () => {
-    useProject.setState({ settings: { vcs: { git: { stagingArea: true }, commit: { nonModal: true } } } as never });
-    useVcs.setState({
-      available: true,
-      root: "/p",
-      roots: ["/p/app", "/p/wc"],
-      kinds: { "/p/app": "git", "/p/wc": "subversion" },
-    });
-    const path = "/p/wc/notes.txt";
-    const view = new EditorView({
-      parent: document.body,
-      state: EditorState.create({
-        doc: "new\n",
-        extensions: [changeMarkers({ path } as Parameters<typeof changeMarkers>[0])],
-      }),
-    });
-    try {
-      await vi.waitFor(() => expect(editorHunks(view.state)).toHaveLength(1));
-      expect(calls).toEqual([`base:${path}`]);
-    } finally {
-      view.destroy();
-    }
-  });
 });

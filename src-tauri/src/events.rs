@@ -3,7 +3,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, UserAttentionType};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Name of the single backend → UI event. Payload: [`IdeEvent`].
 pub const IDE_EVENT: &str = "ide://event";
@@ -27,7 +27,7 @@ pub fn emit_document_edit(
     version: u32,
     changes: Vec<ide_core::TextChange>,
 ) {
-    let event = IdeEvent::DocPatched { doc, base_version, version, changes, workspace_edit: false };
+    let event = IdeEvent::DocPatched { doc, base_version, version, changes };
     for label in peers {
         if let Err(e) = app.emit_to(label, IDE_EVENT, &event) {
             tracing::warn!("failed to mirror document edit: {e}");
@@ -139,34 +139,10 @@ pub fn coalescing_sink(sink: SharedSink, runtime: tokio::runtime::Handle) -> Sha
     })
 }
 
-/// A debug session stopped on a breakpoint, an agent or a background project asks for confirmation:
-/// bounce/flash the taskbar icon (IDEA) unless the user is already looking at an OpenIDEA window.
-/// The focus check and the request both touch the windowing system, so they run on the main
-/// thread; `emit` itself can come from any worker thread.
-pub fn flash_taskbar_unless_focused(app: &AppHandle, owner: Option<&str>) {
-    let handle = app.clone();
-    let owner = owner.map(str::to_owned);
-    let _ = app.run_on_main_thread(move || {
-        if crate::application_focus::application_active(&handle) {
-            return;
-        }
-        let windows = handle.webview_windows();
-        for label in attention_windows(windows.keys(), owner.as_deref()) {
-            let _ = windows[label].request_user_attention(Some(UserAttentionType::Informational));
-        }
-    });
-}
-
-/// The windows that ask for attention: the window of the project whose session stopped (on
-/// Windows each one flashes its own taskbar button), or every window when the event has none.
-fn attention_windows<'a>(labels: impl Iterator<Item = &'a String>, owner: Option<&str>) -> Vec<&'a String> {
-    labels.filter(|label| owner.is_none_or(|owner| label.as_str() == owner)).collect()
-}
-
 /// The project events its Settings window follows too, although it shows no documents: what a page
-/// says of the project (the Android SDK in use) changes with them.
+/// says of the project changes with them.
 fn concerns_settings(event: &IdeEvent) -> bool {
-    matches!(event, IdeEvent::AndroidSdkChanged { .. } | IdeEvent::ProjectTrustChanged { .. })
+    matches!(event, IdeEvent::ProjectTrustChanged { .. })
 }
 
 /// Sends `event` to `peers` (failures ignored: a window may be closing) and then to `owner`,
@@ -189,33 +165,6 @@ fn fan_out<T: serde::Serialize>(
 
 impl EventSink for TauriSink {
     fn emit(&self, event: IdeEvent) {
-        if matches!(
-            &event,
-            IdeEvent::Debug { event: ide_core::event::DebugEvent::Stopped { reason, .. }, .. }
-            if matches!(reason.as_str(), "breakpoint" | "function breakpoint")
-        ) {
-            flash_taskbar_unless_focused(&self.app, self.window.as_deref());
-        }
-        // A confirmation waits for the user: bring the window up. One for a background project
-        // shows in a window the user may be typing in, so it only asks for attention. Other
-        // requests (an agent's run, opening a file) need nothing from the user and leave the
-        // focus where it is.
-        if let IdeEvent::McpRequest { request: ide_core::event::McpUiRequest::Confirm { background, .. }, .. } = &event
-            && let Some(label) = self.window.clone()
-        {
-            if *background {
-                flash_taskbar_unless_focused(&self.app, Some(&label));
-            } else {
-                let app = self.app.clone();
-                let _ = self.app.run_on_main_thread(move || {
-                    if let Some(window) = app.get_webview_window(&label) {
-                        let _ = window.unminimize();
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                });
-            }
-        }
         let result = match &self.window {
             Some(label) => {
                 let target =
@@ -225,13 +174,8 @@ impl EventSink for TauriSink {
                         None
                     };
                 let owner = target.as_deref().unwrap_or(label);
-                let mut peers = if matches!(&event, IdeEvent::McpRequest { .. } | IdeEvent::McpRequestClosed { .. })
-                    || target.is_some()
-                {
-                    Vec::new()
-                } else {
-                    crate::windows::document_windows(&self.app, owner)
-                };
+                let mut peers =
+                    if target.is_some() { Vec::new() } else { crate::windows::document_windows(&self.app, owner) };
                 if concerns_settings(&event) {
                     peers.push(crate::windows::settings_label(owner));
                 }
@@ -262,13 +206,6 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
     use std::time::Instant;
-
-    #[test]
-    fn a_breakpoint_asks_for_attention_in_its_own_project_window() {
-        let labels: Vec<String> = ["main", "project-1", "project-2"].map(String::from).into();
-        assert_eq!(attention_windows(labels.iter(), Some("project-1")), [&labels[1]]);
-        assert_eq!(attention_windows(labels.iter(), None).len(), 3);
-    }
 
     fn setup() -> (ide_core::SharedSink, Arc<Mutex<Vec<IdeEvent>>>) {
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -313,9 +250,8 @@ mod tests {
     }
 
     #[test]
-    fn the_settings_window_hears_of_the_android_sdk_and_trust_only() {
+    fn the_settings_window_hears_of_trust_only() {
         let root = || IpcPath::from("/p");
-        assert!(concerns_settings(&IdeEvent::AndroidSdkChanged { root: root() }));
         assert!(!concerns_settings(&IdeEvent::ProjectRootsChanged { root: root() }));
         assert!(concerns_settings(&IdeEvent::ProjectTrustChanged { root: root(), trusted: true }));
         assert!(!concerns_settings(&IdeEvent::VcsChanged { root: root() }));
@@ -339,7 +275,7 @@ mod tests {
     fn fan_out_serialises_once_for_every_window() {
         let event = diagnostics("/p/a.rs", "rust-analyzer", "unused");
         let counting = CountingEvent { event: &event, serialised: AtomicUsize::new(0) };
-        let peers: Vec<String> = (1..=7).map(|n| format!("comparison-project-1-{n}")).collect();
+        let peers: Vec<String> = (1..=7).map(|n| format!("diff-project-1-{n}")).collect();
         let mut sent = Vec::new();
 
         fan_out(&counting, &peers, "project-1", |window, json| {
@@ -360,7 +296,7 @@ mod tests {
     #[test]
     fn fan_out_ignores_peer_failures_and_returns_the_owners_result() {
         let event = task("indexing", false);
-        let peers = vec!["comparison-project-1-1".to_owned(), "comparison-project-1-2".to_owned()];
+        let peers = vec!["diff-project-1-1".to_owned(), "diff-project-1-2".to_owned()];
         let mut reached = Vec::new();
 
         let result = fan_out(&event, &peers, "project-1", |window, _| {
@@ -369,7 +305,7 @@ mod tests {
         });
 
         assert!(matches!(result, Err(tauri::Error::WebviewNotFound)));
-        assert_eq!(reached, ["comparison-project-1-1", "comparison-project-1-2", "project-1"]);
+        assert_eq!(reached, ["diff-project-1-1", "diff-project-1-2", "project-1"]);
     }
 
     #[tokio::test]

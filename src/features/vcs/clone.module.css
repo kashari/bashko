@@ -86,9 +86,6 @@
   color: var(--fg-strong);
   overflow-wrap: anywhere;
 }
-.versionSelect {
-  width: min(138px, 100%);
-}
 .comboField {
   min-width: 0;
   height: var(--h-field, 28px);
@@ -111,11 +108,6 @@
 }
 .fieldButton {
   width: 34px;
-  height: 26px;
-  border-radius: 0 var(--radius-control, 4px) var(--radius-control, 4px) 0;
-  border-left: 1px solid var(--border);
-}
-.fieldButtonWide {
   height: 26px;
   border-radius: 0 var(--radius-control, 4px) var(--radius-control, 4px) 0;
   border-left: 1px solid var(--border);
@@ -215,9 +207,6 @@
 .windowBody {
   display: flex;
   overflow: hidden;
-}
-.windowBody .form {
-  padding-top: 0;
 }
 .windowSources {
   flex: 1;

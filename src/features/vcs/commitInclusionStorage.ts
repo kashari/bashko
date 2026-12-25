@@ -1,9 +1,8 @@
 /**
  * The Commit view's inclusion selection across restarts: which changed files and blocks are
- * included in the commit, kept per project and remote target in localStorage. Like the draft
+ * included in the commit, kept per project in localStorage. Like the draft
  * and the tree's collapsed groups, it is UI state rather than project settings.
  */
-import type { RemoteTarget } from "@/bindings";
 import type { CheckState } from "./changes";
 import type { ExcludedHunkLines } from "./commitStore";
 
@@ -29,8 +28,8 @@ interface StoredInclusion {
   excludedStagedRepos: string[];
 }
 
-function commitInclusionKey(root: string | null, target: RemoteTarget | null): string | null {
-  return root ? `openidea.vcs.commitInclusion:${JSON.stringify([target, root])}` : null;
+function commitInclusionKey(root: string | null): string | null {
+  return root ? `openidea.vcs.commitInclusion:${JSON.stringify([null, root])}` : null;
 }
 
 function emptyInclusion(): LoadedCommitInclusion {
@@ -61,9 +60,9 @@ function pair(value: unknown): [unknown, unknown] | null {
   return Array.isArray(value) && value.length === 2 ? [value[0], value[1]] : null;
 }
 
-export function loadCommitInclusion(root: string | null, target: RemoteTarget | null): LoadedCommitInclusion {
+export function loadCommitInclusion(root: string | null): LoadedCommitInclusion {
   const inclusion = emptyInclusion();
-  const key = commitInclusionKey(root, target);
+  const key = commitInclusionKey(root);
   if (!key) return inclusion;
   let raw: unknown;
   try {
@@ -108,12 +107,8 @@ export function loadCommitInclusion(root: string | null, target: RemoteTarget | 
   return inclusion;
 }
 
-export function saveCommitInclusion(
-  root: string | null,
-  target: RemoteTarget | null,
-  inclusion: CommitInclusion,
-): void {
-  const key = commitInclusionKey(root, target);
+export function saveCommitInclusion(root: string | null, inclusion: CommitInclusion): void {
+  const key = commitInclusionKey(root);
   if (!key) return;
   try {
     if (

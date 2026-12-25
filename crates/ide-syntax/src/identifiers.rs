@@ -54,7 +54,7 @@ fn seek(cursor: &mut TreeCursor, s: usize) -> bool {
     true
 }
 
-pub(crate) fn identifiers_named(cx: &Ctx, name: &str) -> StructureResult<Vec<IdentifierOccurrence>> {
+pub fn identifiers_named(cx: &Ctx, name: &str) -> StructureResult<Vec<IdentifierOccurrence>> {
     let text = cx.text();
     let mut cursor = cx.tree.root_node().walk();
     let mut out = Vec::new();

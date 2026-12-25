@@ -1,6 +1,6 @@
 /** "Resolve Conflicts" dialog and in-editor conflict resolution actions. */
-import { useEffect, useState } from "react";
-import type { ConflictDetail, ConflictSide, FileStatus } from "@/bindings";
+import { useState } from "react";
+import type { ConflictSide, FileStatus } from "@/bindings";
 import { activeEditor } from "@/editor/api";
 import { call, commands } from "@/platform/ipc";
 import {
@@ -15,7 +15,7 @@ import {
   showContextMenu,
   T,
 } from "@/ui";
-import { editorService, notifications, useMergeEditors } from "@/workbench/contributions";
+import { editorService, notifications } from "@/workbench/contributions";
 import { blockAt, parseConflicts, resolutionText, type Resolution } from "./conflicts";
 import { confirmDialog, openDialog } from "./dialogs";
 import { mergeConflictSession, type MergeConflictSession } from "./mergeCompletion";
@@ -31,12 +31,10 @@ import {
   refreshNow,
   repoOf,
   useVcs,
-  vcsKindOf,
   type VcsState,
 } from "./store";
 import styles from "./ConflictsDialog.module.css";
 import { tx } from "@/platform/i18n";
-import { workflowSettings } from "@/platform/workflowSettings";
 
 export interface UnstashConflictContext {
   repo: string;
@@ -169,18 +167,9 @@ export async function revertResolved(paths: string[]) {
   });
 }
 
-/**
- * Opens conflicted `path` in the merge editor chosen in Settings (`vcs.mergeEditor`): a plugin's
- * while it is enabled and takes the file, otherwise the built-in one.
- */
+/** Opens conflicted `path` in the merge editor. */
 export function openMergeEditor(path: string) {
   const file = stripSlash(path);
-  const chosen = workflowSettings().vcs.mergeEditor;
-  const contributed = chosen ? useMergeEditors.getState().editors.get(chosen) : undefined;
-  if (contributed?.accepts(file)) {
-    void contributed.open(file);
-    return;
-  }
   void editorService().openInput(mergeInput(file), { focus: true });
 }
 
@@ -216,40 +205,6 @@ export async function acceptConflictSide(files: readonly string[], side: Conflic
     { success: count === 1 ? tx`${baseName(path)} resolved` : tx`${count} files resolved` },
   );
   return accepted === true;
-}
-
-/** Property and tree conflicts of `path` in a working copy of another system than Git. */
-function useConflictDetails(path: string | undefined): ConflictDetail[] {
-  const [loaded, setLoaded] = useState<{ path: string; details: ConflictDetail[] }>();
-  const other = !!path && vcsKindOf(repoOf(path)) !== "git";
-  useEffect(() => {
-    if (!path || !other) return;
-    let current = true;
-    void call(commands.vcsConflictDetails(path)).then(
-      (details) => current && setLoaded({ path, details }),
-      () => current && setLoaded({ path, details: [] }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [path, other]);
-  return other && loaded?.path === path ? loaded.details : [];
-}
-
-/** Resolves the conflicts of `files` with the working copy as it is. */
-async function markResolved(files: readonly string[]) {
-  const paths = files.map(stripSlash);
-  await runOp(tx`Mark ${baseName(paths[0]!)} resolved`, () => call(commands.vcsMarkResolved(paths)), {
-    success: tx`${baseName(paths[0]!)} resolved`,
-  });
-}
-
-/** A tree conflict whose incoming change deleted the file: take the deletion. */
-async function acceptIncomingDelete(file: string) {
-  const path = stripSlash(file);
-  await runOp(tx`Accept deletion of ${baseName(path)}`, () => call(commands.svnAcceptIncomingDelete(path)), {
-    success: tx`${baseName(path)} resolved`,
-  });
 }
 
 type ConflictRow = { key: string } & ({ header: "Unresolved" | "Resolved" } | { path: string; conflict?: FileStatus });
@@ -316,11 +271,7 @@ function ConflictsDialog({
   const canAccept = conflicts.length > 0 && conflicts.length === selected.length;
   const canRestore = restore.length > 0 && restore.length === selected.length;
   const merge = selected.length === 1 ? conflicts[0] : undefined;
-  // A Subversion working copy also has property and tree conflicts, which no merge editor shows.
-  const details = useConflictDetails(merge?.path);
-  const other = details.filter((d) => d.kind !== "text");
-  const tree = other.find((d) => d.kind === "tree");
-  const mergeable = !!merge && (!other.length || details.some((d) => d.kind === "text"));
+  const mergeable = !!merge;
   const stashDescription = stash ? `stash@{${stash.index}}: ${stashLabel(stash.message).text}` : null;
   const close = () => {
     onClose();
@@ -330,13 +281,7 @@ function ConflictsDialog({
     close();
     openMergeEditor(path);
   };
-  // A double click edits a text conflict; a working copy's tree or property conflict without
-  // one stays selected here, where its details and resolutions are shown.
   const activate = async (path: string) => {
-    if (vcsKindOf(repoOf(path)) !== "git") {
-      const found = await call(commands.vcsConflictDetails(path)).catch((): ConflictDetail[] => []);
-      if (found.length && !found.some((d) => d.kind === "text")) return;
-    }
     edit(path);
   };
   const pending = files.some((file) => !repo || repoOf(file.path) === repo);
@@ -471,48 +416,10 @@ function ConflictsDialog({
                 >
                   Merge…
                 </Button>
-                {merge && other.length > 0 && (
-                  <Button title="Keep the working copy as it is" onClick={() => void markResolved([merge.path])}>
-                    Mark Resolved
-                  </Button>
-                )}
-                {merge && tree?.incomingDelete && (
-                  <Button onClick={() => void acceptIncomingDelete(merge.path)}>Accept Deletion</Button>
-                )}
-                {merge && tree?.right && (
-                  <Button
-                    onClick={() => {
-                      onClose();
-                      void import("./annotateRevision").then((m) => m.showRevisionDiff(merge.path, tree.right!));
-                    }}
-                  >
-                    Show Incoming Change
-                  </Button>
-                )}
               </>
             )}
           </div>
         </div>
-        {other.length > 0 && (
-          <div className={styles.details} role="note">
-            {other.map((d) =>
-              d.kind === "property" ? (
-                <div key={`${d.kind}:${d.property ?? d.description}`} className={styles.detail}>
-                  <strong>{tx`Property conflict: ${d.property ?? ""}`}</strong>
-                  <span>{tx`Yours: ${d.mine ?? tx("(not set)")}`}</span>
-                  <span>{tx`Theirs: ${d.theirs ?? tx("(not set)")}`}</span>
-                </div>
-              ) : (
-                <div key={`${d.kind}:${d.property ?? d.description}`} className={styles.detail}>
-                  <strong>
-                    <T>Tree conflict</T>
-                  </strong>
-                  <span>{d.description}</span>
-                </div>
-              ),
-            )}
-          </div>
-        )}
       </div>
     </Dialog>
   );

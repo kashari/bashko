@@ -4,32 +4,14 @@
  * Kept outside React so actions (keyboard, Find Action, context menu) share it.
  */
 import { create } from "zustand";
-import type { UnrealProjectInfo, UnityProjectInfo } from "@/bindings";
 import { call } from "@/platform/ipc";
 import { commands, type FileEntry, type OutlineItem } from "@/bindings";
 import { withDocument } from "@/editor/lsp/files";
-import { fromBase64 } from "@/platform/base64";
 import { IpcError } from "@/platform/ipc";
-import {
-  cachedVirtualDescription,
-  isDotnetLibraryDocument,
-  isRoslynMetadataAsSourcePath,
-  isVirtualUri,
-  libraryEntryPaths,
-  matchDotnetDependency,
-  matchKotlinTempEntry,
-  parseCSharpVirtualUri,
-  parseJvmSourceHeader,
-  parseKotlinTempLibraryPath,
-  parseRoslynMetadataAsSource,
-  ROSLYN_HEAD_SIZE,
-  sourceOriginEntryPaths,
-  type CSharpVirtualUri,
-  type KotlinTempLibraryPath,
-} from "@/platform/virtualDocs";
+import { isVirtualUri, libraryEntryPaths, sourceOriginEntryPaths } from "@/platform/virtualDocs";
 import { isIgnoredName } from "@/platform/ignoredNames";
 import { tx, txPart } from "@/platform/i18n";
-import { maybeEditorService, notifications, toolWindowService } from "@/workbench/contributions";
+import { notifications, toolWindowService } from "@/workbench/contributions";
 import {
   isPluginProjectViewPane,
   provideProjectViewPaneService,
@@ -38,13 +20,9 @@ import {
   type ProjectViewPaneId,
 } from "@/workbench/projectViewPanes";
 import { editorPrefs } from "@/platform/editorSettings";
-import { validateProjectStructure } from "@/platform/languageSettings";
 import { useProject } from "@/platform/project";
 import { useProjectRoots } from "@/platform/projectRoots";
-import { webResourceRoots } from "@/platform/projectFacets";
-import { isConfiguredLibraryDirectory } from "./addLibrary";
 import { ipcPath, isArchiveEntryPath, isArchiveFilePath } from "@/platform/paths";
-import { projectLocation } from "@/platform/remote";
 import {
   DEFAULT_TREE_OPTIONS,
   GROUP_PREFIX,
@@ -55,7 +33,6 @@ import {
   isGroupKey,
   isLibKey,
   keyLike,
-  libKey,
   pathOfKey,
   withExtraRoots,
   withReadOnlyFolders,
@@ -67,11 +44,6 @@ import {
   planRefresh,
   visibleEntries,
   visibleInfo,
-  unityAssetsRoot,
-  unityPackagesRoot,
-  unityPathVisible,
-  unityViewRootFor,
-  unrealPathVisible,
   type ExtraRoot,
   type Placeholder,
   type ProjectNode,
@@ -87,7 +59,6 @@ import {
   useProjectViewRoots,
   type ProjectViewLead,
   type ProjectViewRootContribution,
-  type ProjectViewRootEntry,
 } from "@/workbench/contributions";
 import { ancestorsWithin, insideAnyOf, isInside, isSameOrInside, nameOf, parentOf, type PackageKind } from "./paths";
 
@@ -142,24 +113,12 @@ function storedOptions(): ViewOptions {
 }
 
 /** IDEA's Project view panes ("Project ▾" in the tool window header). */
-type BuiltinViewMode =
-  | "unity"
-  | "unreal"
-  | "solution"
-  | "project"
-  | "projectFiles"
-  | "openFiles"
-  | "changedFiles"
-  | "scratches"
-  | "scope";
+type BuiltinViewMode = "project" | "projectFiles" | "openFiles" | "changedFiles" | "scratches" | "scope";
 
 export type ViewMode = BuiltinViewMode | ProjectViewPaneId;
 type CachedDirectoryProjection = DirectoryProjection & { options: ViewOptions };
 
 export const VIEW_MODES: ReadonlyArray<[BuiltinViewMode, string]> = [
-  ["unity", "Unity"],
-  ["unreal", "Unreal"],
-  ["solution", "Solution"],
   ["project", "Project"],
   ["projectFiles", "Project Files"],
   ["openFiles", "Open Files"],
@@ -184,10 +143,6 @@ export interface Clipboard {
 }
 
 interface ProjectTreeState {
-  unity: UnityProjectInfo | null;
-  unreal: UnrealProjectInfo | null;
-  /** A project root holds a .NET solution or project file (the Solution pane); null until every root was read. */
-  dotnet: boolean | null;
   root: string | null;
   name: string;
   members: readonly string[] | null;
@@ -238,7 +193,6 @@ const OPTIONS_KEY = "openidea.projectTree.options";
 const MODE_KEY = "openidea.projectTree.mode";
 const SCOPE_KEY = "openidea.projectTree.scope";
 const expandedKey = (root: string) => `openidea.projectTree.expanded:${root}`;
-const solutionExpandedKey = (root: string) => `openidea.projectTree.expanded.solution:${root}`;
 const MAX_PERSISTED = 3000;
 
 function readJson<T>(key: string): T | null {
@@ -259,9 +213,6 @@ function writeJson(key: string, value: unknown) {
 }
 
 export const useProjectTree = create<ProjectTreeState>(() => ({
-  unity: null,
-  unreal: null,
-  dotnet: null,
   root: null,
   name: "",
   members: null,
@@ -302,8 +253,6 @@ const set = (patch: Partial<ProjectTreeState>) => useProjectTree.setState(patch)
 // Derived model (memoised on its inputs so React and actions share one instance)
 
 let memo: {
-  unity: UnityProjectInfo | null;
-  unreal: UnrealProjectInfo | null;
   root: string | null;
   name: string;
   members: readonly string[] | null;
@@ -316,7 +265,6 @@ let memo: {
   mode: ViewMode;
   files: readonly string[] | null;
   extras: ReadonlyMap<string, ProjectViewRootContribution>;
-  facets: unknown;
   attached: unknown;
   nesting: FileNestingConfig;
   model: TreeModel;
@@ -334,99 +282,23 @@ const filesOf = (s: ProjectTreeState) =>
         : null;
 
 function treeOptions(s: ProjectTreeState): TreeOptions {
-  if (s.mode === "unity" && s.unity && s.root) return { ...s.options, compact: false, unityRoot: s.root };
-  if (s.mode === "unreal" && s.unreal && s.root) return { ...s.options, compact: false, unrealRoot: s.root };
   return s.individualFolders.size ? { ...s.options, individualFolders: s.individualFolders } : s.options;
 }
 
-/** Whether any logical Solution roots are registered (only C# / Unity projects contribute them). */
-function hasSolutionRoots(
-  roots: ReadonlyMap<string, ProjectViewRootContribution> = useProjectViewRoots.getState().roots,
-): boolean {
-  for (const root of roots.values()) if (root.view === "solution") return true;
-  return false;
-}
-
-/** Whether the .NET project gets the default Solution pane: a .NET project that isn't an engine project. */
-export const solutionAvailable = (s: Pick<ProjectTreeState, "dotnet" | "unity" | "unreal">) =>
-  !!s.dotnet && !s.unity && !s.unreal;
-
-/** Whether the logical Solution view exists for this project (C# / Unity projects contribute its roots). */
-export function solutionViewAvailable(
-  unity: UnityProjectInfo | null = get().unity,
-  roots: ReadonlyMap<string, ProjectViewRootContribution> = useProjectViewRoots.getState().roots,
-  dotnet: boolean | null = get().dotnet,
-  unreal: UnrealProjectInfo | null = get().unreal,
-): boolean {
-  return (
-    hasSolutionRoots(roots) ||
-    (!!unity && (unity.solutions.length > 0 || unity.projects.length > 0)) ||
-    (!!dotnet && !unity && !unreal)
-  );
-}
-
 /** Whether a built-in or plugin pane can be selected for the current project. */
-export function modeAvailable(
-  s: Pick<ProjectTreeState, "unity" | "unreal" | "dotnet">,
-  mode: ViewMode,
-  roots: ReadonlyMap<string, ProjectViewRootContribution> = useProjectViewRoots.getState().roots,
-): boolean {
-  if (mode === "unity") return !!s.unity;
-  if (mode === "unreal") return !!s.unreal;
-  if (mode === "solution") return solutionViewAvailable(s.unity, roots, s.dotnet, s.unreal);
+export function modeAvailable(mode: ViewMode): boolean {
   return !isPluginProjectViewPane(mode) || useProjectViewPanes.getState().panes.has(mode);
 }
-
-/** An entry and its children without the names their folders leave out. */
-const withAllFiles = <T extends ProjectViewRootEntry>(entry: T): T => {
-  const all: T = { ...entry, ...(entry.children && { children: entry.children.map(withAllFiles) }) };
-  delete all.excludeNames;
-  delete all.includeNames;
-  return all;
-};
-
-/**
- * The roots the Solution pane lists: the solutions and standalone projects. Show All Files adds what
- * their projects leave out: `bin`, `obj` and the files that are no project item.
- */
-const solutionRoots = (
-  contributed: readonly ProjectViewRootContribution[],
-  showAll = get().options.showAllFiles,
-): ProjectViewRootContribution[] => {
-  const roots = contributed.filter((r) => r.view === "solution");
-  return showAll ? roots.map(withAllFiles) : roots;
-};
 
 /** Scratches and Database Consoles: the roots Show Scratches and Consoles shows and hides. */
 const isScratchRoot = (r: { scope?: string }) => r.scope === "scratches";
 
-/** Everything the Solution pane lists: its solutions and projects, then the Scratches and Database Consoles roots. */
-const solutionPaneRoots = (
-  all: readonly ProjectViewRootContribution[],
-  options: ViewOptions,
-): ProjectViewRootContribution[] => [
-  ...solutionRoots(all, options.showAllFiles),
-  ...(options.showScratches ? all.filter(isScratchRoot) : []),
-];
-
-/** The contributed roots the current pane lists. Unity generates a C# project per assembly: its pane hides them. */
-function paneViewRoots(
-  s: ProjectTreeState,
-  all: readonly ProjectViewRootContribution[],
-): ProjectViewRootContribution[] {
-  const roots = all.filter((r) => (s.mode === "solution" ? r.view === "solution" : r.view !== "solution"));
-  return s.mode === "unity" && s.unity && !s.options.showUnityGenerated ? roots.filter((r) => !r.generated) : roots;
-}
-
 function selectNativeModel(s: ProjectTreeState): TreeModel {
   const files = filesOf(s);
-  const facets = useProject.getState().settings?.projectStructure?.facets;
   const attached = useProjectRoots.getState().attached;
   const nesting = useFileNesting.getState().config;
   if (
     memo &&
-    memo.unity === s.unity &&
-    memo.unreal === s.unreal &&
     memo.root === s.root &&
     memo.name === s.name &&
     memo.members === s.members &&
@@ -438,7 +310,6 @@ function selectNativeModel(s: ProjectTreeState): TreeModel {
     memo.editing === s.editing &&
     memo.mode === s.mode &&
     memo.files === files &&
-    memo.facets === facets &&
     memo.attached === attached &&
     memo.nesting === nesting &&
     memo.extras === useProjectViewRoots.getState().roots
@@ -447,15 +318,8 @@ function selectNativeModel(s: ProjectTreeState): TreeModel {
   const placeholder: Placeholder | null =
     s.editing?.kind === "new" ? { parent: s.editing.parent, kind: s.editing.nodeKind } : null;
   const extras = useProjectViewRoots.getState().roots;
-  let options = treeOptions(s);
-  const webRoots = [
-    ...(s.root && facets ? webResourceRoots(s.root, facets) : []),
-    ...attached.flatMap((p) => webResourceRoots(p.root, p.structure.facets)),
-  ];
-  if (webRoots.length) options = { ...options, resourceRoots: new Set(webRoots) };
-  const all = projectViewRoots(extras);
-  const contributed = paneViewRoots(s, all);
-  const unityRoot = s.mode === "unity" && s.unity && s.root ? s.root : null;
+  const options = treeOptions(s);
+  const contributed = projectViewRoots(extras);
   const memberRoots = s.members
     ?.map((path) => ({ path, label: s.memberNames[path] ?? nameOf(path), icon: "" }))
     .sort((a, b) => {
@@ -475,30 +339,10 @@ function selectNativeModel(s: ProjectTreeState): TreeModel {
       }
       return a.path === s.root ? -1 : b.path === s.root ? 1 : compareNames(a.label, b.label);
     });
-  // Contributed roots inside the Unity project but outside Assets / Packages were hidden by
-  // the old project root; keep them out of the rooted view too (before-project generated
-  // roots and library groups keep their own handling).
-  const unityContributed =
-    unityRoot && !memberRoots
-      ? contributed.filter(
-          (r) =>
-            r.beforeProject ||
-            r.path === undefined ||
-            !isSameOrInside(r.path, unityRoot) ||
-            unityViewRootFor(unityRoot, r.path) !== null,
-        )
-      : contributed;
   const project = () =>
     memberRoots
       ? withExtraRoots(EMPTY_MODEL, memberRoots, s.listings, options, placeholder)
-      : unityRoot && !s.members
-        ? buildModel(
-            { path: unityAssetsRoot(unityRoot), name: nameOf(unityAssetsRoot(unityRoot)) },
-            s.listings,
-            options,
-            placeholder,
-          )
-        : buildModel({ path: s.root!, name: s.name }, s.listings, options, placeholder);
+      : buildModel({ path: s.root!, name: s.name }, s.listings, options, placeholder);
   let model = EMPTY_MODEL;
   if (s.root) {
     if (s.mode === "projectFiles") model = project();
@@ -513,52 +357,19 @@ function selectNativeModel(s: ProjectTreeState): TreeModel {
         files,
         s.options.foldersFirst,
       );
-    else if (s.mode === "solution")
-      model = withExtraRoots(EMPTY_MODEL, solutionPaneRoots(all, s.options), s.listings, options, placeholder);
     else {
-      const roots = s.options.showScratches ? unityContributed : unityContributed.filter((r) => !isScratchRoot(r));
-      const modelRoots: ExtraRoot[] =
-        unityRoot && !s.members
-          ? [
-              {
-                id: "unity.packages",
-                label: nameOf(unityPackagesRoot(unityRoot)),
-                icon: "folder",
-                path: unityPackagesRoot(unityRoot),
-              },
-              ...roots,
-            ]
-          : roots;
+      const roots = s.options.showScratches ? contributed : contributed.filter((r) => !isScratchRoot(r));
+      const modelRoots: ExtraRoot[] = roots;
       model = withExtraRoots(project(), modelRoots, s.listings, options, placeholder);
     }
-    if (s.unity && s.mode === "unity" && s.root) {
-      const assets = model.byKey.get(unityAssetsRoot(s.root)) ?? model.roots[0];
-      if (assets) assets.detail = s.unity.editorVersion ? `Unity ${s.unity.editorVersion}` : "Unity";
-    }
-    if (s.unreal && s.mode === "unreal" && model.roots[0])
-      model.roots[0].detail = s.unreal.engine ? `Unreal ${s.unreal.engine.id}` : "Unreal · engine not found";
-    const configured = validateProjectStructure(useProject.getState().settings?.projectStructure).libraries;
     const libraries = extraFolders(contributed).flatMap((r) =>
-      r.readOnly &&
-      r.path !== undefined &&
-      isSameOrInside(r.path, s.root!) &&
-      !isConfiguredLibraryDirectory(r.path, s.root!, configured)
-        ? [r.path]
-        : [],
+      r.readOnly && r.path !== undefined && isSameOrInside(r.path, s.root!) ? [r.path] : [],
     );
     model = withReadOnlyFolders(model, libraries);
-    if (
-      nesting.enabled &&
-      !isFilteredMode(s.mode) &&
-      s.mode !== "scratches" &&
-      s.mode !== "solution" &&
-      !isPluginProjectViewPane(s.mode)
-    )
+    if (nesting.enabled && !isFilteredMode(s.mode) && s.mode !== "scratches" && !isPluginProjectViewPane(s.mode))
       model = withFileNesting(model, nesting.rules);
   }
   memo = {
-    unity: s.unity,
-    unreal: s.unreal,
     root: s.root,
     name: s.name,
     members: s.members,
@@ -570,7 +381,6 @@ function selectNativeModel(s: ProjectTreeState): TreeModel {
     editing: s.editing,
     mode: s.mode,
     files,
-    facets,
     attached,
     nesting,
     extras,
@@ -690,14 +500,7 @@ function clearRootUnavailable(root: string) {
 }
 
 /** Resets the view for a newly opened project, restoring its expansion state. */
-export function initProjectTree(
-  root: string | null,
-  name = "",
-  members: readonly string[] | null = null,
-  unity: UnityProjectInfo | null = null,
-  unreal: UnrealProjectInfo | null = null,
-) {
-  originSeq++;
+export function initProjectTree(root: string | null, name = "", members: readonly string[] | null = null) {
   cancelExpansion();
   generation++;
   inflight.clear();
@@ -708,17 +511,8 @@ export function initProjectTree(
   clearTimeout(persistTimer);
   modeExpanded.clear();
   autoExpanded.clear();
-  solutionRootsPending = false;
   const previous = get();
-  const previousMode = previous.mode;
-  const engineMode: ViewMode | null = unreal ? "unreal" : unity ? "unity" : null;
-  // "solution" stays while the new roots are read: `dotnet` then keeps it or falls back to "project".
-  const mode =
-    engineMode && (previousMode === "project" || previousMode === "solution")
-      ? engineMode
-      : !engineMode && (previousMode === "unity" || previousMode === "unreal")
-        ? "project"
-        : previousMode;
+  const mode = previous.mode;
   // Keep the remaining members' types visible while the workspace is rescanned.
   const projectTypes = new Map<string, ProjectType>();
   if (root === previous.root && members) {
@@ -728,9 +522,6 @@ export function initProjectTree(
     }
   }
   set({
-    unity,
-    unreal,
-    dotnet: null,
     mode,
     projectViewProjections: EMPTY_PROJECTIONS,
     root,
@@ -739,7 +530,7 @@ export function initProjectTree(
     projectTypes,
     listings: new Map(),
     slowListings: new Set(),
-    expanded: initialExpanded(root, mode, members, unity),
+    expanded: initialExpanded(root, mode, members),
     individualFolders: new Set(),
     selected: new Set(),
     selectedSegments: new Map(),
@@ -758,16 +549,10 @@ const modeExpanded = new Map<ViewMode, ReadonlySet<string>>();
 /** Folders of a filtered mode already expanded once (collapsing them sticks). */
 const autoExpanded = new Set<string>();
 
-const persistsExpansion = (mode: ViewMode) =>
-  mode === "project" || mode === "unity" || mode === "unreal" || mode === "solution";
+const persistsExpansion = (mode: ViewMode) => mode === "project";
 
 /** "Project" restores the persisted expansion; other panes start with their roots open. */
-function initialExpanded(
-  root: string | null,
-  mode: ViewMode,
-  members = get().members,
-  unity = get().unity,
-): Set<string> {
+function initialExpanded(root: string | null, mode: ViewMode, members = get().members): Set<string> {
   if (!root || isFilteredMode(mode)) return new Set();
   if (mode === "scratches")
     return new Set(
@@ -778,18 +563,8 @@ function initialExpanded(
   // The tree as the user left it, like IDEA: a collapsed project root stays collapsed, and
   // nodes outside it (content roots, contributed roots) stay open.
   // Keys of nodes that no longer exist are inert. Only a first open expands the roots.
-  const scope = projectLocation(root) ?? root;
-  if (mode === "solution") {
-    // Its roots come with the .NET scan: `expandSolutionRoots` opens them on a first open.
-    const persisted = readJson<string[]>(solutionExpandedKey(scope));
-    solutionRootsPending = !persisted;
-    return new Set(persisted ?? []);
-  }
-  const persisted = persistsExpansion(mode)
-    ? (readJson<string[]>(expandedKey(scope)) ?? (scope !== root ? readJson<string[]>(expandedKey(root)) : null))
-    : null;
+  const persisted = persistsExpansion(mode) ? readJson<string[]>(expandedKey(root)) : null;
   if (persisted) return new Set(persisted);
-  if (mode === "unity" && unity) return new Set([unityAssetsRoot(root)]);
   return new Set(members ?? [root]);
 }
 
@@ -799,55 +574,14 @@ function persistExpanded() {
   persistTimer = setTimeout(() => {
     const { root, expanded, mode } = get();
     if (!root || !persistsExpansion(mode)) return;
-    const scope = projectLocation(root) ?? root;
-    writeJson(
-      mode === "solution" ? solutionExpandedKey(scope) : expandedKey(scope),
-      [...expanded].slice(0, MAX_PERSISTED),
-    );
+    writeJson(expandedKey(root), [...expanded].slice(0, MAX_PERSISTED));
   }, 300);
-}
-
-/** The Solution pane's roots still wait to be opened: a first open, before the .NET scan registered them. */
-let solutionRootsPending = false;
-
-/**
- * Opens the Solution pane's roots once they are registered, on a first open of the pane, as
- * Rider shows the solution expanded. The scan's placeholder root does not count.
- */
-export function expandSolutionRoots() {
-  const s = get();
-  if (!solutionRootsPending || s.mode !== "solution") return;
-  const contributed = projectViewRoots(useProjectViewRoots.getState().roots);
-  const roots = solutionRoots(contributed);
-  if (!roots.some((r) => r.children?.length || r.path !== undefined)) return;
-  solutionRootsPending = false;
-  // Only the solution opens: the scratch roots below it, keyed by their paths, stay closed.
-  const scratchPaths = new Set(contributed.flatMap((r) => (isScratchRoot(r) && r.path ? [r.path] : [])));
-  const keys = currentModel()
-    .roots.filter((n) => !scratchPaths.has(n.path))
-    .map((n) => n.key);
-  set({ expanded: new Set([...s.expanded, ...keys]) });
-}
-
-const solutionShownKey = (root: string) => `openidea.projectTree.solutionShown:${root}`;
-
-/**
- * Opens the Solution pane in place of "Project" on the first open of a .NET project, as Rider
- * shows the solution; once per project (whichever pane it opened in), so a later choice of "Project" stays.
- */
-export function showSolutionOnFirstOpen() {
-  const s = get();
-  if (!s.root || !solutionAvailable(s)) return;
-  const key = solutionShownKey(projectLocation(s.root) ?? s.root);
-  if (readJson<boolean>(key)) return;
-  writeJson(key, true);
-  if (s.mode === "project") setViewMode("solution");
 }
 
 /** Switches the pane ("Project ▾"), remembered across sessions. */
 export function setViewMode(mode: ViewMode) {
   const s = get();
-  if (!modeAvailable(s, mode) || s.mode === mode) return;
+  if (!modeAvailable(mode) || s.mode === mode) return;
   cancelExpansion();
   if (!isPluginProjectViewPane(s.mode) || useProjectViewPanes.getState().panes.has(s.mode))
     modeExpanded.set(s.mode, s.expanded);
@@ -856,7 +590,7 @@ export function setViewMode(mode: ViewMode) {
   set({
     mode,
     projectViewProjections: EMPTY_PROJECTIONS,
-    expanded: modeExpanded.get(mode) ?? initialExpanded(s.root, mode, s.members, s.unity),
+    expanded: modeExpanded.get(mode) ?? initialExpanded(s.root, mode, s.members),
     selected: new Set(),
     selectedSegments: new Map(),
     lead: null,
@@ -864,7 +598,6 @@ export function setViewMode(mode: ViewMode) {
     dropTarget: null,
     revealRequest: null,
   });
-  expandSolutionRoots();
 }
 
 /** Providers are queried only for loaded, expanded directories in the active plugin pane. */
@@ -1678,8 +1411,6 @@ export function dropOutlines(paths: readonly string[]) {
 // Reveal / expand
 
 let revealSeq = 0;
-/** Bumped by every reveal and project change, so a late `sourceOrigin` answer for an earlier file is dropped. */
-let originSeq = 0;
 
 type SourceOrigin = { archive: string; entry: string; binaryArchive: string | null };
 
@@ -1696,220 +1427,13 @@ function excludedInFolder(
   return !!first && !entryListsName(folder, first);
 }
 
-const DOTNET_PROJECT_EXT = /\.(?:cs|fs|vb)proj$/i;
-const DOTNET_PROJECT_ID = "dotnetProject:";
-
-/** A path as a key that matches its other spellings: a Windows drive path ignores case. */
-function fsPathKey(path: string): string {
-  const p = ipcPath(path);
-  return /^[A-Za-z]:\//.test(p) ? p.toLowerCase() : p;
-}
-
-function sameFsPath(a: string, b: string): boolean {
-  return fsPathKey(a) === fsPathKey(b);
-}
-
-/**
- * Resolves a `csharp:` decompiled or source-generated URI to the matching `.NET` project's
- * `Dependencies` subtree node (package, project reference, framework, analyzer, or `Dependencies`).
- */
-function resolveCSharpRevealTarget(
-  contributed: readonly ExtraRoot[],
-  csharp: CSharpVirtualUri,
-  uri: string,
-  /** A project file the document was reached from: its project goes first when the document names none. */
-  from?: string | null,
-): RevealTarget | null {
-  interface DotnetProjectNode {
-    label: string;
-    csprojPath: string | null;
-    loadRoot: string | null;
-    rootKey: string;
-    deps: ExtraRoot;
-  }
-  const projects: DotnetProjectNode[] = [];
-  const walk = (extras: readonly ExtraRoot[], parentKey: string | null, beforeProject: boolean) => {
-    for (const extra of extras) {
-      const before = beforeProject || !!extra.beforeProject;
-      if (extra.leaf) continue;
-      const key = `${parentKey ? `${parentKey}/` : GROUP_PREFIX}${extra.id ?? extra.label}`;
-      if (extra.path === undefined) {
-        const isDotnet =
-          extra.id?.startsWith(DOTNET_PROJECT_ID) || (!!extra.menuPath && DOTNET_PROJECT_EXT.test(extra.menuPath));
-        const deps = extra.children?.find((c) => c.id === "dependencies");
-        if (isDotnet && deps) {
-          const csprojPath =
-            extra.menuPath ??
-            (extra.id?.startsWith(DOTNET_PROJECT_ID) ? extra.id.slice(DOTNET_PROJECT_ID.length) : null);
-          projects.push({
-            label: extra.label,
-            csprojPath,
-            loadRoot: null,
-            rootKey: key,
-            deps,
-          });
-        }
-        if (extra.children?.length) walk(extra.children, key, before);
-        continue;
-      }
-      const isDotnet =
-        extra.id?.startsWith(DOTNET_PROJECT_ID) ||
-        (!!extra.menuPath && DOTNET_PROJECT_EXT.test(extra.menuPath)) ||
-        (!!extra.file && DOTNET_PROJECT_EXT.test(extra.path));
-      const deps = extra.children?.find((c) => c.id === "dependencies");
-      if (before && isDotnet && deps) {
-        const ns = extra.file
-          ? parentKey
-            ? parentKey.slice(GROUP_PREFIX.length)
-            : (extra.id ?? extra.label)
-          : parentKey
-            ? `${parentKey.slice(GROUP_PREFIX.length)}/${extra.id ?? extra.label}`
-            : (extra.id ?? extra.label);
-        const csprojPath =
-          extra.menuPath ??
-          (extra.id?.startsWith(DOTNET_PROJECT_ID)
-            ? extra.id.slice(DOTNET_PROJECT_ID.length)
-            : extra.file
-              ? extra.path
-              : null);
-        projects.push({
-          label: extra.label,
-          csprojPath,
-          loadRoot: extra.file ? null : extra.path,
-          rootKey: libKey(ns, extra.path),
-          deps,
-        });
-      }
-    }
-  };
-  walk(contributed, null, false);
-  if (!projects.length) return null;
-
-  const cachedAssembly = cachedVirtualDescription(uri);
-  const match = (project: DotnetProjectNode) => matchDotnetDependency(project.deps, csharp, cachedAssembly);
-  let best: { project: DotnetProjectNode; segs: string[] } | null = null;
-  if (csharp.projectPath || csharp.projectName) {
-    const wanted = csharp.projectName?.toLowerCase();
-    const candidates = projects.filter((p) =>
-      csharp.projectPath
-        ? p.csprojPath && sameFsPath(p.csprojPath, csharp.projectPath)
-        : p.label.toLowerCase() === wanted ||
-          (!!p.csprojPath && nameOf(ipcPath(p.csprojPath)).replace(DOTNET_PROJECT_EXT, "").toLowerCase() === wanted),
-    );
-    for (const project of candidates) {
-      const { segs } = match(project);
-      if (!best || segs.length > best.segs.length) best = { project, segs };
-    }
-  } else {
-    // The project folder that holds `from` (the innermost, for a project nested in another's folder).
-    const home = from
-      ? projects.reduce<DotnetProjectNode | undefined>(
-          (found, p) =>
-            p.loadRoot && isSameOrInside(from, p.loadRoot) && (!found || p.loadRoot.length > found.loadRoot!.length)
-              ? p
-              : found,
-          undefined,
-        )
-      : undefined;
-    if (home) {
-      // As Rider: the navigation's own project, where it lists the assembly, else its reference that
-      // brings it in (through the fewest projects), else its Dependencies.
-      const own = match(home);
-      best = {
-        project: home,
-        segs: own.score ? own.segs : (viaProjectReference(home, projects, match) ?? [own.segs[0]!]),
-      };
-    } else {
-      // No project to start from: the surest match of all, the first project's on a tie.
-      let bestScore = 0;
-      for (const project of projects) {
-        const { segs, score } = match(project);
-        if (score > bestScore) [best, bestScore] = [{ project, segs }, score];
-      }
-    }
-  }
-  if (!best) return null;
-
-  const { project, segs } = best;
-  const allKeys = segs.map((_, i) => `${project.rootKey}/${segs.slice(0, i + 1).join("/")}`);
-  return {
-    path: allKeys.at(-1)!,
-    root: project.loadRoot,
-    rootKey: project.rootKey,
-    expandKeys: allKeys.slice(0, -1),
-    leaf: segs.length >= 3,
-  };
-}
-
-/**
- * The key segments, in `home`'s Dependencies, of its project reference whose own Dependencies list
- * the assembly `match` looks for: the nearest such reference (breadth first), the surest at one depth.
- */
-function viaProjectReference<P extends { csprojPath: string | null; deps: ExtraRoot }>(
-  home: P,
-  projects: readonly P[],
-  match: (project: P) => { score: number },
-): string[] | null {
-  const byPath = new Map(projects.flatMap((p) => (p.csprojPath ? [[fsPathKey(p.csprojPath), p] as const] : [])));
-  /** `project`'s project references, each with its leaf under Dependencies › Projects. */
-  const references = (project: P) =>
-    (project.deps.children?.find((g) => g.id === "projects")?.children ?? []).flatMap((leaf) => {
-      const target = byPath.get(fsPathKey(decodeURIComponent(leaf.id ?? "")));
-      return target ? [{ project: target, leaf }] : [];
-    });
-  const seen = new Set<P>([home]);
-  /** The entries of `level` whose project no earlier level or entry reached, now marked as reached. */
-  const unseen = <T extends { project: P }>(level: T[]) => {
-    const fresh: T[] = [];
-    for (const entry of level) {
-      if (seen.has(entry.project)) continue;
-      seen.add(entry.project);
-      fresh.push(entry);
-    }
-    return fresh;
-  };
-  // Each project reached, with the leaf of `home`'s reference it came through.
-  let level = unseen(references(home));
-  while (level.length) {
-    let found: { leaf: ExtraRoot; score: number } | null = null;
-    for (const { project, leaf } of level) {
-      const { score } = match(project);
-      if (score && (!found || score > found.score)) found = { leaf, score };
-    }
-    if (found) return [home.deps.id ?? home.deps.label, "projects", found.leaf.id ?? found.leaf.label];
-    level = unseen(
-      level.flatMap(({ project, leaf }) => references(project).map((r) => ({ project: r.project, leaf }))),
-    );
-  }
-  return null;
-}
-
 function resolveRevealTarget(requested: string, origin?: SourceOrigin): RevealTarget | null {
   const state = get();
   const project = state.root;
   if (!project) return null;
-  const all = projectViewRoots(useProjectViewRoots.getState().roots);
-  const contributed = paneViewRoots(state, all);
-  if (state.mode === "solution") {
-    const key = selectNativeModel(state).keyOfPath.get(requested);
-    if (key) return { path: requested, root: null, rootKey: key, expandKeys: [], leaf: true };
-    const csharp = !origin ? parseCSharpVirtualUri(requested) : null;
-    const csharpTarget = csharp ? resolveCSharpRevealTarget(contributed, csharp, requested) : null;
-    if (csharpTarget) return csharpTarget;
-    const folders = extraFolders(solutionPaneRoots(all, state.options));
-    let best: string | null = null;
-    for (const r of folders)
-      if (
-        r.path !== undefined &&
-        isSameOrInside(requested, r.path) &&
-        !excludedInFolder(requested, r) &&
-        (!best || r.path.length > best.length)
-      )
-        best = r.path;
-    return best ? { path: requested, root: best, beforeProject: true } : null;
-  }
+  const contributed = projectViewRoots(useProjectViewRoots.getState().roots);
   const folders = extraFolders(contributed);
-  const usesBeforeProject = state.mode === "project" || state.mode === "unity" || state.mode === "unreal";
+  const usesBeforeProject = state.mode === "project";
   const beforeFolders = usesBeforeProject ? folders.filter((r) => r.beforeProject && r.path !== undefined) : [];
   // Registered archive roots by their `/`-separated form, which candidate paths use.
   // JDK 9+ lists one root per module (`src.zip!/java.base`), not a single `src.zip!`.
@@ -1923,7 +1447,6 @@ function resolveRevealTarget(requested: string, origin?: SourceOrigin): RevealTa
   );
   // `libraryEntryPaths` only needs plain `<jar>!` roots to pair sources jars with binaries.
   const archives = [...archiveRoots.keys()].filter((p) => p.endsWith("!"));
-  const unityRoot = state.mode === "unity" && state.unity ? project : null;
   const rootOf = (p: string): { root: string; beforeProject?: boolean } | null => {
     const norm = ipcPath(p);
     if (norm.includes("!/")) {
@@ -1943,10 +1466,7 @@ function resolveRevealTarget(requested: string, origin?: SourceOrigin): RevealTa
       if (isSameOrInside(p, r.path!) && !excludedInFolder(p, r) && (!best || r.path!.length > best.length))
         best = r.path!;
     if (best) return { root: best, beforeProject: true };
-    const fallback =
-      memberRootOf(p) ??
-      (unityRoot ? unityViewRootFor(unityRoot, p) : null) ??
-      (isSameOrInside(p, project) ? project : extraRootOf(p, folders));
+    const fallback = memberRootOf(p) ?? (isSameOrInside(p, project) ? project : extraRootOf(p, folders));
     return fallback ? { root: fallback } : null;
   };
   // Library documents (`jdt://`, `jar:` URIs) are shown as entries of their archive under External Libraries.
@@ -1955,169 +1475,12 @@ function resolveRevealTarget(requested: string, origin?: SourceOrigin): RevealTa
     const target = rootOf(p);
     if (target) return { path: p, ...target };
   }
-  if (!origin && usesBeforeProject) {
-    const csharp = parseCSharpVirtualUri(requested);
-    if (csharp) return resolveCSharpRevealTarget(contributed, csharp, requested);
-  }
-  return null;
-}
-
-const JDK_PACKAGE = /^(?:java|javax|jdk|sun|com\.sun|org\.w3c|org\.xml|org\.ietf)(?:\.|$)/;
-const KOTLIN_PACKAGE = /^kotlinx?(?:\.|$)/;
-const GENERIC_PKG_TOKENS = new Set(["com", "org", "net", "io", "java", "main", "core", "util", "internal", "impl"]);
-
-function rankLibraryRoot(rawRoot: string, pkg: string): number {
-  const norm = ipcPath(rawRoot).replace(/\/+$/, "");
-  const lower = norm.toLowerCase();
-  const base = nameOf(lower);
-  const isArchive = norm.endsWith("!");
-  const isSources = base.endsWith("-sources.jar!");
-  const isBinaryJar = base.endsWith(".jar!") && !isSources;
-  // JDK roots are listed per module (`src.zip!/java.base`), not as one `src.zip!` root.
-  const isJdkSource = /(?:^|\/)src\.zip!\//i.test(norm) || /(?:^|\/)src\.zip!$/i.test(norm) || base === "rt.jar!";
-  if (JDK_PACKAGE.test(pkg) && isJdkSource) return 0;
-  if (KOTLIN_PACKAGE.test(pkg) && isBinaryJar && base.includes("kotlin")) return 0;
-  if (pkg && isBinaryJar) {
-    const tokens = pkg
-      .toLowerCase()
-      .split(".")
-      .filter((t) => t.length >= 3 && !GENERIC_PKG_TOKENS.has(t));
-    if (tokens.some((t) => base.includes(t))) return 1;
-  }
-  if (isBinaryJar) return 2;
-  if (isArchive) return 3;
-  return 4;
-}
-
-/**
- * A type Roslyn decompiled into its temporary `MetadataAsSource` folder: the package, project or
- * framework its header names, under the Dependencies of a project that lists it.
- */
-function resolveRoslynMetadataTarget(requested: string, text: string, from?: string | null): RevealTarget | null {
-  const parsed = parseRoslynMetadataAsSource(requested, text);
-  if (!parsed) return null;
-  return resolveCSharpRevealTarget(
-    paneViewRoots(get(), projectViewRoots(useProjectViewRoots.getState().roots)),
-    parsed,
-    requested,
-    from,
-  );
-}
-
-/** The start of `path`'s text in the last active editor, which holds the header and namespace of a decompiled type. */
-function openEditorHead(path: string): string | null {
-  const open = maybeEditorService()?.lastTextEditor?.();
-  return open?.path === path ? open.state.doc.sliceString(0, ROSLYN_HEAD_SIZE) : null;
-}
-
-async function resolveKotlinTempTarget(
-  requested: string,
-  temp: KotlinTempLibraryPath,
-  seq: number,
-): Promise<{ path: string; root: string } | null> {
-  let text: string;
-  try {
-    text = await call(commands.fsReadText(requested));
-  } catch {
-    return null;
-  }
-  const project = get().root;
-  if (!project || seq !== originSeq) return null;
-
-  const { pkg, types } = parseJvmSourceHeader(text);
-  const pkgPath = pkg ? pkg.replace(/\./g, "/") : "";
-  const folders = extraFolders(projectViewRoots(useProjectViewRoots.getState().roots));
-  const seen = new Set<string>();
-  const roots: string[] = [];
-  for (const r of folders) {
-    if (!r.path || (!r.path.endsWith("!") && !r.readOnly)) continue;
-    const norm = ipcPath(r.path);
-    if (seen.has(norm)) continue;
-    seen.add(norm);
-    roots.push(r.path);
-  }
-  if (!roots.length) return null;
-
-  const ordered = roots
-    .map((root, index) => ({ root, rank: rankLibraryRoot(root, pkg), index }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map((x) => x.root);
-
-  const fs = projectFs(project);
-  const readDirSafe = (dir: string): Promise<readonly FileEntry[] | null> => {
-    const cached = get().listings.get(dir);
-    return cached ? Promise.resolve(cached) : fs.readDir(dir).catch(() => null);
-  };
-
-  const probeRoot = async (rawRoot: string): Promise<{ path: string; root: string } | null> => {
-    if (seq !== originSeq) return null;
-    const normRoot = ipcPath(rawRoot).replace(/\/+$/, "");
-    const directDir = pkgPath ? `${normRoot}/${pkgPath}` : normRoot;
-    const direct = await readDirSafe(directDir);
-    if (seq !== originSeq) return null;
-    if (direct) {
-      const matched = matchKotlinTempEntry(direct, temp, types);
-      if (matched) return { path: `${directDir}/${matched}`, root: rawRoot };
-    }
-    // JDK 9+ `src.zip!` nests packages under a module directory (`java.base/java/time/...`).
-    if (pkgPath && /(?:^|\/)src\.zip!$/i.test(normRoot)) {
-      const top = await readDirSafe(normRoot);
-      if (!top || seq !== originSeq) return null;
-      const modules = top
-        .filter(isDirEntry)
-        .map((e) => e.name)
-        .sort((a, b) => {
-          const score = (mod: string) => {
-            if (pkg === mod || pkg.startsWith(`${mod}.`)) return 2000 + mod.length;
-            if (mod === "java.base" && JDK_PACKAGE.test(pkg)) return 1000;
-            return 0;
-          };
-          return score(b) - score(a) || a.localeCompare(b);
-        });
-      for (let i = 0; i < modules.length; i += READ_SLOTS) {
-        if (seq !== originSeq) return null;
-        // oxlint-disable-next-line no-await-in-loop -- bounded batches stop as soon as a module matches
-        const batch = await Promise.all(
-          modules.slice(i, i + READ_SLOTS).map(async (mod) => {
-            const modDir = `${normRoot}/${mod}/${pkgPath}`;
-            const entries = await readDirSafe(modDir);
-            if (!entries) return null;
-            const matched = matchKotlinTempEntry(entries, temp, types);
-            return matched ? { path: `${modDir}/${matched}`, root: rawRoot } : null;
-          }),
-        );
-        const found = batch.find(Boolean);
-        if (found) return found;
-      }
-    }
-    return null;
-  };
-
-  for (let i = 0; i < ordered.length; i += READ_SLOTS) {
-    if (seq !== originSeq) return null;
-    // oxlint-disable-next-line no-await-in-loop -- bounded batches stop as soon as the highest-priority library matches
-    const batch = await Promise.all(ordered.slice(i, i + READ_SLOTS).map(probeRoot));
-    const found = batch.find(Boolean);
-    if (found) return found;
-  }
   return null;
 }
 
 /** Whether `requested` lies inside any root the Project tree can show. */
 export function canRevealInProjectTree(requested: string): boolean {
-  // A type Roslyn decompiled is found from its header when revealed, in a .NET project's Solution pane.
-  return (
-    (isRoslynMetadataAsSourcePath(requested) && solutionAvailable(get())) || resolveRevealTarget(requested) !== null
-  );
-}
-
-const utf8 = new TextDecoder();
-
-/** The start of a file: the header and namespace of a type Roslyn decompiled, without reading it all. */
-async function readHead(path: string): Promise<string> {
-  const { data } = await call(commands.fsReadRange(path, 0, ROSLYN_HEAD_SIZE));
-  // A character cut at the end decodes as U+FFFD, past everything the header needs.
-  return utf8.decode(fromBase64(data));
+  return resolveRevealTarget(requested) !== null;
 }
 
 /**
@@ -2128,35 +1491,12 @@ async function readHead(path: string): Promise<string> {
 export function revealPath(
   requested: string,
   focus = false,
-  { explain = false, expand = false, from }: { explain?: boolean; expand?: boolean; from?: string | null } = {},
+  { explain = false, expand = false }: { explain?: boolean; expand?: boolean; from?: string | null } = {},
 ) {
-  const seq = ++originSeq;
   const reveal = (target: RevealTarget | null) => !!target && revealTarget(target, focus, explain, expand);
-  /** Selects the target found later, unless another reveal started meanwhile. */
-  const later = (find: () => Promise<RevealTarget | null>) => {
-    void find()
-      .then((target) => seq === originSeq && reveal(target))
-      .catch(() => {});
-    return false;
-  };
   const resolved = resolveRevealTarget(requested);
   if (resolved) return reveal(resolved);
   if (isVirtualUri(requested)) return false;
-  const kotlinTemp = parseKotlinTempLibraryPath(requested);
-  if (kotlinTemp) return later(() => resolveKotlinTempTarget(requested, kotlinTemp, seq));
-  if (isRoslynMetadataAsSourcePath(requested)) {
-    // Only the Solution pane lists a project's Dependencies: elsewhere there is nothing to read the header for.
-    if (get().mode !== "solution") return false;
-    const head = openEditorHead(requested);
-    if (head !== null) return reveal(resolveRoslynMetadataTarget(requested, head, from));
-    return later(async () => resolveRoslynMetadataTarget(requested, await readHead(requested), from));
-  }
-  // java-analyzer opens library classes as files in its cache; it tells which archive entry they came from.
-  if (requested.endsWith(".java"))
-    return later(async () => {
-      const origin = await call(commands.lspLibrarySourceOrigin(requested));
-      return origin ? resolveRevealTarget(requested, origin) : null;
-    });
   return false;
 }
 
@@ -2246,46 +1586,18 @@ const inScratches = (path: string) =>
 const hiddenScratch = (path: string, { options, root }: ProjectTreeState) =>
   !options.showScratches && inScratches(path) && memberRootOf(path) === null && !isSameOrInside(path, root!);
 
-/** Whether a Solution root's subtree includes `path`, respecting its project item filters. */
-function solutionExtraShows(path: string, extra: ExtraRoot): boolean {
-  if (extra.menuPath === path) return true;
-  if (extra.file) return extra.path === path;
-  if (extra.path !== undefined) return isSameOrInside(path, extra.path) && !excludedInFolder(path, extra);
-  return extra.children?.some((child) => solutionExtraShows(path, child)) ?? false;
-}
-
 /** Whether a pane can show `path`. */
 export function modeShows(path: string, mode = get().mode): boolean {
   const state = get();
   if (!state.root) return false;
   if (isPluginProjectViewPane(mode)) return !hiddenScratch(path, state);
   switch (mode) {
-    case "unity": {
-      if (!state.unity || !unityPathVisible(path, treeOptions({ ...state, mode })) || hiddenScratch(path, state))
-        return false;
-      if (state.root && unityViewRootFor(state.root, path)) return true;
-      const contributed = paneViewRoots(state, projectViewRoots(useProjectViewRoots.getState().roots));
-      return extraFolders(contributed).some((r) => r.path !== undefined && isSameOrInside(path, r.path));
-    }
-    case "unreal":
-      return !!state.unreal && unrealPathVisible(path, treeOptions({ ...state, mode })) && !hiddenScratch(path, state);
     case "project":
-      // In a .NET project a project's Dependencies, which show decompiled types, are in the Solution pane only.
-      if (solutionAvailable(state) && isDotnetLibraryDocument(path)) return false;
       return !hiddenScratch(path, state);
     case "projectFiles":
       return memberRootOf(path) !== null || (!state.members && isSameOrInside(path, state.root));
     case "scratches":
       return inScratches(path);
-    case "solution": {
-      if (!solutionViewAvailable(state.unity, undefined, state.dotnet, state.unreal)) return false;
-      // A decompiled or source-generated type shows under a project's Dependencies; a Roslyn one's
-      // header, which names its assembly, is read when it is revealed.
-      if (isDotnetLibraryDocument(path)) return true;
-      const all = projectViewRoots(useProjectViewRoots.getState().roots);
-      const roots = solutionPaneRoots(all, state.options);
-      return roots.some((root) => solutionExtraShows(path, root));
-    }
     default: {
       if (mode === state.mode) return currentModel().keyOfPath.has(path);
       const pane = { ...state, mode };

@@ -38,7 +38,6 @@ beforeEach(() =>
     root: "/p",
     repo: "/p",
     roots: ["/p"],
-    kinds: { "/p": "git" },
     operations: { "/p": "merge" },
     resolvedConflicts: new Set(),
     status: [conflicted("/p/a.ts"), conflicted("/p/b.ts")],
@@ -48,7 +47,6 @@ afterEach(() =>
   useVcs.setState({
     available: false,
     roots: [],
-    kinds: {},
     operations: {},
     status: [],
     root: null,

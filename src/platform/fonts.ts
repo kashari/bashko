@@ -306,22 +306,6 @@ export function resolveMonoFont(
   return { family: monoFontFamily(family, fallback, base), size };
 }
 
-/**
- * Resolves once the faces `family` uses at `size` are loaded, so code that measures
- * glyphs (xterm's cell size) measures the real font rather than the swap fallback.
- */
-export async function fontsLoaded(family: string, size: number): Promise<void> {
-  const fonts = typeof document !== "undefined" ? document.fonts : undefined;
-  if (!fonts?.load) return;
-  const pending = [...userFonts.values()].filter(({ alias }) => family.includes(quoteFontFamily(alias)));
-  if (pending.length) await Promise.all(pending.map(({ loaded }) => loaded));
-  try {
-    await Promise.all([fonts.load(`${size}px ${family}`), fonts.load(`bold ${size}px ${family}`)]);
-  } catch {
-    /* an unparsable list measures with whatever is available */
-  }
-}
-
 /** The theme's platform fallback stack from tokens.css (the Windows CJK faces, else the system UI font). */
 const UI_PLATFORM_FALLBACK = "var(--ui-platform-fonts, var(--ui-system-fonts))";
 

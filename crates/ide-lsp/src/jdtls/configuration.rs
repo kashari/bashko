@@ -51,7 +51,7 @@ struct Response {
     #[serde(default)]
     incomplete: bool,
 }
-pub(crate) fn syntax() -> &'static Syntax {
+pub fn syntax() -> &'static Syntax {
     static SYNTAX: OnceLock<Syntax> = OnceLock::new();
     SYNTAX.get_or_init(Syntax::new)
 }
@@ -258,11 +258,10 @@ impl LspManager {
             return Ok(None);
         };
         let provider = if usages { "referencesProvider" } else { "definitionProvider" };
-        let doc_caps = run.caps.read().for_document(snap.language.as_str(), &snap.path).map(Arc::new);
-        if !doc_caps.as_deref().map_or_else(|| run.caps.read().has(provider), |caps| caps.has(provider)) {
+        if !run.caps.read().has(provider) {
             return Ok(None);
         }
-        let target = Target { server: server.clone(), run, doc_caps };
+        let target = Target::new(server.clone(), run);
         let mut held = crate::scope::TransientFiles::empty(self, &target);
         if !held.hold_alone(&snap.path, &snap.language, snap.text.as_str()) {
             return Ok(None);
@@ -359,7 +358,7 @@ impl LspManager {
         let answered = local.as_ref().is_some_and(|local| !local.locations.is_empty());
         let target = if snap.uri.as_str().starts_with("jdt:") {
             let targets = self
-                .doc_ready_targets(snap, &snap.servers, |caps| caps.commands().iter().any(|command| command == COMMAND))
+                .ready_targets(&snap.servers, |caps| caps.commands().iter().any(|command| command == COMMAND))
                 .await;
             let Some(target) = targets.into_iter().find(|target| target.server.name == SERVER) else {
                 return Ok(local);

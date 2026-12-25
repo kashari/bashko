@@ -7,7 +7,7 @@ import { usePlatform } from "@/platform/platformInfo";
 import { useProject } from "@/platform/project";
 import { TitleBar } from "@/workbench/TitleBar";
 import { useApplyTheme } from "@/workbench/theme";
-import { SettingsFooter, SettingsLayout, useSettingsTitle } from "../dialog/SettingsDialog";
+import { SettingsFooter, SettingsLayout } from "../dialog/SettingsDialog";
 import { useSettingsDialog } from "../model/staging";
 import styles from "../dialog/SettingsDialog.module.css";
 
@@ -17,9 +17,7 @@ export function SettingsWindow() {
   const ownTitleBar = usePlatform((s) => s.overlayTitleBar || s.framelessTitleBar);
   const open = useSettingsDialog((s) => s.open);
   const pagesLoading = useSettingsDialog((s) => s.pagesLoading);
-  const title = useSettingsTitle();
-  // IDEA titles the window "Settings – <project>"; Settings for New Projects edits no project.
-  const newProjects = useSettingsDialog((s) => s.newProjects);
+  // IDEA titles the window "Settings – <project>".
   const projectName = useProject((s) => s.project?.displayName ?? s.project?.name);
   const tx = useTx();
   const ref = useRef<HTMLDivElement>(null);
@@ -34,7 +32,7 @@ export function SettingsWindow() {
     <div ref={ref} className={clsx(styles.window, os === "linux" && styles.windowEdge)}>
       {/* macOS overlays traffic lights on it; Windows and Linux are frameless (tauri.<os>.conf.json). */}
       {ownTitleBar && (
-        <TitleBar minimal dialog title={projectName && !newProjects ? tx`${txPart(title)} – ${projectName}` : title} />
+        <TitleBar minimal dialog title={projectName ? tx`${txPart("Settings")} – ${projectName}` : "Settings"} />
       )}
       {open && (
         <>

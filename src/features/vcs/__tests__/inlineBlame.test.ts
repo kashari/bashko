@@ -434,27 +434,12 @@ describe("current line decoration", () => {
       expect(mocks.blame).toHaveBeenCalledTimes(2);
     });
 
-    it("drops the label when a Subversion change is committed, which moves no HEAD", async () => {
-      const modified = { path: ctx.path, relPath: "a.ts", staged: null, unstaged: "modified", renamedFrom: null };
-      useVcs.setState({
-        kinds: { "/repo": "subversion" },
-        byPath: new Map([[ctx.path, modified as unknown as FileStatus]]),
-      });
-      onTestFinished(() => useVcs.setState({ kinds: {} }));
-      editor();
-      await tick();
-      expect(hint()).not.toBeNull();
-      useVcs.setState({ byPath: new Map() });
-      expect(hint()).toBeNull();
-    });
-
     it("blames a Subversion copy that keeps its history", async () => {
       const added = { path: ctx.path, relPath: "a.ts", staged: null, unstaged: "added", renamedFrom: null };
       useVcs.setState({
-        kinds: { "/repo": "subversion" },
         byPath: new Map([[ctx.path, added as unknown as FileStatus]]),
       });
-      onTestFinished(() => useVcs.setState({ kinds: {} }));
+      onTestFinished(() => useVcs.setState({}));
       editor();
       await tick();
       expect(hint()?.textContent).toContain("Alice Smith");

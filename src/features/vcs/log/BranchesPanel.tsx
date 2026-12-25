@@ -17,10 +17,8 @@ import {
 import {
   branchFolderKeys,
   branchGroupKeys,
-  buildLineTree,
   filterBranchTree,
   favoritesInAny,
-  isTagLine,
   mergedRefTooltip,
   resolveRefName,
   shortRefName,
@@ -39,7 +37,7 @@ import { canUpdateBranch, useBranchesPane, type BranchTarget } from "../logPaneA
 import { scopedLogRepositories, setLogBranches, setLogFilters, useGitLog } from "../logStore";
 import { branchesByRepo } from "../multiRoot";
 import { branchRepositoryRoots, commonBranches, repoColorOf } from "../repoBranches";
-import { currentRepo, repoName, sameBranches, tagLines, useVcs, useVcsKind } from "../store";
+import { currentRepo, repoName, sameBranches, tagLines, useVcs } from "../store";
 import { useBranchWorktrees } from "../worktrees";
 import { RepoSwatch } from "../RepoColor";
 import { useLogRepositories, useReadOnlyLog } from "./logHooks";
@@ -204,33 +202,27 @@ export function BranchesPanel() {
   const { branches: filterBranches, branchTargets } = filters;
   const [query, setQuery] = useState("");
 
-  const kinds = useVcs((s) => s.kinds);
-  // Tags are Git's (a working copy's tags/ folder is one of its lines); its lines are read from the
-  // server (`svn list`), not on every refresh that moves Git's refs.
-  const isGit = useCallback((repo: string | null) => (repo ? (kinds[repo] ?? "git") : "git") === "git", [kinds]);
   const queriedRepositories = useMemo(() => {
     if (!availableRepositories.length && !repositories.length && !allUnavailable && currentRepository)
       return [currentRepository];
     return [...new Set([...availableRepositories, ...repositories])];
   }, [availableRepositories, repositories, allUnavailable, currentRepository]);
-  const queriedGit = useMemo(() => queriedRepositories.filter(isGit), [queriedRepositories, isGit]);
-  const queriedOther = useMemo(() => queriedRepositories.filter((repo) => !isGit(repo)), [queriedRepositories, isGit]);
   // External read-only logs poll for moved refs instead of receiving the project's watcher events.
   const externalGeneration = readOnly ? logGeneration : 0;
   // Re-query only when a listed Git repository's server refs token advances (or on fallback refsVersion).
   const gitRefsToken = useMemo(
     () =>
-      queriedGit
+      queriedRepositories
         .map((r) => {
           const serverKey = serverRefsKeys[r];
           return serverKey !== undefined ? `${r}:${serverKey}#${repoRefsVersion[r] ?? 0}` : `${r}:v${refsVersion}`;
         })
         .join("\n"),
-    [queriedGit, serverRefsKeys, repoRefsVersion, refsVersion],
+    [queriedRepositories, serverRefsKeys, repoRefsVersion, refsVersion],
   );
   useEffect(() => {
     let live = true;
-    void branchesByRepo(queriedGit)
+    void branchesByRepo(queriedRepositories)
       .then((value) => {
         if (live) setAllBranches((old) => mergeBranchLists(old, value));
       })
@@ -238,20 +230,8 @@ export function BranchesPanel() {
     return () => {
       live = false;
     };
-  }, [root, queriedGit, gitRefsToken, externalGeneration]);
-  useEffect(() => {
-    let live = true;
-    if (!queriedOther.length) return;
-    void branchesByRepo(queriedOther)
-      .then((value) => live && setAllBranches((all) => mergeBranchLists(all, value)))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [queriedOther, logGeneration]);
+  }, [root, queriedRepositories, gitRefsToken, externalGeneration]);
   const merged = repositories.length > 1 && !grouped;
-  // A Subversion root lists its lines of development (trunk, branches, tags), not Git's groups.
-  const lines = useVcsKind(listedRepo ?? scopedRepo ?? currentRepository) === "subversion" && repositories.length < 2;
   const singleBranches = repositories.length <= 1 ? branches : EMPTY_BRANCHES;
   const treeInput = useMemo(() => {
     const repo = repositories[0] ?? currentRepository ?? root ?? "";
@@ -279,7 +259,7 @@ export function BranchesPanel() {
             hasTags: !!allBranches[repo] && repoHasTags[repo] === true,
           }));
     return {
-      repositories: lines || allUnavailable || (!repositories.length && availableRepositories.length) ? [] : list,
+      repositories: allUnavailable || (!repositories.length && availableRepositories.length) ? [] : list,
       grouped,
       groupByDirectory,
       current: currentRepository,
@@ -287,7 +267,6 @@ export function BranchesPanel() {
   }, [
     root,
     currentRepository,
-    lines,
     allUnavailable,
     availableRepositories,
     repositories,
@@ -302,11 +281,7 @@ export function BranchesPanel() {
     grouped,
     groupByDirectory,
   ]);
-  const gitTree = useLogTree(treeInput);
-  const allRoots = useMemo(
-    () => (lines && !allUnavailable ? buildLineTree(branches, favoritesOf(listedRepo)) : gitTree),
-    [lines, allUnavailable, branches, favoritesOf, listedRepo, gitTree],
-  );
+  const allRoots = useLogTree(treeInput);
   const roots = useMemo(() => filterBranchTree(allRoots, query), [allRoots, query]);
   // A new search shows every match expanded; within that search the user can still collapse and
   // expand (IDEA), and clearing it brings back the expansion from before the search.
@@ -370,17 +345,17 @@ export function BranchesPanel() {
     }
     saveCollapsedKeys(root, collapsed);
   };
-  const tagsExpanded = expandedKeys.has("g:tags") || queriedGit.some((r) => expandedKeys.has(`g:tags:${r}`));
+  const tagsExpanded = expandedKeys.has("g:tags") || queriedRepositories.some((r) => expandedKeys.has(`g:tags:${r}`));
   const branchesReady =
     repositories.length <= 1
       ? listedRepo
         ? listedRepo in allBranches
         : branchesLoaded
-      : queriedGit.every((r) => r in allBranches);
+      : queriedRepositories.every((r) => r in allBranches);
   const filterNeedsTags = useMemo(() => {
     if (!filterBranches.length) return false;
     const known = new Set(
-      queriedGit.flatMap((r) =>
+      queriedRepositories.flatMap((r) =>
         (r === currentRepository && !listedRepo ? selectedBranches : (allBranches[r] ?? [])).map((b) => b.name),
       ),
     );
@@ -389,7 +364,15 @@ export function BranchesPanel() {
         ref !== "HEAD" &&
         (ref.startsWith("tags/") || ref.startsWith("refs/tags/") || (branchesReady && !known.has(ref))),
     );
-  }, [filterBranches, queriedGit, currentRepository, listedRepo, selectedBranches, allBranches, branchesReady]);
+  }, [
+    filterBranches,
+    queriedRepositories,
+    currentRepository,
+    listedRepo,
+    selectedBranches,
+    allBranches,
+    branchesReady,
+  ]);
   const wantTags = tagsExpanded || query.trim().length > 0 || filterNeedsTags;
   const tagTokenFor = useCallback(
     (r: string) => {
@@ -404,12 +387,12 @@ export function BranchesPanel() {
     // Wait for the initial vcsRoots scan so we know `repoHasTags` before eagerly fetching tags.
     if (!readOnly && !statusLoaded && storeLoading) return;
     let live = true;
-    for (const r of queriedGit) {
+    for (const r of queriedRepositories) {
       if (repoHasTags[r] === false || (repoHasTags[r] === true && !wantTags)) {
         loadedTagsTokens.current.delete(r);
       }
     }
-    const toFetch = queriedGit.filter((r) => {
+    const toFetch = queriedRepositories.filter((r) => {
       const has = repoHasTags[r];
       if (has === false) return false;
       if (has === true && !wantTags) return false;
@@ -442,7 +425,7 @@ export function BranchesPanel() {
     return () => {
       live = false;
     };
-  }, [queriedGit, gitRefsToken, tagTokenFor, repoHasTags, wantTags, readOnly, statusLoaded, storeLoading]);
+  }, [queriedRepositories, gitRefsToken, tagTokenFor, repoHasTags, wantTags, readOnly, statusLoaded, storeLoading]);
   // Refs in tree order, for Copy: full refs, so the folder path comes along
   // (`feat/x`, `origin/main`).
   const refs = useMemo(() => {
@@ -462,12 +445,12 @@ export function BranchesPanel() {
   const refRows = useMemo(() => {
     const byRepo = new Map<string, Map<string, string>>();
     for (const r of refs) {
-      if (r.kind === "head" || !isGit(r.repo ?? currentRepository)) continue;
+      if (r.kind === "head") continue;
       const rows = byRepo.get(r.repo ?? "") ?? new Map<string, string>();
       byRepo.set(r.repo ?? "", rows.set(fullRef(r), r.key));
     }
     return byRepo;
-  }, [refs, isGit, currentRepository]);
+  }, [refs]);
   // git's own unambiguous name in the row's repository: `tags/release` beside a branch `release`.
   const filterRef = (r: (typeof refs)[number]) => {
     const rows = refRows.get(r.repo ?? "");
@@ -650,9 +633,9 @@ export function BranchesPanel() {
           getIcon={(n) =>
             n.kind === "head"
               ? "commit"
-              : n.kind === "tag" || (lines && isTagLine(n.ref))
+              : n.kind === "tag"
                 ? "tag"
-                : n.branch?.current && !lines
+                : n.branch?.current
                   ? "current-branch"
                   : n.kind === "branch"
                     ? n.favorite

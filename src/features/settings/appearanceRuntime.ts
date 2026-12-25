@@ -9,7 +9,6 @@ import { executeAction, type Action } from "@/platform/actions";
 import { editorPrefs } from "@/platform/editorSettings";
 import { uiFontFamily, uiIconFaces } from "@/platform/fonts";
 import { call, commands, isTauri } from "@/platform/ipc";
-import { hasMachineRoute } from "@/platform/tauriCore";
 import { usePlatform } from "@/platform/platformInfo";
 import { useProject } from "@/platform/project";
 import { loadSystemFonts, useSystemFontStore } from "@/platform/systemFonts";
@@ -17,14 +16,8 @@ import { setDragRequiresAlt } from "@/ui";
 import { setCompactMode } from "@/ui/density";
 import { setTreeStickyScroll } from "@/ui/treeStickyScroll";
 import { ZOOM_LIMITS } from "@/platform/zoom";
-import type { ThemeAppearance } from "@/platform/themes";
 import { DEFAULT_SETTINGS, validateSettings, type ValidSettings } from "./model/schema";
-import {
-  effectiveBackgroundImage,
-  effectiveGlass,
-  type BackgroundImageValid,
-  type GlassSettingsValid,
-} from "./model/behaviorSchema";
+import { effectiveGlass, type BackgroundImageValid, type GlassSettingsValid } from "./model/behaviorSchema";
 
 const FONT_VARS = [
   ["--fs-ui", 0],
@@ -58,23 +51,15 @@ export function applyGlassAppearance(glass: GlassSettingsValid, root: HTMLElemen
 }
 
 /** The background image and glass in effect: the user's, or the selected theme's. Glass needs an image. */
-export function applyThemeAppearance(
-  s: ValidSettings,
-  theme: ThemeAppearance | undefined,
-  root: HTMLElement = document.documentElement,
-): void {
-  const image = effectiveBackgroundImage(s.appearance.backgroundImage, theme?.backgroundImage);
+export function applyThemeAppearance(s: ValidSettings, root: HTMLElement = document.documentElement): void {
+  const image = s.appearance.backgroundImage;
   applyBackgroundImage(image, root);
-  const glass = effectiveGlass(s.appearance.glass, theme?.glass);
+  const glass = effectiveGlass(s.appearance.glass);
   applyGlassAppearance({ ...glass, enabled: glass.enabled && !!image.path }, root);
 }
 
 /** Root attributes and CSS variables for the Appearance options; `theme` is the selected theme's. */
-export function applyAppearanceOptions(
-  s: ValidSettings,
-  root: HTMLElement = document.documentElement,
-  theme?: ThemeAppearance,
-): void {
+export function applyAppearanceOptions(s: ValidSettings, root: HTMLElement = document.documentElement): void {
   const a = s.appearance;
   // "Use custom font": family + size; otherwise the theme's.
   const size = a.useCustomFont ? a.uiFontSize : DEFAULT_SETTINGS.appearance.uiFontSize;
@@ -112,7 +97,7 @@ export function applyAppearanceOptions(
   root.dataset.aaEditor = a.editorAntialiasing;
   applyZoom(a.zoom, root);
   applySmoothScrolling(a.smoothScrolling);
-  applyThemeAppearance(s, theme, root);
+  applyThemeAppearance(s, root);
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +175,6 @@ export function applyLigatures(raw: unknown, root: HTMLElement = document.docume
 let lastZoom = 100;
 
 function applyZoom(percent: number, root: HTMLElement) {
-  if (hasMachineRoute()) return;
   if (percent === lastZoom && (isTauri() || !root.style.zoom)) return;
   lastZoom = percent;
   if (isTauri()) {
@@ -205,8 +189,7 @@ let lastSmoothScrolling: boolean | undefined;
 
 /** WebKitGTK only smooth scrolling */
 function applySmoothScrolling(enabled: boolean) {
-  if (enabled === lastSmoothScrolling || !isTauri() || hasMachineRoute() || usePlatform.getState().os !== "linux")
-    return;
+  if (enabled === lastSmoothScrolling || !isTauri() || usePlatform.getState().os !== "linux") return;
   lastSmoothScrolling = enabled;
   call(commands.windowSetSmoothScrolling(enabled)).catch((e) => console.warn("cannot set smooth scrolling", e));
 }
@@ -367,34 +350,6 @@ export function installIdleSave(config: () => { enabled: boolean; seconds: numbe
   return () => {
     clearTimeout(timer);
     for (const ev of INPUT_EVENTS) window.removeEventListener(ev, arm, { capture: true });
-  };
-}
-
-/** How long after the last edit of a Rust file "Run external linter on the fly" saves. */
-export const LINTER_ON_THE_FLY_DELAY_MS = 1000;
-
-/**
- * Languages › Rust › Run external linter on the fly: rust-analyzer's linter runs on save, so
- * the files are saved a moment after typing in a Rust file stops (all of them, as RustRover's
- * on-the-fly linter does before it runs).
- */
-export function installLinterOnTheFly(enabled: () => boolean): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let off: (() => void) | undefined;
-  let disposed = false;
-  // Loaded on demand: the Settings window shares this module and must not pull in the editor.
-  void import("@/editor/api").then(({ onEditorEvent }) => {
-    if (disposed) return;
-    off = onEditorEvent((e) => {
-      if (e.type !== "docChanged" || !/\.rs$/i.test(e.path) || !enabled()) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => void executeAction("file.save"), LINTER_ON_THE_FLY_DELAY_MS);
-    });
-  });
-  return () => {
-    disposed = true;
-    clearTimeout(timer);
-    off?.();
   };
 }
 

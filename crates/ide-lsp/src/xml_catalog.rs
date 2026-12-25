@@ -10,7 +10,7 @@ use ide_language::LanguageServerConfig;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-pub const SERVER: &str = "lemminx";
+pub(crate) const SERVER: &str = "lemminx";
 
 const DOCTRINE_XSD: &str = include_str!("../schemas/xml/doctrine-mapping.xsd");
 
@@ -24,7 +24,7 @@ const CATALOG_TEMPLATE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 "#;
 
 /// Writes the bundled catalog (idempotent) and prepends it to LemMinX `xml.catalogs`.
-pub fn configure_lemminx_catalogs(cfg: &mut LanguageServerConfig) {
+pub(crate) fn configure_lemminx_catalogs(cfg: &mut LanguageServerConfig) {
     if cfg.name != SERVER {
         return;
     }

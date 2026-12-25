@@ -8,15 +8,6 @@ describe("IntelliJ IDEA Classic (macOS)", () => {
     expect(PRESET_TITLES["intellij-classic-macos"]).toBe("IntelliJ IDEA Classic");
   });
 
-  it("uses the classic Mac bindings where they differ from macOS", () => {
-    expect(classic["navigate.gotoClass"]).toEqual(["Meta+N"]);
-    expect(classic["project.newFile"]).toEqual(["Ctrl+N", "Ctrl+Enter"]);
-    expect(classic["navigate.declaration"]).toContain("Meta+B");
-    expect(classic["code.deleteLine"]).toEqual(["Meta+Y"]);
-    expect(classic["code.extendSelection"]).toEqual(["Meta+W"]);
-    expect(classic["run.run"]).toEqual(["Shift+F10"]);
-  });
-
   it("keeps the macOS keys of everything else", () => {
     expect(classic["navigate.searchEverywhere"]).toEqual(PRESETS["intellij-macos"]!["navigate.searchEverywhere"]);
     expect(Object.keys(classic).sort()).toEqual(Object.keys(PRESETS["intellij-macos"]!).sort());

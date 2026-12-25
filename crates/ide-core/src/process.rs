@@ -109,7 +109,8 @@ pub fn prepare(cmd: &mut Command) -> &mut Command {
 }
 
 /// npm cmd-shim's relative Node entry and literal interpreter flags.
-pub fn npm_cmd_shim(text: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
+#[cfg(any(windows, test))]
+fn npm_cmd_shim(text: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
     let lower = text.to_ascii_lowercase();
     if lower.contains("set \"_prog=") && !lower.contains("set \"_prog=node\"") {
         return None;
@@ -117,10 +118,12 @@ pub fn npm_cmd_shim(text: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
     text.lines().rev().find_map(parse_npm_launch_line)
 }
 
+#[cfg(any(windows, test))]
 fn strip_prefix_ignore_ascii_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     text.get(..prefix.len())?.eq_ignore_ascii_case(prefix).then(|| &text[prefix.len()..])
 }
 
+#[cfg(any(windows, test))]
 fn parse_npm_launch_line(line: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
     let line = line.trim();
     if let Some((left, right)) = line.split_once(" || ") {
@@ -137,6 +140,7 @@ fn parse_npm_launch_line(line: &str) -> Option<(std::path::PathBuf, Vec<String>)
     parse_node_command(line)
 }
 
+#[cfg(any(windows, test))]
 fn parse_node_command(command: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
     let command = command.strip_prefix('@').unwrap_or(command).trim_start();
     let command = command.strip_suffix("%*")?.trim_end();
@@ -179,29 +183,6 @@ pub fn prepare_tool<'a>(cmd: &'a mut Command, cancel: Option<&crate::Cancellatio
     #[cfg(not(windows))]
     let _ = cancel;
     prepare(cmd)
-}
-
-/// [`prepare_tool`] for async callers: the bounded mise queries can block.
-pub async fn prepare_tool_async(
-    mut cmd: Command,
-    cancel: Option<&crate::CancellationToken>,
-) -> crate::IdeResult<Command> {
-    #[cfg(windows)]
-    {
-        let token = cancel.cloned();
-        cmd = tokio::task::spawn_blocking(move || {
-            prepare_tool(&mut cmd, token.as_ref());
-            cmd
-        })
-        .await
-        .map_err(|e| crate::IdeError::internal(e.to_string()))?;
-    }
-    #[cfg(not(windows))]
-    prepare(&mut cmd);
-    if cancel.is_some_and(crate::CancellationToken::is_cancelled) {
-        return Err(crate::IdeError::cancelled());
-    }
-    Ok(cmd)
 }
 
 /// cmd.exe drops an inherited variable longer than this outright.
@@ -385,24 +366,6 @@ pub fn own_group(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
-/// Starts the child as the leader of a session of its own on Unix. Like [`own_group`] it leads
-/// its process group, so [`kill_tree`] and [`terminate_tree`] reach what it starts; unlike it,
-/// the child has no controlling terminal, so a tool that would ask on `/dev/tty` (and be
-/// stopped there as a background job when the app was started from a shell) falls back to
-/// its pipes. Use it in place of `own_group`: a group leader cannot start a session. A no-op
-/// elsewhere.
-pub fn own_session(cmd: &mut Command) -> &mut Command {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // SAFETY: `setsid` is async-signal-safe and touches none of the parent's memory.
-        unsafe {
-            cmd.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
-        }
-    }
-    cmd
-}
-
 /// Kills the child and everything it started, then reaps it.
 ///
 /// - Unix: `SIGKILL` to its process group, so spawn it with [`own_group`].
@@ -435,53 +398,10 @@ pub fn kill_tree_of(pid: u32) {
     let _ = pid;
 }
 
-/// Whether a process with this id exists. PID reuse makes this conservative: a reused id keeps
-/// whatever was tied to the old process alive, a live process is never reported dead.
-pub fn process_alive(pid: u32) -> bool {
-    // `kill(0, 0)` would signal the caller's own process group.
-    if pid == 0 {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        // Above `i32::MAX` the id would wrap to a negative value, which `kill` reads as a group.
-        let Ok(pid) = libc::pid_t::try_from(pid) else { return false };
-        // SAFETY: signal 0 delivers nothing; it only checks that the process exists and is reachable.
-        unsafe { libc::kill(pid, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) }
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-        use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE};
-        use windows_sys::Win32::System::Threading::{
-            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-        };
-
-        // SAFETY: plain call; a non-null result is a process handle owned by this function.
-        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
-        if handle.is_null() {
-            // A process we may not open still exists.
-            // SAFETY: reads the thread's last error, set by the call above.
-            return unsafe { GetLastError() } == ERROR_ACCESS_DENIED;
-        }
-        // SAFETY: `handle` is valid and nobody else owns it.
-        let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
-        let mut code = 0u32;
-        // SAFETY: a live process handle opened with query access; one out-parameter.
-        let ok = unsafe { GetExitCodeProcess(handle.as_raw_handle(), &mut code) };
-        // A handle that cannot be queried is not evidence that the process is gone.
-        ok == 0 || code == STILL_ACTIVE as u32
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        true
-    }
-}
-
 /// The program and everything it started: an adapter may report the launcher shell, whose
 /// child is the debugged program, so stopping only the reported pid leaves the program alive.
 #[cfg(unix)]
-pub fn process_tree(pid: i32) -> Vec<i32> {
+pub(crate) fn process_tree(pid: i32) -> Vec<i32> {
     use std::collections::HashMap;
     let Ok(out) = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid="]).output() else {
         return vec![pid];
@@ -1104,53 +1024,6 @@ pub fn host_env(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
-/// The [`host_env`] changes as `(name, value)` pairs, `None` meaning "remove", for spawners
-/// that are not a `std::process::Command` (a PTY `CommandBuilder`). Apply before the call
-/// site's own variables. Empty outside an AppImage without an overlay.
-pub fn host_env_fixes() -> Vec<(OsString, Option<OsString>)> {
-    child_env_changes(None)
-}
-
-/// [`host_env_fixes`] for a child started in `dir`, the environment of the project holding it included.
-pub fn host_env_fixes_in(dir: &Path) -> Vec<(OsString, Option<OsString>)> {
-    child_env_changes(Some(dir))
-}
-
-/// This process's environment as a child should inherit it (see [`host_env`]), for call
-/// sites that build a child's environment from the IDE's own instead of inheriting it.
-pub fn host_vars() -> impl Iterator<Item = (OsString, OsString)> {
-    apply_changes(std::env::vars_os().collect(), &child_env_changes(None)).into_iter()
-}
-
-/// [`host_vars`] for a child started in `dir`.
-pub fn host_vars_in(dir: &Path) -> impl Iterator<Item = (OsString, OsString)> {
-    apply_changes(std::env::vars_os().collect(), &child_env_changes(Some(dir))).into_iter()
-}
-
-/// Whether `(key, value)` can go into a Windows environment block (`KEY=VALUE\0`
-/// entries, then a final `\0`). `CreateProcessW` / `NtCreateUserProcess` returns
-/// `ERROR_INVALID_PARAMETER` (os error 87) when an entry has an empty name or an
-/// interior NUL. That happens when a `REG_MULTI_SZ` user environment value is
-/// loaded into the process or re-read from the registry (#6806): the extra NUL
-/// is treated as an entry separator and leaves a fragment with no `=`.
-pub fn is_spawnable_env_pair(key: &OsStr, value: &OsStr) -> bool {
-    !key.is_empty() && !contains_ascii(key, 0) && !contains_ascii(key, b'=') && !contains_ascii(value, 0)
-}
-
-fn contains_ascii(s: &OsStr, byte: u8) -> bool {
-    s.as_encoded_bytes().contains(&byte)
-}
-
-/// [`host_vars`] without pairs that a Windows PTY spawn would reject.
-pub fn spawnable_host_vars() -> impl Iterator<Item = (OsString, OsString)> {
-    host_vars().filter(|(k, v)| is_spawnable_env_pair(k, v))
-}
-
-/// [`host_vars_in`] without pairs that a Windows PTY spawn would reject.
-pub fn spawnable_host_vars_in(dir: &Path) -> impl Iterator<Item = (OsString, OsString)> {
-    host_vars_in(dir).filter(|(k, v)| is_spawnable_env_pair(k, v))
-}
-
 /// [`std::env::var_os`] as a child should see it (see [`host_env`]), the login shell's value
 /// included when this process lacks the variable.
 pub fn host_var_os(key: impl AsRef<OsStr>) -> Option<OsString> {
@@ -1167,25 +1040,6 @@ fn host_var_os_for(dir: Option<&Path>, key: &OsStr) -> Option<OsString> {
         Some((_, fixed)) => fixed,
         None => std::env::var_os(key).or_else(|| shell_env_for(dir).find(|(k, _)| k == key).map(|(_, v)| v)),
     }
-}
-
-/// `vars` with `changes` applied (`None` removes), new names appended.
-fn apply_changes(
-    mut vars: Vec<(OsString, OsString)>,
-    changes: &[(OsString, Option<OsString>)],
-) -> Vec<(OsString, OsString)> {
-    for (key, value) in changes {
-        let at = vars.iter().position(|(k, _)| same_key(k, key));
-        match (at, value) {
-            (Some(i), Some(v)) => vars[i].1 = v.clone(),
-            (Some(i), None) => {
-                vars.remove(i);
-            }
-            (None, Some(v)) => vars.push((key.clone(), v.clone())),
-            (None, None) => {}
-        }
-    }
-    vars
 }
 
 /// The registry's changes (Windows), the AppImage fixes, the overlay, the manual proxy's,
@@ -1408,7 +1262,7 @@ pub fn set_shell_env(vars: Vec<(OsString, OsString)>) {
 }
 
 /// The login shell's environment as last read, all of it (`None` until it has been read).
-pub fn login_env() -> Option<Vars> {
+pub(crate) fn login_env() -> Option<Vars> {
     SHELL_ENV.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
@@ -1442,14 +1296,6 @@ fn shell_env_for(dir: Option<&Path>) -> impl Iterator<Item = (OsString, OsString
     lacking.into_iter()
 }
 
-/// Variables every child process gets on top of this process's environment (`None`: removed)
-/// unless its call site sets them: an environment re-read after startup (this process's own
-/// can't change safely once threads run) and the project's (`remoteEnv`). Replaces the
-/// previous overlay; children already running keep what they started with.
-pub fn set_env_overlay(changes: Vec<(OsString, Option<OsString>)>) {
-    *OVERLAY.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(changes));
-}
-
 /// The current [`set_env_overlay`] variables.
 pub fn env_overlay() -> Changes {
     OVERLAY.read().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
@@ -1460,7 +1306,7 @@ const DEFAULT_PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
 /// File names an executable `name` may have on disk. Unix: the name itself. Windows: the
 /// name when it already ends in a `PATHEXT` extension, else the name with each
 /// extension (an extensionless file is not executable there).
-pub fn executable_names(name: &str, windows: bool, pathext: Option<&str>) -> Vec<String> {
+pub(crate) fn executable_names(name: &str, windows: bool, pathext: Option<&str>) -> Vec<String> {
     if !windows {
         return vec![name.to_owned()];
     }
@@ -1492,31 +1338,6 @@ type FindKey = (String, OsString, bool, Option<String>);
 
 thread_local! {
     static LOOKUPS: std::cell::RefCell<Option<Lookups>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Runs `f` with executable lookups on this thread answered once per path: a caller that
-/// resolves the same programs many times over (every agent's launch, sign-in and install
-/// checks) stats each candidate once. Nothing outlives the call, so a tool installed
-/// afterwards is found by the next one.
-pub fn with_lookup_cache<T>(f: impl FnOnce() -> T) -> T {
-    let outer = LOOKUPS.with(|l| {
-        let mut l = l.borrow_mut();
-        let outer = l.is_some();
-        if !outer {
-            *l = Some(Lookups::default());
-        }
-        outer
-    });
-    struct Reset(bool);
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            if !self.0 {
-                LOOKUPS.with(|l| *l.borrow_mut() = None);
-            }
-        }
-    }
-    let _reset = Reset(outer);
-    f()
 }
 
 /// `path`'s (is a file, is executable), from the [`with_lookup_cache`] scope when one is active.
@@ -1556,7 +1377,7 @@ pub(crate) fn cached_search_path(dir: Option<&std::path::Path>, compute: impl Fn
 }
 
 /// First `search` directory holding `name` (see [`executable_names`]).
-pub fn find_executable_in(
+pub(crate) fn find_executable_in(
     name: &str,
     search: &OsStr,
     windows: bool,
@@ -1576,27 +1397,6 @@ pub fn find_executable_in(
         }
     });
     found
-}
-
-/// Whether `program` is a script to start as `/bin/sh <program>`: on Unix, a `#!` script
-/// without the execute bit — a `mvnw` / `gradlew` committed from Windows or unpacked from a
-/// zip — which `exec` refuses with `EACCES`. The file's mode is left alone, as other IDEs do.
-pub fn needs_sh(program: &std::path::Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::io::Read;
-        use std::os::unix::fs::PermissionsExt;
-        let mut magic = [0u8; 2];
-        program.is_absolute()
-            && std::fs::metadata(program).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 == 0)
-            && std::fs::File::open(program).and_then(|mut f| f.read_exact(&mut magic)).is_ok()
-            && &magic == b"#!"
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = program;
-        false
-    }
 }
 
 /// [`find_executable_in`] for this platform (`PATHEXT` from the environment).
@@ -1677,40 +1477,8 @@ pub fn user_path() -> Option<OsString> {
     None
 }
 
-/// `path` followed by the [`user_path`] entries it lacks.
-pub fn with_user_path(path: &OsStr) -> OsString {
-    user_path().map_or_else(|| path.to_owned(), |user| append_path_entries(path, &user))
-}
-
-fn append_path_entries(path: &OsStr, extra: &OsStr) -> OsString {
-    let mut dirs: Vec<std::path::PathBuf> = std::env::split_paths(path).filter(|d| !d.as_os_str().is_empty()).collect();
-    for dir in std::env::split_paths(extra).filter(|d| !d.as_os_str().is_empty()) {
-        if !dirs.contains(&dir) {
-            dirs.push(dir);
-        }
-    }
-    std::env::join_paths(dirs).unwrap_or_else(|_| path.to_owned())
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_lookup_scope_answers_each_path_once_and_forgets_it_afterwards() {
-        let dir = tempfile::tempdir().unwrap();
-        let search = dir.path().as_os_str().to_owned();
-        let tool = dir.path().join("tool");
-        std::fs::write(&tool, "").unwrap();
-        super::with_lookup_cache(|| {
-            assert_eq!(super::find_executable_in("tool", &search, false, None), Some(tool.clone()));
-            std::fs::remove_file(&tool).unwrap();
-            // Nested scopes share the outer one.
-            super::with_lookup_cache(|| {
-                assert_eq!(super::find_executable_in("tool", &search, false, None), Some(tool.clone()));
-            });
-        });
-        assert_eq!(super::find_executable_in("tool", &search, false, None), None);
-    }
-
     use super::*;
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -1756,28 +1524,6 @@ mod tests {
         assert_eq!(nofile_target(64, 524_288, LINUX_NOFILE_CAP), 65_536);
         assert_eq!(nofile_target(64, 8_192, LINUX_NOFILE_CAP), 8_192);
         assert_eq!(nofile_target(131_072, 524_288, LINUX_NOFILE_CAP), 131_072);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn own_session_leaves_the_controlling_terminal_behind() {
-        // `ps` prints `?` (Linux) or `??` (macOS) for a process without a controlling terminal.
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", "ps -o tty= -p $$"]);
-        let out = own_session(&mut cmd).output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        assert!(String::from_utf8_lossy(&out.stdout).trim().chars().all(|c| c == '?'), "{:?}", out.stdout);
-        // Without a terminal (CI) the line above holds anyway: the child must lead a session
-        // of its own, which only `setsid` makes it.
-        let mut cmd = Command::new("sleep");
-        cmd.arg("5");
-        let mut child = own_session(&mut cmd).spawn().unwrap();
-        let pid = libc::pid_t::try_from(child.id()).unwrap();
-        // SAFETY: plain syscall on a child not reaped yet.
-        let session = unsafe { libc::getsid(pid) };
-        let _ = child.kill();
-        let _ = child.wait();
-        assert_eq!(session, pid, "the child leads its own session");
     }
 
     #[test]
@@ -1830,24 +1576,6 @@ mod tests {
         let unique = std::env::join_paths((0..100).map(|i| format!(r"C:\{}\{i}", "x".repeat(90)))).unwrap();
         assert!(exceeds_windows_cmd_limit(&unique));
         assert_eq!(windows_child_path(OsStr::new("cmd.exe"), &unique), None);
-    }
-
-    #[test]
-    fn process_alive_tells_live_from_dead_pids() {
-        assert!(process_alive(std::process::id()));
-        assert!(!process_alive(0));
-        let mut cmd = if cfg!(windows) {
-            let mut cmd = Command::new("cmd");
-            cmd.args(["/C", "exit 0"]);
-            cmd
-        } else {
-            Command::new("true")
-        };
-        let mut child = cmd.spawn().unwrap();
-        let pid = child.id();
-        child.wait().unwrap();
-        drop(child);
-        assert!(!process_alive(pid));
     }
 
     fn oversized_runtime_paths(root: &Path) -> (OsString, OsString) {
@@ -1960,12 +1688,6 @@ mod tests {
 
         let mut native = Command::new(root.path().join("server.exe"));
         assert_eq!(path_in(prepare(native.env("PATH", &path))), Some(deduplicated));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn process_alive_rejects_ids_that_are_not_a_single_process() {
-        assert!(!process_alive(u32::MAX));
     }
 
     #[cfg(unix)]
@@ -2089,153 +1811,6 @@ mod tests {
         assert_eq!(read("ExpandTrailingGarbage").as_deref(), Some(format!("{long}\\bin")).as_deref());
         assert_eq!(read("Empty").as_deref(), Some(""));
         assert_eq!(read("Missing"), None);
-    }
-
-    #[test]
-    fn append_path_entries_keeps_the_order_and_adds_what_is_missing() {
-        let join = |dirs: &[&str]| std::env::join_paths(dirs).unwrap();
-        assert_eq!(append_path_entries(&join(&["a", "b"]), &join(&["b", "c"])), join(&["a", "b", "c"]));
-        assert_eq!(append_path_entries(OsStr::new(""), &join(&["c"])), join(&["c"]));
-    }
-
-    #[test]
-    fn shell_env_adds_only_what_the_process_lacks_and_the_overlay_wins() {
-        set_shell_env(vec![("OPENIDEA_SHELL_ONLY_VAR".into(), "1".into()), ("PATH".into(), "/from/shell".into())]);
-        let vars: Vec<_> = shell_env().collect();
-        assert_eq!(vars, [(OsString::from("OPENIDEA_SHELL_ONLY_VAR"), OsString::from("1"))]);
-
-        // The overlay (process-wide too, hence the same test).
-        set_shell_env(vec![("OPENIDEA_OVERLAY_A".into(), "shell".into()), ("OPENIDEA_OVERLAY_B".into(), "b".into())]);
-        set_env_overlay(vec![
-            ("OPENIDEA_OVERLAY_A".into(), Some("project".into())),
-            ("PATH".into(), Some("/reloaded".into())),
-            ("HOME".into(), None),
-        ]);
-        let mut cmd = Command::new("true");
-        cmd.env("PATH", "/custom");
-        host_env(&mut cmd);
-        let get = |k: &str| cmd.get_envs().find(|(n, _)| *n == k).map(|(_, v)| v.map(OsStr::to_owned));
-        assert_eq!(get("OPENIDEA_OVERLAY_A"), Some(Some("project".into())));
-        assert_eq!(get("PATH"), Some(Some("/custom".into())), "the call site's value wins");
-        assert_eq!(get("HOME"), Some(None));
-        let shell: Vec<_> = shell_env().map(|(k, _)| k).collect();
-        assert_eq!(shell, [OsString::from("OPENIDEA_OVERLAY_B")]);
-        // Every child gets what the login shell exports and the IDE process lacks (a Finder
-        // launch: `GOPATH`, `JAVA_HOME`...), unless the call site sets it.
-        assert_eq!(get("OPENIDEA_OVERLAY_B"), Some(Some("b".into())));
-        let mut own = Command::new("true");
-        own.env("OPENIDEA_OVERLAY_B", "call site");
-        host_env(&mut own);
-        let value = own.get_envs().find(|(n, _)| *n == "OPENIDEA_OVERLAY_B").and_then(|(_, v)| v);
-        assert_eq!(value, Some(OsStr::new("call site")));
-        assert_eq!(host_var_os("OPENIDEA_OVERLAY_B"), Some("b".into()));
-        assert_eq!(host_var_os("PATH"), Some("/reloaded".into()));
-        assert!(host_vars().all(|(k, _)| k != "HOME"));
-        assert!(host_vars().any(|(k, v)| k == "OPENIDEA_OVERLAY_A" && v == "project"));
-        assert_eq!(host_env_fixes().len(), env_overlay().len());
-        set_env_overlay(Vec::new());
-    }
-
-    #[test]
-    fn a_child_inside_a_project_gets_its_xcode() {
-        let root = std::path::Path::new("/openidea-test-process/xcode");
-        let xcode = "/Applications/Xcode-beta.app/Contents/Developer";
-        crate::project_env::set_developer_dir(root, Some(xcode.into()));
-        let developer_dir = |cmd: &Command| {
-            cmd.get_envs().find(|(n, _)| *n == "DEVELOPER_DIR").and_then(|(_, v)| v.map(OsStr::to_owned))
-        };
-        // xcodebuild, xcrun, a language server: a `Command` started in the project.
-        let mut tool = Command::new("xcodebuild");
-        prepare(tool.current_dir(root.join("App")));
-        assert_eq!(developer_dir(&tool), Some(xcode.into()));
-        // A terminal: a PTY applies the fixes itself.
-        assert!(host_env_fixes_in(root).contains(&("DEVELOPER_DIR".into(), Some(xcode.into()))));
-        let mut elsewhere = Command::new("xcodebuild");
-        prepare(elsewhere.current_dir("/openidea-test-process/other"));
-        assert_eq!(developer_dir(&elsewhere), None);
-        crate::project_env::set_developer_dir(root, None);
-        let mut tool = Command::new("xcodebuild");
-        prepare(tool.current_dir(root));
-        assert_eq!(developer_dir(&tool), None, "empty: the system default");
-    }
-
-    #[test]
-    fn a_child_inside_a_project_gets_its_environment() {
-        let root = std::path::Path::new("/openidea-test-process/project");
-        // Absolute on the platform: the search path drops relative entries.
-        let devshell = if cfg!(windows) { r"C:\nix\store\x-devshell\bin" } else { "/nix/store/x-devshell/bin" };
-        crate::project_env::set(
-            root,
-            vec![
-                ("OPENIDEA_PROJECT_VAR".into(), Some("devshell".into())),
-                ("PATH".into(), Some(devshell.into())),
-                ("OPENIDEA_PROJECT_UNSET".into(), None),
-            ],
-        );
-        let get = |cmd: &Command, k: &str| cmd.get_envs().find(|(n, _)| *n == k).map(|(_, v)| v.map(OsStr::to_owned));
-
-        let mut inside = Command::new("true");
-        inside.current_dir(root.join("src")).env("OPENIDEA_PROJECT_VAR", "call site");
-        host_env(&mut inside);
-        assert_eq!(get(&inside, "PATH"), Some(Some(devshell.into())));
-        assert_eq!(get(&inside, "OPENIDEA_PROJECT_UNSET"), Some(None));
-        assert_eq!(get(&inside, "OPENIDEA_PROJECT_VAR"), Some(Some("call site".into())), "the call site's value wins");
-
-        let mut outside = Command::new("true");
-        outside.current_dir("/openidea-test-process/other");
-        host_env(&mut outside);
-        assert_eq!(get(&outside, "OPENIDEA_PROJECT_VAR"), None);
-        let mut no_dir = Command::new("true");
-        host_env(&mut no_dir);
-        assert_eq!(get(&no_dir, "OPENIDEA_PROJECT_VAR"), None);
-
-        // Spawners that build the environment themselves (PTYs, runs) and `PATH` lookups.
-        assert!(host_env_fixes_in(root).iter().any(|(k, v)| k == "OPENIDEA_PROJECT_VAR" && v.is_some()));
-        assert!(host_vars_in(root).any(|(k, v)| k == "OPENIDEA_PROJECT_VAR" && v == "devshell"));
-        assert_eq!(host_var_os_in(root, "OPENIDEA_PROJECT_VAR"), Some("devshell".into()));
-        assert_eq!(host_var_os("OPENIDEA_PROJECT_VAR"), None);
-        let search = crate::tool_path::search_path_in(root);
-        assert_eq!(std::env::split_paths(&search).next(), Some(devshell.into()));
-        crate::project_env::remove(root);
-        assert!(host_vars_in(root).all(|(k, _)| k != "OPENIDEA_PROJECT_VAR"));
-    }
-
-    fn os_from_bytes(bytes: &[u8]) -> OsString {
-        #[cfg(unix)]
-        {
-            use std::os::unix::ffi::OsStringExt;
-            OsString::from_vec(bytes.to_vec())
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::ffi::OsStringExt;
-            OsString::from_wide(&bytes.iter().copied().map(u16::from).collect::<Vec<_>>())
-        }
-    }
-
-    #[test]
-    fn spawnable_env_pairs_reject_empty_keys_equals_and_interior_nuls() {
-        let ok_key = OsString::from("PATH");
-        let ok_val = OsString::from("/bin");
-        assert!(is_spawnable_env_pair(&ok_key, &ok_val));
-        assert!(!is_spawnable_env_pair(OsStr::new(""), &ok_val));
-        assert!(!is_spawnable_env_pair(OsStr::new("FOO=BAR"), &ok_val));
-        // A REG_MULTI_SZ value's interior NUL would split the environment block,
-        // leaving a fragment with no `=` (#6806). An empty name is also rejected.
-        assert!(!is_spawnable_env_pair(&os_from_bytes(b""), &os_from_bytes(b"132786")));
-        assert!(!is_spawnable_env_pair(&ok_key, &os_from_bytes(b"1788051509\x00132786")));
-        assert!(!is_spawnable_env_pair(&os_from_bytes(b"132786\x00"), &ok_val));
-        assert!(spawnable_host_vars().all(|(k, v)| is_spawnable_env_pair(&k, &v)));
-        assert!(spawnable_host_vars().any(|(k, _)| k == "PATH" || k == "Path"));
-    }
-
-    #[test]
-    fn changes_apply_in_order() {
-        let vars = apply_changes(
-            env(&[("A", "1"), ("B", "2")]),
-            &[("A".into(), Some("3".into())), ("B".into(), None), ("C".into(), Some("4".into())), ("D".into(), None)],
-        );
-        assert_eq!(vars, env(&[("A", "3"), ("C", "4")]));
     }
 
     fn env(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
@@ -2399,17 +1974,6 @@ mod tests {
         let got = registry_diff(&process, &os(&[("Path", "sys")]), &os(&[("Path", "sys;node")]));
         if cfg!(windows) {
             assert_eq!(got, vec![("Path".into(), Some(list(&["tools", "sys", "node"])))]);
-        }
-    }
-
-    #[test]
-    fn changes_match_variable_names_as_the_platform_does() {
-        let vars = os(&[("Path", "a")]);
-        let got = apply_changes(vars, &[("PATH".into(), Some("b".into()))]);
-        if cfg!(windows) {
-            assert_eq!(got, os(&[("Path", "b")]));
-        } else {
-            assert_eq!(got, os(&[("Path", "a"), ("PATH", "b")]));
         }
     }
 

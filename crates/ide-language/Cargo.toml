@@ -6,10 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-dunce.workspace = true
 ide-core.workspace = true
-ide-unity.workspace = true
-ide-extension.workspace = true
 ide-text.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -41,9 +38,4 @@ tree-sitter-xml = "0.7.0"
 blake3.workspace = true
 
 [dev-dependencies]
-criterion = { version = "0.5", default-features = false }
 tempfile.workspace = true
-
-[[bench]]
-name = "syntax"
-harness = false

@@ -1,29 +1,17 @@
 /** Context menu and "New" popup of the project view. */
 import { openCopyPathChooser } from "@/editor/api";
-import { argKeys, executeAction, getAction } from "@/platform/actions";
+import { getAction } from "@/platform/actions";
 import type { PathKind } from "@/platform/copyPath";
-import { useBuildModel } from "@/platform/buildModel";
 import { getContext } from "@/platform/context";
-import { canOpenWithSystemApp, canRevealInFileManager, fileManagerName } from "@/platform/fileManager";
+import { canOpenWithSystemApp, fileManagerName } from "@/platform/fileManager";
 import { formatBinding, hostBinding, shortcutLabel } from "@/platform/keymap";
-import { effectiveContentRoots, validateProjectStructure } from "@/platform/languageSettings";
-import { isAbsolutePath } from "@/platform/paths";
 import { relativePath, useProject } from "@/platform/project";
-import { useBuildPresentation } from "@/platform/projectPresentation";
 import { currentDetectedRoots, currentRoots } from "@/platform/projectRoots";
 import { isVirtualUri } from "@/platform/virtualDocs";
 import type { MenuItem } from "@/ui";
-import {
-  menuGroupItems,
-  gitMenuItems,
-  toolWindowService,
-  vcsMenuLabel,
-  type MenuGroupContext,
-} from "@/workbench/contributions";
-import { canAddAsLibrary, isLibraryNode, openAddAsLibraryDialog } from "./addLibrary";
-import { directoryRole, markDirectoryMenu, markFileMenu } from "./markDirectory";
+import { menuGroupItems, gitMenuItems, toolWindowService, type MenuGroupContext } from "@/workbench/contributions";
+import { markDirectoryMenu, markFileMenu } from "./markDirectory";
 import { fileColorMenu } from "./fileColor";
-import { mavenExternalRoots } from "./mavenRoots";
 import type { ProjectNode } from "./model";
 import { packageKindAt } from "./packages";
 import {
@@ -45,11 +33,9 @@ import {
   openSelectionInRightSplit,
   paste,
   openWithAssociatedApp,
-  reformatNodes,
   reloadFromDisk,
   revealInFinder,
 } from "./operations";
-import { canDownload } from "./download";
 import { isSameOrInside } from "./paths";
 import { ensureMenuProjectType, menuProjectTypes } from "./projectTypes";
 import { isUnavailablePath, useProjectTree } from "./store";
@@ -97,7 +83,6 @@ export function newMenuItems(parent: string | null, { outsideTree = false } = {}
     if (outsideTree) showProjectView();
     void start();
   };
-  const emptyFile = outsideTree && parent && getAction("templates.new.file");
   const dir: MenuItem = {
     id: "new.dir",
     label: "Directory",
@@ -105,14 +90,7 @@ export function newMenuItems(parent: string | null, { outsideTree = false } = {}
     run: inline(() => beginNew("dir", parent)),
   };
   return [
-    emptyFile
-      ? {
-          id: "new.file",
-          label: "File",
-          icon: "file",
-          run: () => void executeAction(emptyFile.id, { directory: parent }),
-        }
-      : { id: "new.file", label: "File", icon: "file", run: inline(() => beginNew("file", parent)) },
+    { id: "new.file", label: "File", icon: "file", run: inline(() => beginNew("file", parent)) },
     // IDEA offers "Package" instead of "Directory" inside a Java / Kotlin source root.
     pkg === "jvm"
       ? { id: "new.package", label: "Package", icon: "package", run: inline(() => beginNewPackage("jvm", parent)) }
@@ -187,21 +165,12 @@ function submenu(id: string, label: string, entries: Entry[], icon?: string): Me
 
 /** Project view actions available for the selected files and directories. */
 /** The project folder or a Maven / Gradle / Project Structure module folder below it. */
-export function isModuleNode(node: ProjectNode): boolean {
+function isModuleNode(node: ProjectNode): boolean {
   if (!node.dir || node.placeholder || node.group) return false;
   if (node.root) return true;
   const root = useProject.getState().project?.root;
   if (!root || !isSameOrInside(node.path, root) || node.path === root) return false;
-  const rel = relativePath(root, node.path);
-  const custom = useProject.getState().settings?.projectStructure?.modules ?? {};
-  return useBuildPresentation.getState().modules.has(rel) || Object.hasOwn(custom, rel);
-}
-
-/** A sources, tests or resources root (not an excluded folder). */
-function isSourceRootNode(node: ProjectNode): boolean {
-  if (!node.dir || node.placeholder || node.group) return false;
-  const role = directoryRole(node.path);
-  return !!role && role !== "excluded";
+  return false;
 }
 
 /** Remove from Workspace (Detach Project for an attached one) of a workspace member's root, then a separator. */
@@ -216,18 +185,6 @@ function workspaceMemberItems(node: ProjectNode | null): MenuItem[] {
       arg: node.path,
     },
     { kind: "separator" },
-  ];
-}
-
-/** Folders of Project Structure content roots and of Maven / Gradle modules outside the project folder. */
-function externalModuleFolders(root: string): string[] {
-  const { root: buildRoot, model } = useBuildModel.getState();
-  const build = buildRoot === root ? model : null;
-  return [
-    ...effectiveContentRoots(validateProjectStructure(useProject.getState().settings?.projectStructure)),
-    ...mavenExternalRoots(build?.maven?.projects ?? [], root).map((r) => r.path),
-    // The build model keeps the folders of modules outside the project absolute.
-    ...(build?.gradle ?? []).flatMap((g) => g.projects.map((p) => p.dir)).filter(isAbsolutePath),
   ];
 }
 
@@ -283,10 +240,7 @@ export function contextMenuItems(
   const memberRoots = project ? [project.root, ...(project.workspace?.projects ?? [])] : [];
   const inside = (roots: string[]) => nodes.every((n) => roots.some((root) => isSameOrInside(n.path, root)));
   const inMembers = inside(memberRoots);
-  const inWorkspace = inMembers || (!!project && inside([...memberRoots, ...externalModuleFolders(project.root)]));
-  // A module outside them needs a repository of its own: repository-wide rows (Cleanup, Push…)
-  // would otherwise act on the project's.
-  const versioned = inMembers || (inWorkspace && argKeys(nodes.map((n) => n.path)).vcsKind !== undefined);
+  const versioned = inMembers;
   const items: MenuItem[] = [];
   const push = (...list: Entry[]) => list.forEach((i) => i && items.push(i));
 
@@ -295,7 +249,6 @@ export function contextMenuItems(
   push(
     { id: "new", label: "New", submenu: newMenuItems(folder, { outsideTree }) },
     single && single.chain.length > 1 && act("project.showIndividualFolders", single.path),
-    single?.root && act("maven.importExternal", undefined, "Import Module from Existing Sources"),
     { kind: "separator" },
   );
 
@@ -376,24 +329,6 @@ export function contextMenuItems(
     { kind: "separator" },
   );
 
-  push(
-    nodes.some((n) => !n.group) &&
-      getAction(singleFile ? "code.reformatFile" : "code.reformatFiles") && {
-        id: "reformat",
-        label: "Reformat Code",
-        shortcut: keyLabel("project.reformatCode"),
-        run: () => void reformatNodes(nodes),
-      },
-    singleFile &&
-      getAction("code.optimizeImportsFile") && {
-        id: "optimizeImports",
-        label: "Optimize Imports",
-        shortcut: keyLabel("project.optimizeImports"),
-        run: () => void delegate("code.optimizeImportsFile", { path: singleFile.path }),
-      },
-    { kind: "separator" },
-  );
-
   // Contributed groups (Run / Debug '…', More Run/Debug ›), each followed by a separator.
   push(...menuGroupItems("projectView", contributionContext));
 
@@ -401,7 +336,7 @@ export function contextMenuItems(
   push(
     files.length > 0 && openInRightSplitItem(files),
     submenu("openIn", "Open In", [
-      canRevealInFileManager() && {
+      {
         id: "finder",
         label: revealLabel(),
         icon: "external-link",
@@ -414,20 +349,9 @@ export function contextMenuItems(
           icon: "external-link",
           run: () => void openWithAssociatedApp(files),
         },
-      folder && getAction("terminal.openAt")
-        ? { id: "terminal", label: "Terminal", icon: "terminal", run: () => void delegate("terminal.openAt", folder) }
-        : null,
       { kind: "separator" },
       ...menuGroupItems("openIn", menuGroupContext(nodes)),
     ]),
-    inWorkspace &&
-      canDownload() &&
-      delegated(
-        "project.downloadTo",
-        nodes.map((n) => n.path),
-        "Download to…",
-        { icon: "download" },
-      ),
     { kind: "separator" },
   );
 
@@ -445,7 +369,7 @@ export function contextMenuItems(
     push(
       submenu(
         "git",
-        vcsMenuLabel(nodes.map((n) => n.path)),
+        "Git",
         [
           // Shared with the editor and editor tab menus (IDEA keeps the per-menu groups in sync).
           ...gitMenuItems({
@@ -491,18 +415,6 @@ export function contextMenuItems(
   )
     push(delegated("diff.compareFileWithEditor", single.path, "Compare File with Editor", { icon: "diff" }));
 
-  // Open Module Settings under Compare With, above Mark Directory as: on a module folder or a
-  // sources / resources root, where F4 / ⌘↓ (Jump to Source) opens it on a module folder.
-  if (inProject && single && (isModuleNode(single) || isSourceRootNode(single)))
-    push(
-      delegated("project.openModuleSettings", single.path, "Open Module Settings", {
-        icon: "project-structure",
-        shortcut: isModuleNode(single) ? shortcutLabel("project.open", "F4") : undefined,
-      }),
-    );
-  if (inProject && single && isLibraryNode(single))
-    push(delegated("file.projectStructure", "libraries", "Open Library Settings", { icon: "project-structure" }));
-
   push({ kind: "separator" });
 
   // Keep the existing single-module menu, but never bulk-mark a module or part of a selection.
@@ -513,13 +425,6 @@ export function contextMenuItems(
     push(markDirectoryMenu(nodes.map((n) => n.path)));
   else if (!hasVirtualFolder && nodes.every((n) => !n.dir && !n.root && !n.placeholder && !n.group))
     push(markFileMenu(nodes.map((n) => n.path)));
-  if (inProject && canAddAsLibrary(nodes))
-    push({
-      id: "addAsLibrary",
-      label: "Add as Library…",
-      icon: "library",
-      run: () => openAddAsLibraryDialog(nodes),
-    });
   if (inProject && single && !single.root && !single.placeholder && !single.group) {
     const color = fileColorMenu(single.path, single.dir);
     if (color) push(color);
@@ -550,7 +455,7 @@ function libraryMenuItems(nodes: ProjectNode[], at: MenuPoint): MenuItem[] {
     !!folder && { kind: "separator" },
     nodes.every((n) => !n.dir) && openInRightSplitItem(nodes),
     submenu("openIn", "Open In", [
-      canRevealInFileManager() && {
+      {
         id: "finder",
         label: revealLabel(),
         icon: "external-link",

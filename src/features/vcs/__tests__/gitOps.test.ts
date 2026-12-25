@@ -131,26 +131,6 @@ describe("commit plan and rollback with renames", () => {
     expect(rollbackPlan([intent, staged], false)).toEqual({ unstage: paths, discard: [] });
     expect(rollbackPlan([intent, staged], true)).toEqual({ unstage: paths, discard: paths });
   });
-
-  it("keeps a Subversion working copy's added file unless asked to delete it (Review #3 High 2)", () => {
-    useVcs.setState({ roots: ["/p/app", "/p/wc"], kinds: { "/p/app": "git", "/p/wc": "subversion" } });
-    try {
-      // svn's rows have no staged side: an added file is `unstaged: added`.
-      const added = fs("wc/new.txt", { unstaged: "added" });
-      const modified = fs("wc/m.txt", { unstaged: "modified" });
-      expect(rollbackPlan([added, modified], false)).toEqual({ unstage: ["/p/wc/new.txt"], discard: ["/p/wc/m.txt"] });
-      expect(rollbackPlan([added], true)).toEqual({ unstage: [], discard: ["/p/wc/new.txt"] });
-      // The same status in Git has an index entry even when the user also wants to delete the file.
-      const intent = fs("app/n.ts", { unstaged: "added" });
-      expect(rollbackPlan([intent, added], false)).toEqual({ unstage: [intent.path, added.path], discard: [] });
-      expect(rollbackPlan([intent, added], true)).toEqual({
-        unstage: [intent.path],
-        discard: [intent.path, added.path],
-      });
-    } finally {
-      useVcs.setState({ roots: [], kinds: {} });
-    }
-  });
 });
 
 describe("Add to VCS", () => {
@@ -478,8 +458,8 @@ describe("status refresh", () => {
     vcsRoots.mockResolvedValue({
       status: "ok",
       data: [
-        { root: first, head: "feature-a", operation: null, kind: "git" },
-        { root: second, head: "feature-b", operation: "rebase", kind: "git" },
+        { root: first, head: "feature-a", operation: null },
+        { root: second, head: "feature-b", operation: "rebase" },
       ],
     });
     vcsStatus.mockResolvedValue({ status: "ok", data: [] });
@@ -511,8 +491,8 @@ describe("status refresh", () => {
     vcsRoots.mockResolvedValue({
       status: "ok",
       data: [
-        { root: first, head: "main", operation: null, kind: "git" },
-        { root: second, head: "main", operation: null, kind: "git" },
+        { root: first, head: "main", operation: null },
+        { root: second, head: "main", operation: null },
       ],
     });
     vcsStatus.mockResolvedValue({
@@ -523,7 +503,7 @@ describe("status refresh", () => {
 
     await refreshNow();
     const state = useVcs.getState();
-    expect(state).toMatchObject({ repo: first, branchRoot: first, kinds: { [first]: "git", [second]: "git" } });
+    expect(state).toMatchObject({ repo: first, branchRoot: first });
     expect(state.status.map((f) => f.path)).toEqual([second + "/main.ts"]);
     expect(commitRepos(state.status, state.roots, state.repo)).toEqual([second]);
   });

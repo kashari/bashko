@@ -45,12 +45,12 @@ impl FileFilter {
 }
 
 /// Filters of `registration` (`{ filters: [...] }`); `None` when the server does not register the operation.
-pub fn parse_filters(registration: Option<&Value>) -> Option<Vec<FileFilter>> {
+pub(crate) fn parse_filters(registration: Option<&Value>) -> Option<Vec<FileFilter>> {
     let filters = registration?.get("filters")?.as_array()?;
     Some(filters.iter().filter_map(FileFilter::parse).collect())
 }
 
-pub fn any_match(filters: &[FileFilter], path: &Path, is_dir: bool) -> bool {
+pub(crate) fn any_match(filters: &[FileFilter], path: &Path, is_dir: bool) -> bool {
     filters.iter().any(|f| f.matches(path, is_dir))
 }
 

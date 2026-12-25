@@ -6,29 +6,6 @@
   flex-direction: column;
 }
 
-.unityNotice {
-  flex: none;
-  padding: 8px 12px;
-  color: var(--fg-muted);
-  font-size: 12px;
-  line-height: 1.5;
-  border-bottom: 1px solid var(--border);
-}
-.unityNoticeActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  margin-top: var(--space-1);
-}
-.unityNoticeActions button {
-  color: var(--link);
-  cursor: pointer;
-  text-align: start;
-}
-.unityNoticeActions button:hover {
-  color: var(--link-hover);
-}
-
 .content {
   flex: 1;
   min-width: 0;
@@ -73,15 +50,9 @@
   color: var(--fg-strong);
   font-weight: 600;
 }
-.moduleLabel {
-  font-weight: 600;
-}
 /* IDEA's "excluded" look: ignored / excluded entries are dimmed. */
 .excluded {
   color: var(--vcs-ignored);
-}
-.deprecated {
-  text-decoration-line: line-through;
 }
 .error {
   /* Room for the wave below the line box, which the ellipsis' overflow would clip. */
@@ -92,10 +63,6 @@
   text-decoration-color: var(--danger);
   text-decoration-skip-ink: none;
   text-underline-offset: 3px;
-}
-/* The error's wavy underline takes the text decoration; the strike-out is drawn underneath. */
-.deprecated.error {
-  background: linear-gradient(currentColor, currentColor) 0 55% / 100% 1px no-repeat;
 }
 .suffix {
   display: inline-flex;

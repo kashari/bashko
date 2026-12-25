@@ -13,7 +13,7 @@ const MAX_DIRS: usize = 4000;
 const JVM_LANGS: &[&str] = &["java", "kotlin", "groovy", "scala"];
 const GRADLE_FILES: &[&str] = &["build.gradle.kts", "build.gradle"];
 /// Files that make a folder a Python project.
-pub const PYTHON_FILES: &[&str] = &["pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "requirements.txt"];
+pub(crate) const PYTHON_FILES: &[&str] = &["pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "requirements.txt"];
 /// Never walked into while looking for modules (outputs, dependencies, VCS).
 const SKIP_DIRS: &[&str] =
     &["node_modules", "target", "build", "dist", "out", "venv", "__pycache__", "vendor", "bower_components"];
@@ -196,12 +196,7 @@ pub fn affects_roots(rel: &Path) -> bool {
     let Some(name) = names.next() else { return false };
     BUILD_FILES.contains(&name)
         || ROOT_NAMES.contains(&name)
-        || matches!(
-            name,
-            "Assets" | "Packages" | "ProjectSettings" | "ProjectVersion.txt" | "pyvenv.cfg" | "conda-meta"
-        )
-        || crate::unreal::is_project_file(Path::new(name))
-        || crate::unreal::is_plugin_file(Path::new(name))
+        || matches!(name, "pyvenv.cfg" | "conda-meta")
         // A Gradle source set (`src/integrationTest`) created or removed as a whole. Its name has
         // no extension, unlike the source files saved directly in `src` (`src/lib.rs`, `src/index.ts`).
         || (names.next() == Some("src") && !name.contains('.'))
@@ -268,51 +263,6 @@ pub fn detect(root: &Path) -> Vec<SourceFolder> {
                 out.push(SourceFolder { path: rel, kind: RootKind::Excluded, detected_from: Some(from) });
             }
             continue;
-        }
-        if named("Assets") && named("ProjectSettings") && crate::unity::is_project(&dir) {
-            for (name, kind) in
-                [("Assets", RootKind::Source), ("Packages", RootKind::Source), ("ProjectSettings", RootKind::Resources)]
-            {
-                if dir.join(name).is_dir() {
-                    out.push(SourceFolder {
-                        path: join(&rel, name),
-                        kind,
-                        detected_from: Some(join(&rel, crate::unity::VERSION_FILE)),
-                    });
-                }
-            }
-            // Exclude before the index/watchers start, even if Unity creates its caches later.
-            for name in crate::unity::GENERATED_DIRS {
-                out.push(SourceFolder {
-                    path: join(&rel, name),
-                    kind: RootKind::Excluded,
-                    detected_from: Some(join(&rel, crate::unity::VERSION_FILE)),
-                });
-            }
-            // Assets and PackageCache may contain arbitrary build files; they aren't nested modules.
-            continue;
-        }
-        // Excluded before the index and the watchers start, even if the engine creates them later.
-        let unreal = files.iter().find_map(|name| {
-            let file = Path::new(name);
-            if crate::unreal::is_project_file(file) {
-                Some((name, crate::unreal::EXCLUDED_DIRS))
-            } else if crate::unreal::is_plugin_file(file) {
-                Some((name, crate::unreal::PLUGIN_EXCLUDED_DIRS))
-            } else {
-                None
-            }
-        });
-        if let Some((marker, generated)) = unreal {
-            for name in generated {
-                out.push(SourceFolder {
-                    path: join(&rel, name),
-                    kind: RootKind::Excluded,
-                    detected_from: Some(join(&rel, marker)),
-                });
-            }
-            // `Content` holds assets, thousands of folders in a large project, and no modules.
-            dirs.retain(|name| name != "Content" && name != "Saved");
         }
         dirs.sort();
         let before = out.len();
@@ -530,71 +480,6 @@ mod tests {
 
     fn summary(roots: &[SourceFolder]) -> Vec<String> {
         roots.iter().map(|r| format!("{}={:?}@{}", r.path, r.kind, r.detected_from.as_deref().unwrap_or(""))).collect()
-    }
-
-    #[test]
-    fn unity_roots_exclude_future_caches_and_do_not_scan_assets_as_modules() {
-        let dir = tree(&[
-            "Assets/Scripts/Player.cs",
-            "Assets/Plugins/Tool/package.json",
-            "ProjectSettings/ProjectVersion.txt",
-            "Packages/manifest.json",
-            "Library/PackageCache/tool/Cargo.toml",
-        ]);
-        let roots = detect(dir.path());
-        assert!(roots.iter().any(|r| r.path == "Assets" && r.kind == RootKind::Source));
-        assert!(roots.iter().any(|r| r.path == "Packages" && r.kind == RootKind::Source));
-        assert!(!roots.iter().any(|r| r.path.starts_with("Assets/") || r.path.starts_with("Library/")));
-        let effective = super::super::ProjectRoots::compute(roots, &Default::default());
-        for name in crate::unity::GENERATED_DIRS {
-            assert!(effective.excluded_globs().contains(&format!("/{name}")));
-        }
-        for path in ["Assets", "Packages", "ProjectSettings", crate::unity::VERSION_FILE] {
-            assert!(affects_roots(Path::new(path)));
-        }
-    }
-
-    #[test]
-    fn unreal_build_output_is_excluded_and_logs_stay_searchable() {
-        let dir = tree(&[
-            "game/Arts.uproject",
-            "game/Source/Arts/Arts.cpp",
-            "game/Content/Python/Cargo.toml",
-            "game/Plugins/Tools/Brush/Brush.uplugin",
-            "game/Plugins/Tools/Brush/Intermediate/Build/package.json",
-            "game/Tools/cli/Cargo.toml",
-            "game/Tools/cli/src/main.rs",
-            "Binaries/tool.cs",
-        ]);
-        let roots = super::super::ProjectRoots::compute(detect(dir.path()), &Default::default());
-        let globs = roots.excluded_globs();
-        for path in crate::unreal::EXCLUDED_DIRS {
-            assert!(globs.contains(&format!("/game/{path}")), "{path}: {globs:?}");
-        }
-        for path in ["Binaries", "Intermediate"] {
-            assert!(globs.contains(&format!("/game/Plugins/Tools/Brush/{path}")), "{path}: {globs:?}");
-        }
-        assert!(!globs.contains(&"/Binaries".to_owned()) && !globs.contains(&"/game/Saved".to_owned()));
-        assert!(roots.roots.iter().any(|r| r.path == "game/Tools/cli/src" && r.kind == RootKind::Source));
-        assert!(!roots.roots.iter().any(|r| r.path.starts_with("game/Content")));
-        for path in ["game/Arts.uproject", "game/Plugins/Tools/Brush/Brush.uplugin"] {
-            assert!(affects_roots(Path::new(path)));
-        }
-    }
-
-    #[test]
-    fn nested_unity_roots_are_anchored_without_excluding_other_projects() {
-        let dir = tree(&[
-            "game/Assets/Scripts/Player.cs",
-            "game/ProjectSettings/ProjectVersion.txt",
-            "server/Cargo.toml",
-            "server/src/main.rs",
-            "Library/Source.cs",
-        ]);
-        let roots = super::super::ProjectRoots::compute(detect(dir.path()), &Default::default());
-        assert!(roots.excluded_globs().contains(&"/game/Library".to_owned()));
-        assert!(!roots.excluded_globs().contains(&"/Library".to_owned()));
-        assert!(roots.roots.iter().any(|r| r.path == "server/src" && r.kind == RootKind::Source));
     }
 
     #[test]

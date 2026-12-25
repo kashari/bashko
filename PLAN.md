@@ -100,21 +100,21 @@ Nothing else: no terminal, no completion or refactoring, no Markdown preview, no
 
 Setup already deleted 50 unused feature folders (about 563,000 lines) and 28 packages of syntax grammars. What is left is small but still in the way. **This deletes files permanently, though the import commit keeps a copy.**
 
-- [ ] Delete `src/phone/`, `src/connectWindowBoot.ts`, `src/deploymentWindowBoot.ts`, `mobile/`, the unused half of `viewers`, `scripts/theme/import-intellij-theme.ts`, and all locale files except English.
-- [ ] Delete the files listed under `exclude` in `tsconfig.json` (also in `scripts`, `smoke` and `e2e`) and `vite.config.ts`, then remove those lists.
-- [ ] Delete unused editor parts: `src/editor/refactor/`, and what is no longer imported in `src/editor/lsp/` and `src/editor/navigation/`.
+- [x] Delete `src/phone/`, `src/connectWindowBoot.ts`, `src/deploymentWindowBoot.ts`, `mobile/`, the unused half of `viewers`, `scripts/theme/import-intellij-theme.ts`, and all locale files except English.
+- [x] Delete the files listed under `exclude` in `tsconfig.json` (also in `scripts`, `smoke` and `e2e`) and `vite.config.ts`, then remove those lists.
+- [x] Delete unused editor parts: `src/editor/refactor/`, and what is no longer imported in `src/editor/lsp/` and `src/editor/navigation/`.
 - [ ] Delete the outdated tests: those marked `.skip`, those for removed languages or settings pages, and the `e2e/` files for removed features.
-- [ ] In `crates/ide-language` and `crates/ide-syntax`, delete the code and tests for removed languages, such as `php_align.rs`, `python_*.rs` and `cfml.rs`. About 158 of their tests fail because the grammars are gone.
-- [ ] Let CI run every unit test.
-- [ ] Delete npm packages nothing imports.
+- [x] In `crates/ide-language` and `crates/ide-syntax`, delete the code and tests for removed languages, such as `php_align.rs`, `python_*.rs` and `cfml.rs`. About 158 of their tests fail because the grammars are gone.
+- [ ] Let CI run every unit test. (Set up; not run on GitHub yet.)
+- [x] Delete npm packages nothing imports.
 
 ### 3B. A small backend
 
 **Do not cut `ide-host` down.** It links nearly all 54 crates and its files depend on each other. Build a small one next to it, then switch over.
 
-- [ ] New crate `crates/bashko-host`. It may depend only on `ide-core`, `ide-command`, `ide-vcs`, `ide-github`, `ide-lsp`, `ide-language`, `ide-syntax`, `ide-text`, `ide-vfs`, `ide-search`, `ide-workspace`, and what those need.
-- [ ] Add a check that fails when any other `ide-*` crate, `wasmtime`, `sqlx` or a database driver appears in `cargo tree`.
-- [ ] Implement commands in this order, from `docs/backend-commands.md`. Copy the matching code from `ide-host/src/ops/`:
+- [x] New crate `crates/bashko-host`. It may depend only on `ide-core`, `ide-command`, `ide-vcs`, `ide-github`, `ide-lsp`, `ide-language`, `ide-syntax`, `ide-text`, `ide-vfs`, `ide-search`, `ide-workspace`, and what those need. (`ide-index` is one of those: the file search uses it.)
+- [x] Add a check (`pnpm check:crates`) that fails when any other `ide-*` crate, `wasmtime`, `sqlx` or a database driver appears in `cargo tree`.
+- [x] Implement commands in this order. Copy the matching code from `ide-host/src/ops/`:
   1. Start, settings, open a project, recent projects
   2. Files, documents, syntax highlighting
   3. Git status, diff, commit
@@ -123,23 +123,23 @@ Setup already deleted 50 unused feature folders (about 563,000 lines) and 28 pac
   6. File search
   7. Language servers: start, stop, diagnostics, semantic colours, hover, go to definition
   8. GitHub
-- [ ] Commands that are not implemented return "unavailable". The interface already handles that; remove the buttons that lead to them.
-- [ ] Slim down `src-tauri` the same way: windows, menus, dialogs and clipboard stay. Remote development, web server, mobile, plugins, updater, profiler and database commands go.
-- [ ] Switch the app to `bashko-host`. When everything in Gate 3 works, delete `ide-host` and every crate `cargo tree` no longer lists.
+- [x] Commands that are not implemented return "unavailable". The interface already handles that; remove the buttons that lead to them.
+- [x] Slim down `src-tauri` the same way: windows, menus, dialogs and clipboard stay. Remote development, web server, mobile, plugins, updater, profiler and database commands go.
+- [x] Switch the app to `bashko-host`. When everything in Gate 3 works, delete `ide-host` and every crate `cargo tree` no longer lists.
 
 ### 3C. Languages
 
 Done: grammars for Java, Go, TypeScript, JavaScript, Rust, shell, HTML, XML, CSS, JSON, YAML, TOML and Markdown. SQL needs none; the editor colours it itself. A test program using the grammars shrank from 78 MB to 8 MB.
 
-- [ ] Offer language servers only for these languages. Remove the other entries from Settings and from the server list.
-- [ ] Check which removed languages the editor still colours by itself, such as Kotlin for Gradle files. Keep that; it costs nothing until such a file is opened.
+- [x] Offer language servers only for these languages. Remove the other entries from Settings and from the server list.
+- [x] Check which removed languages the editor still colours by itself, such as Kotlin for Gradle files. Keep that; it costs nothing until such a file is opened.
 
 ### 3D. Memory and startup
 
-- [ ] Start a language server only when a file of its language is opened, never for browsing Git history.
-- [ ] Stop it a few minutes after the last such file closes.
-- [ ] Add one setting to turn language servers off. Highlighting from grammars keeps working.
-- [ ] Check that nothing runs in the background while the app is idle.
+- [x] Start a language server only when a file of its language is opened, never for browsing Git history.
+- [x] Stop it a few minutes after the last such file closes.
+- [x] Add one setting to turn language servers off. Highlighting from grammars keeps working.
+- [x] Check that nothing runs in the background while the app is idle. (One check a few seconds apart remains, for open files outside the project.)
 
 **Gate 3.** Release `v0.2.0`. Clone, commit, push, pull, rebase, resolve a conflict, edit a file and see an error mark, all on a real repository. `SIZE.md` has the new numbers.
 
@@ -250,7 +250,7 @@ If you port gitjet's hosting code, do not port its token lookup: it can send `GI
 ### Pattern for each action
 
 1. Backend function and temporary-repository tests in a new file in `crates/ide-vcs/src/`.
-2. Command in `crates/ide-host/src/ops/vcs/`, then `pnpm gen:bindings`.
+2. Command in `crates/bashko-host/src/ops/vcs/`, then `pnpm gen:bindings`.
 3. Action and dialog in `src/features/vcs/`.
 4. Entry in the Git menu, and in the log or branch menu where it fits.
 

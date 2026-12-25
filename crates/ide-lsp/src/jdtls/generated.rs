@@ -139,7 +139,7 @@ pub(crate) fn is_processor_output(path: &Path) -> bool {
 }
 
 /// Generated Java source folders under `root` (a reactor or one module).
-pub(crate) fn scan(root: &Path) -> GeneratedScan {
+pub fn scan(root: &Path) -> GeneratedScan {
     let modules = modules_for(root, false);
     let mut roots = Vec::new();
     for module in &modules {
@@ -149,33 +149,6 @@ pub(crate) fn scan(root: &Path) -> GeneratedScan {
     roots.sort();
     roots.dedup();
     GeneratedScan { maven: !modules.is_empty(), roots }
-}
-
-/// Every generated Java file below the Maven build folders under `root` with its modification
-/// time, annotation-processor output included; `None` outside a Maven project. Also whether
-/// the listing stopped at the file limit.
-pub(crate) fn java_files(root: &Path) -> Option<(Vec<(PathBuf, SystemTime)>, bool)> {
-    let modules = modules_for(root, true);
-    if modules.is_empty() {
-        return None;
-    }
-    let mut files = Vec::new();
-    for module in &modules {
-        for tree in ["generated-sources", "generated-test-sources"] {
-            walk_java(&module.build.join(tree), 0, true, &mut files);
-        }
-    }
-    files.sort();
-    files.dedup();
-    let truncated = files.len() >= MAX_JAVA_FILES;
-    let stamped = files
-        .into_iter()
-        .filter_map(|file| {
-            let modified = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;
-            Some((file, modified))
-        })
-        .collect();
-    Some((stamped, truncated))
 }
 
 fn collect_modules(

@@ -12,14 +12,14 @@ pub(crate) struct Lines<'a> {
 }
 
 impl<'a> Lines<'a> {
-    pub(crate) fn new(text: &'a str) -> Self {
+    pub fn new(text: &'a str) -> Self {
         let mut starts = Vec::with_capacity(text.len() / 40 + 1);
         starts.push(0);
         starts.extend(memchr::memchr_iter(b'\n', text.as_bytes()).map(|i| i + 1));
         Self { text, starts }
     }
 
-    pub(crate) fn text(&self) -> &'a str {
+    pub fn text(&self) -> &'a str {
         self.text
     }
 
@@ -31,13 +31,13 @@ impl<'a> Lines<'a> {
         self.starts.get(line + 1).map_or(self.text.len(), |&s| s - 1)
     }
 
-    pub(crate) fn pos(&self, byte: usize) -> Pos {
+    pub fn pos(&self, byte: usize) -> Pos {
         let byte = floor_char(self.text, byte.min(self.text.len()));
         let line = self.line_of(byte);
         Pos::new(line as u32, utf16_len(&self.text[self.starts[line]..byte]))
     }
 
-    pub(crate) fn range(&self, start: usize, end: usize) -> Range {
+    pub fn range(&self, start: usize, end: usize) -> Range {
         Range::new(self.pos(start), self.pos(end))
     }
 

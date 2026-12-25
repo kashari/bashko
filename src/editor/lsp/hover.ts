@@ -1,9 +1,9 @@
 /**
  * Hover tooltip (500ms): diagnostics under the pointer + quick documentation,
  * plus the explicit actions code.quickDocumentation (F1, sticky popup with
- * history, `docs.ts`) and code.quickDefinition (⌥Space, definition source popup).
+ * history, `docs.ts`).
  */
-import { EditorSelection, Text } from "@codemirror/state";
+import { Text } from "@codemirror/state";
 import { javascriptLanguage } from "@codemirror/lang-javascript";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode, Tree } from "@lezer/common";
@@ -17,41 +17,23 @@ import {
   type TooltipView,
 } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
-import {
-  commands,
-  isTauri,
-  nextRequestId,
-  type Hover,
-  type Location,
-  type Markup,
-  type Pos,
-  type Range,
-  type RequestId,
-} from "@/platform/ipc";
-import { executeAction } from "@/platform/actions";
-import { tx } from "@/platform/i18n";
-import { shortcutLabel } from "@/platform/keymap";
-import { diagnosticsAt, type PlacedDiagnostic, type EditorDiagnostic } from "./diagnostics";
-import { isEmptyMarkup, languageForPath, renderMarkup } from "./markdown";
+import { commands, isTauri, nextRequestId, type Hover, type Location, type Pos, type RequestId } from "@/platform/ipc";
+import { diagnosticsAt, type PlacedDiagnostic } from "./diagnostics";
+import { isEmptyMarkup } from "./markdown";
 import { selectableText } from "@/ui/selectableText";
 import { docOf, lspRequest, reportLspError } from "./lsp";
 import { requestNavigation } from "./configurationNavigation";
 import { offsetToPos, rangeToOffsets } from "./positions";
 import { showHint } from "./hint";
-import { caretAnchor, focusPopup, openPopup, useLspPopup, type DefinitionTarget, type DocEntry } from "./popupStore";
-import { readFileLines, targetLabel, withDocument } from "./files";
+import { caretAnchor, focusPopup, openPopup, useLspPopup, type DocEntry } from "./popupStore";
+import { readFileLines } from "./files";
 import { docWindowVisible, hoverDoc, moveDocPopupToWindow, showInDocWindow } from "./docs";
-import { appendHoverDocumentation } from "./hoverAppend";
 import { mountHoverDoc } from "./DocView";
-import { structure } from "@/editor/structure";
-import { basename } from "@/platform/project";
 import { iconNode } from "@/ui/iconNode";
-import { applyCodeAction, quickFixesAt } from "./intentions";
 import { editorPrefs } from "@/platform/editorSettings";
 import { CONTRIBUTED_HOVER, contributedAtAll, contributedProblemsAt, type ContributedHover } from "@/editor/api";
 import { navigationModifierHeld, onNavigationModifier, pointerTarget } from "@/platform/navigationModifier";
 import { languageSemantics } from "./semantic";
-import { cssVariableHover } from "./cssVariables";
 import { tooltipBounds } from "@/editor/core/cm/setup";
 
 let hoverRequest: RequestId | null = null;
@@ -197,14 +179,7 @@ function constructAt(state: EditorView["state"], pos: number, language: string |
   return languageSemantics(language)?.constructAt?.(state, pos) ?? null;
 }
 
-type NativeHoverSource = [revision: number, markup: Markup];
-
-export async function requestHover(
-  view: EditorView,
-  pos: number,
-  includeCommentDocs = false,
-  onNativeSource?: (source: NativeHoverSource) => void,
-): Promise<Hover | null> {
+export async function requestHover(view: EditorView, pos: number, includeCommentDocs = false): Promise<Hover | null> {
   for (const own of contributedAtAll<ContributedHover>(view.state, CONTRIBUTED_HOVER, pos)) {
     const h = own(view.state, pos);
     if (!h) continue;
@@ -219,33 +194,13 @@ export async function requestHover(
       contents: { kind: "markdown", value: construct.markdown },
       range: { start: offsetToPos(view.state.doc, construct.from), end: offsetToPos(view.state.doc, construct.to) },
     };
-  // The server would describe the property the `var(--x)` is the value of, from this file only.
-  const variable = await cssVariableHover(view, pos);
-  if (variable) return variable;
   if (hoverRequest !== null && isTauri()) void commands.cancelRequest(hoverRequest);
   const id = (hoverRequest = nextRequestId());
   try {
     const state = view.state;
     const at = offsetToPos(state.doc, pos);
     const wanted = () => hoverRequest === id;
-    const h = onNativeSource
-      ? await lspRequest(() => commands.lspMouseHover(id, doc.doc, at), wanted)
-          .then(([hover, source]) => {
-            if (source) onNativeSource(source);
-            return hover;
-          })
-          .catch((error: unknown) => {
-            // An older remote backend may not expose the mouse-only command.
-            // That must not remove its ordinary quick documentation.
-            if (
-              !(error instanceof Error) ||
-              !error.message.includes("command lsp_mouse_hover is not available remotely")
-            ) {
-              throw error;
-            }
-            return lspRequest(() => commands.lspHover(id, doc.doc, at), wanted);
-          })
-      : await lspRequest(() => commands.lspHover(id, doc.doc, at), wanted);
+    const h = await lspRequest(() => commands.lspMouseHover(id, doc.doc, at), wanted);
     if (!h || isEmptyMarkup(h.contents)) return null;
     return includeCommentDocs && view.state.doc === state.doc && docOf(view) === doc
       ? await addCommentDocs(view, doc.language, pos, h)
@@ -260,34 +215,14 @@ export function requestHoverWithCommentDocs(view: EditorView, pos: number): Prom
   return requestHover(view, pos, true);
 }
 
-function diagnosticAction(label: string, shortcut: string | undefined, run: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "cm-lsp-link-button";
-  const text = document.createElement("span");
-  text.className = "cm-lsp-diag-action-label";
-  text.textContent = label;
-  button.appendChild(text);
-  if (shortcut) {
-    const keys = document.createElement("span");
-    keys.className = "cm-lsp-diag-shortcut";
-    keys.textContent = shortcut;
-    keys.setAttribute("aria-hidden", "true");
-    button.appendChild(keys);
-  }
-  button.addEventListener("mousedown", (e) => e.preventDefault());
-  button.addEventListener("click", run);
-  return button;
-}
-
 interface HoverProblem extends PlacedDiagnostic {
   contributed: boolean;
 }
 
-function renderDiagnostics(view: EditorView, diags: HoverProblem[]): HTMLElement {
+function renderDiagnostics(diags: HoverProblem[]): HTMLElement {
   const box = document.createElement("div");
   box.className = "cm-lsp-hover-diagnostics";
-  for (const { diagnostic: d, from, to, contributed } of diags) {
+  for (const { diagnostic: d, contributed } of diags) {
     const row = document.createElement("div");
     row.className = `cm-lsp-diag cm-lsp-diag-${d.severity}`;
     row.appendChild(
@@ -311,35 +246,9 @@ function renderDiagnostics(view: EditorView, diags: HoverProblem[]): HTMLElement
       src.textContent = d.source;
       row.appendChild(src);
     }
-    const actions = document.createElement("div");
-    actions.className = "cm-lsp-diag-actions";
-    const more = diagnosticAction(tx("More actions…"), shortcutLabel("code.showIntentions"), () => {
-      view.dispatch({ selection: EditorSelection.cursor(from) });
-      view.focus();
-      void executeAction("code.showIntentions");
-    });
-    actions.appendChild(more);
-    if (d.severity !== "hint") offerQuickFix(view, more, from, to, d);
-    row.appendChild(actions);
     box.appendChild(row);
   }
   return box;
-}
-
-/** IDEA's hover link to the problem's preferred quick fix, shown once the server named one. */
-function offerQuickFix(view: EditorView, before: HTMLElement, from: number, to: number, diagnostic: EditorDiagnostic) {
-  const doc = view.state.doc;
-  void quickFixesAt(view, from, to, diagnostic.problem)
-    .then(([action]) => {
-      if (!action || view.state.doc !== doc || !before.isConnected) return;
-      const link = diagnosticAction(action.title, shortcutLabel("code.applyQuickFix"), () => {
-        view.dispatch({ effects: closeHoverTooltips });
-        view.focus();
-        void applyCodeAction(view, action);
-      });
-      before.before(link);
-    })
-    .catch(() => {});
 }
 
 /**
@@ -365,13 +274,10 @@ export async function hoverSource(view: EditorView, pos: number) {
   ];
   const documentAtHover = view.state.doc;
   const contextAtHover = docOf(view);
-  let source: NativeHoverSource | undefined;
   let hover: Hover | null = null;
   if (editorPrefs().codeEditing.quickDocOnHover)
     try {
-      hover = await requestHover(view, pos, true, (native) => {
-        source = native;
-      });
+      hover = await requestHover(view, pos, true);
     } catch (e) {
       reportLspError(view, e, false);
     }
@@ -396,7 +302,7 @@ export async function hoverSource(view: EditorView, pos: number) {
       dom.className = `cm-lsp-hover ${selectableText}`;
       const tooltip: TooltipView = { dom };
       if (diags.length) {
-        dom.appendChild(renderDiagnostics(view, diags));
+        dom.appendChild(renderDiagnostics(diags));
         const fit = ({ left, right }: { left: number; right: number }) => {
           const width = `${Math.max(0, Math.floor(right - left) - 2)}px`;
           if (dom.style.getPropertyValue("--cm-diagnostic-hover-width") === width) return false;
@@ -412,54 +318,7 @@ export async function hoverSource(view: EditorView, pos: number) {
       // The same documentation view as F1's popup: links open in place, ← / →, Edit Source.
       dom.classList.add("cm-lsp-hover-doc");
       const doc = hoverDoc(entry, () => view.dispatch({ effects: closeHoverTooltips }), view.themeClasses);
-      const unmountDoc = mountHoverDoc(dom.appendChild(document.createElement("div")), doc);
-      tooltip.destroy = unmountDoc;
-      if (source && contextAtHover) {
-        const native = source;
-        const mount = tooltip.mount;
-        let cleanup = () => {};
-        tooltip.mount = (mountedView) => {
-          mount?.(mountedView);
-          const isCurrent = () => {
-            const state = doc.getState();
-            return (
-              dom.isConnected &&
-              view.state.doc === documentAtHover &&
-              docOf(view) === contextAtHover &&
-              state.entries[state.index] === entry
-            );
-          };
-          const close = appendHoverDocumentation(contextAtHover.doc, native, isCurrent, (items) => {
-            for (const markdown of items) {
-              const section = renderMarkup(
-                { kind: "markdown", value: markdown },
-                entry.language,
-                undefined,
-                undefined,
-                true,
-              );
-              section.classList.add("cm-lsp-hover-append");
-              dom.append(section);
-            }
-            repositionTooltips(view);
-          });
-          const off = doc.subscribe((state) => {
-            if (state.entries[state.index] === entry) return;
-            close();
-            const contributions = dom.querySelectorAll(".cm-lsp-hover-append");
-            for (const section of contributions) section.remove();
-            if (contributions.length) repositionTooltips(view);
-          });
-          cleanup = () => {
-            close();
-            off();
-          };
-        };
-        tooltip.destroy = () => {
-          cleanup();
-          unmountDoc();
-        };
-      }
+      tooltip.destroy = mountHoverDoc(dom.appendChild(document.createElement("div")), doc);
       return tooltip;
     },
   };
@@ -574,98 +433,6 @@ export async function quickDocumentation(view: EditorView) {
       return;
     }
     showDoc(view, docEntry(view, pos, hover), hover.range ? rangeToOffsets(view.state.doc, hover.range).from : pos);
-  } catch (e) {
-    if (!stale()) reportLspError(view, e, true);
-  }
-}
-
-const DEFINITION_CONTEXT_BEFORE = 1;
-const DEFINITION_MAX_LINES = 30;
-/** A declaration taller than this is cut (IDEA scrolls; we keep the popup light). */
-const DECLARATION_MAX_LINES = 400;
-const MAX_TARGETS = 20;
-
-/** Line span to show for a definition: its whole declaration when the syntax tree knows it. */
-export function definitionSpan(
-  loc: Location,
-  lineCount: number,
-  declaration: Range | null,
-): { first: number; last: number } {
-  const start = loc.range.start.line;
-  if (declaration && declaration.start.line <= start && start <= declaration.end.line) {
-    const first = Math.max(0, declaration.start.line);
-    return { first, last: Math.min(lineCount - 1, declaration.end.line, first + DECLARATION_MAX_LINES - 1) };
-  }
-  const first = Math.max(0, start - DEFINITION_CONTEXT_BEFORE);
-  const spanEnd = Math.max(loc.range.end.line, start + 12);
-  return { first, last: Math.min(lineCount - 1, Math.min(spanEnd, first + DEFINITION_MAX_LINES - 1)) };
-}
-
-async function declarationRange(loc: Location): Promise<Range | null> {
-  try {
-    return await withDocument(
-      loc.path,
-      async (doc) => (await structure.structuralRanges(doc, loc.range.start)).declaration?.range ?? null,
-    );
-  } catch {
-    return null;
-  }
-}
-
-async function definitionTarget(loc: Location, fallbackLanguage: string | null): Promise<DefinitionTarget | null> {
-  const [lines, declaration] = await Promise.all([readFileLines(loc.path), declarationRange(loc)]);
-  if (!lines) return null;
-  const { first, last } = definitionSpan(loc, lines.length, declaration);
-  const name = targetLabel(lines[loc.range.start.line] ?? "", loc.range.start.col) ?? basename(loc.path);
-  return {
-    location: loc,
-    name,
-    firstLine: first,
-    text: lines.slice(first, last + 1).join("\n"),
-    language: languageForPath(loc.path) ?? fallbackLanguage,
-  };
-}
-
-/**
- * ⌥Space: the definition's source in a popup, without leaving the editor; ← / → switch between several.
- * View › Quick Type Definition: the same for the symbol's type (`typeDefinition`).
- */
-export async function quickDefinition(view: EditorView, kind: "definition" | "typeDefinition" = "definition") {
-  const doc = docOf(view);
-  if (!doc) return;
-  const pos = view.state.selection.main.head;
-  const source = view.state.doc;
-  const stale = () => !view.dom.isConnected || view.state.doc !== source || docOf(view) !== doc;
-  if (kind === "definition" && showPhpConstructDocumentation(view, pos)) return;
-  try {
-    const found = await requestNavigation(view, pos, kind, true);
-    if (stale()) return;
-    const seen = new Set<string>();
-    const locations = found.filter((l) => {
-      const key = `${l.path}:${l.range.start.line}:${l.range.start.col}`;
-      return !seen.has(key) && !!seen.add(key);
-    });
-    if (!locations.length) {
-      showHint(view, kind === "typeDefinition" ? "No type definition found" : "No definition found");
-      return;
-    }
-    const targets = (
-      await Promise.all(locations.slice(0, MAX_TARGETS).map((l) => definitionTarget(l, doc.uiMode)))
-    ).filter((t): t is DefinitionTarget => !!t);
-    if (stale()) return;
-    if (!targets.length) {
-      showHint(view, "Cannot read the definition's file");
-      return;
-    }
-    const { fontFamily, fontSize, fontWeight, lineHeight, tabSize } = getComputedStyle(view.contentDOM);
-    openPopup({
-      kind: "definition",
-      anchor: caretAnchor(view, pos),
-      targets,
-      index: 0,
-      themeClasses: view.themeClasses,
-      codeStyle: { fontFamily, fontSize, fontWeight, lineHeight, tabSize },
-    });
   } catch (e) {
     if (!stale()) reportLspError(view, e, true);
   }

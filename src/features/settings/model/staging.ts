@@ -10,9 +10,6 @@ import { call, commands, isTauri, type Settings } from "@/platform/ipc";
 import { loadSettings, useProject } from "@/platform/project";
 import { lastSettingsPage, rememberSettingsPage } from "./lastPage";
 import { deepEqual, getAt, putAt, setAt, validateSettings, type ValidSettings } from "./schema";
-import { createWebDescriptors } from "@/platform/projectFacets";
-import { validateProjectStructure } from "@/platform/languageSettings";
-import { isQuickListActionId, quickListActionId, validateQuickLists } from "../quickLists";
 
 export type Scope = "global" | "project";
 
@@ -34,22 +31,6 @@ interface ExternalChange {
 
 type ProjectStructureSection = "project" | "modules" | "dependencies" | "libraries" | "facets" | "artifacts" | "sdks";
 
-const PROJECT_STRUCTURE_SECTIONS: readonly ProjectStructureSection[] = [
-  "project",
-  "modules",
-  "dependencies",
-  "libraries",
-  "facets",
-  "artifacts",
-  "sdks",
-];
-
-function parseProjectStructureSection(raw?: string): ProjectStructureSection {
-  if (!raw) return "project";
-  const clean = raw.replace(/^projectStructure\./, "").trim() as ProjectStructureSection;
-  return PROJECT_STRUCTURE_SECTIONS.includes(clean) ? clean : "project";
-}
-
 interface SettingsDialogState {
   open: boolean;
   projectStructureOpen: boolean;
@@ -69,7 +50,6 @@ interface SettingsDialogState {
   /** Defaults + global layer (no project values): what the Global scope edits. */
   globalBase: ValidSettings;
   /** "Settings for New Projects": every page edits the global layer. */
-  newProjects: boolean;
   staged: Record<string, StagedChange>;
   /** SSH credentials stay outside settings JSON until Apply / OK. */
   stagedSecrets: Record<string, string>;
@@ -104,7 +84,6 @@ export const useSettingsDialog = create<SettingsDialogState>(() => ({
   query: "",
   base: validateSettings(undefined),
   globalBase: validateSettings(undefined),
-  newProjects: false,
   staged: {},
   stagedSecrets: {},
   stagedExternal: {},
@@ -140,12 +119,11 @@ export function splitPageTarget(target: string): { pageId: string; focus: string
   return { pageId: rawId, focus: rawFocus };
 }
 
-export function openSettings(pageId?: string, opts: { newProjects?: boolean; globalBase?: ValidSettings } = {}) {
+export function openSettings(pageId?: string, opts: { globalBase?: ValidSettings } = {}) {
   const s = useSettingsDialog.getState();
   const base = validateSettings(useProject.getState().settings);
-  const newProjects = opts.newProjects ?? false;
-  // IDEA reopens Settings on the page it was left on; Settings for New Projects has its own pages.
-  const target = splitPageTarget(pageId ?? (newProjects ? s.pageId : (lastSettingsPage() ?? s.pageId)));
+  // IDEA reopens Settings on the page it was left on.
+  const target = splitPageTarget(pageId ?? lastSettingsPage() ?? s.pageId);
   useSettingsDialog.setState({
     open: true,
     projectStructureOpen: false,
@@ -154,7 +132,6 @@ export function openSettings(pageId?: string, opts: { newProjects?: boolean; glo
     query: "",
     base,
     globalBase: opts.globalBase ?? base,
-    newProjects,
     staged: {},
     stagedSecrets: {},
     stagedExternal: {},
@@ -164,56 +141,8 @@ export function openSettings(pageId?: string, opts: { newProjects?: boolean; glo
     error: null,
   });
   setContext("settingsOpen", true);
-  if (!newProjects) rememberSettingsPage(target.pageId);
+  rememberSettingsPage(target.pageId);
   if (!opts.globalBase) void loadGlobalBase();
-}
-
-function openProjectStructure(section?: string, module: string | null = null) {
-  if (useSettingsDialog.getState().projectStructureOpen) {
-    if (section) {
-      useSettingsDialog.setState({
-        projectStructureSection: parseProjectStructureSection(section),
-        projectStructureQuery: "",
-      });
-    }
-    if (module !== null) useSettingsDialog.setState({ projectStructureModule: module });
-    return;
-  }
-  const base = validateSettings(useProject.getState().settings);
-  useSettingsDialog.setState({
-    open: false,
-    projectStructureOpen: true,
-    projectStructureSection: parseProjectStructureSection(section),
-    projectStructureQuery: "",
-    projectStructureModule: module,
-    base,
-    globalBase: base,
-    newProjects: false,
-    staged: {},
-    stagedSecrets: {},
-    stagedExternal: {},
-    externalApplied: {},
-    saving: false,
-    error: null,
-  });
-  setContext("settingsOpen", false);
-  void loadGlobalBase();
-}
-
-/**
- * IDEA's Open Module Settings: Project Structure › Modules showing the module that holds
- * `path` (absolute, inside the project); without one, the page's own selection.
- */
-export function openModuleSettings(path?: string) {
-  const root = useProject.getState().project?.root;
-  let rel: string | null = null;
-  if (path && root) {
-    const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
-    const [r, p] = [norm(root), norm(path)];
-    if (p === r) rel = "";
-    else if (p.startsWith(`${r}/`)) rel = p.slice(r.length + 1);
-  }
-  openProjectStructure("modules", rel);
 }
 
 /** With a project open the effective settings include its values; the Global scope shows the global layer. */
@@ -231,13 +160,6 @@ export function rebaseSettings(globalBase?: ValidSettings) {
   const base = validateSettings(useProject.getState().settings);
   useSettingsDialog.setState((s) => (s.open || s.projectStructureOpen ? { base, globalBase: globalBase ?? base } : {}));
   if (!globalBase) void loadGlobalBase();
-}
-
-/** IDEA's File › New Projects Setup › Settings for New Projects. */
-export const settingsTitle = (newProjects: boolean) => (newProjects ? "Settings for New Projects" : "Settings");
-
-export function setNewProjects(newProjects: boolean) {
-  useSettingsDialog.setState({ newProjects });
 }
 
 type Bases = Pick<SettingsDialogState, "base" | "globalBase">;
@@ -305,7 +227,7 @@ export function selectPage(pageId: string) {
         : { stack: [...s.history.stack.slice(0, s.history.index + 1), target.pageId], index: s.history.index + 1 };
     return { ...target, history };
   });
-  if (!useSettingsDialog.getState().newProjects) rememberSettingsPage(target.pageId);
+  rememberSettingsPage(target.pageId);
 }
 
 export function selectPreviousPage(): boolean {
@@ -459,7 +381,6 @@ export function pendingChanges(s: Bases & Pick<SettingsDialogState, "staged">): 
 
 export interface PersistDeps {
   set(scope: Scope, key: string, json: string): Promise<Settings>;
-  setSecret(id: string, secret: string, save: boolean): Promise<void>;
   /** Re-reads effective settings into `useProject`. */
   reload(): Promise<void>;
   /** Without a backend (plain browser) changes apply to the session only. */
@@ -468,7 +389,6 @@ export interface PersistDeps {
 
 const defaultDeps = (): PersistDeps => ({
   set: (scope, key, json) => call(commands.settingsSet(scope, key, json)),
-  setSecret: (id, secret, save) => commands.sshSetSecret(id, secret, save),
   reload: loadSettings,
   backend: isTauri(),
 });
@@ -511,79 +431,13 @@ export async function persistChanges(
 }
 
 /** Apply: writes pending changes; returns whether everything was saved. */
-/**
- * When Quick Lists are removed on Apply, prune orphaned `quickList.<id>` entries from
- * `keymapOverrides` and `customKeymaps` without mutating Keymap's staged page ownership
- * during editing (so per-page Reset on Quick Lists and Keymap stay independent).
- */
-function withPrunedQuickListBindings(changes: StagedChange[], state: SettingsDialogState): StagedChange[] {
-  const qlChange = changes.find((c) => c.scope === "global" && c.key === "quickLists");
-  if (!qlChange) return changes;
-  const kept = new Set(validateQuickLists(qlChange.value).map((l) => quickListActionId(l.id)));
-  const out = [...changes];
-  const replaceOrPush = (key: string, value: unknown) => {
-    const idx = out.findIndex((c) => c.scope === "global" && c.key === key);
-    const next: StagedChange = { scope: "global", key, value, page: "keymap" };
-    if (idx >= 0) out[idx] = next;
-    else out.push(next);
-  };
-
-  const overrides = stagedValue(state, "global", "keymapOverrides") as Record<string, string[]> | undefined;
-  if (overrides && Object.keys(overrides).some((id) => isQuickListActionId(id) && !kept.has(id))) {
-    const pruned = Object.fromEntries(
-      Object.entries(overrides).filter(([id]) => !isQuickListActionId(id) || kept.has(id)),
-    );
-    replaceOrPush("keymapOverrides", pruned);
-  }
-
-  const customs = stagedValue(state, "global", "customKeymaps") as
-    | Record<string, { name: string; parent: string; overrides: Record<string, string[]> }>
-    | undefined;
-  if (customs) {
-    let changed = false;
-    const prunedCustoms: typeof customs = {};
-    for (const [k, km] of Object.entries(customs)) {
-      if (Object.keys(km.overrides).some((id) => isQuickListActionId(id) && !kept.has(id))) {
-        changed = true;
-        prunedCustoms[k] = {
-          ...km,
-          overrides: Object.fromEntries(
-            Object.entries(km.overrides).filter(([id]) => !isQuickListActionId(id) || kept.has(id)),
-          ),
-        };
-      } else {
-        prunedCustoms[k] = km;
-      }
-    }
-    if (changed) replaceOrPush("customKeymaps", prunedCustoms);
-  }
-  return out;
-}
-
 export async function applySettings(deps: PersistDeps = defaultDeps()): Promise<boolean> {
   const initial = useSettingsDialog.getState();
   if (initial.saving) return false;
-  const changes = withPrunedQuickListBindings(pendingChanges(initial), initial);
-  const secrets = Object.entries(initial.stagedSecrets);
+  const changes = pendingChanges(initial);
   const external = Object.entries(initial.stagedExternal);
-  if (!changes.length && !secrets.length && !external.length) return true;
+  if (!changes.length && !external.length) return true;
   useSettingsDialog.setState({ saving: true, error: null });
-  const root = useProject.getState().project?.root;
-  if (
-    deps.backend &&
-    root &&
-    changes.some(
-      (c) => c.scope === "project" && (c.key === "projectStructure" || c.key.startsWith("projectStructure.facets")),
-    )
-  ) {
-    try {
-      const ps = validateProjectStructure(stagedValue(initial, "project", "projectStructure"));
-      await createWebDescriptors(root, ps.facets);
-    } catch (e) {
-      useSettingsDialog.setState({ saving: false, error: e instanceof Error ? e.message : String(e) });
-      return false;
-    }
-  }
   const result = await persistChanges(changes, deps);
   const { written } = result;
   let { error } = result;
@@ -603,28 +457,6 @@ export async function applySettings(deps: PersistDeps = defaultDeps()): Promise<
   }));
   await loadGlobalBase();
   if (!error) {
-    for (const [id, secret] of secrets) {
-      const current = useSettingsDialog.getState();
-      const config = current.globalBase.ssh.configs.find((c) => c.id === id);
-      // A removed configuration or discarded credential must never be written.
-      if (current.stagedSecrets[id] !== secret) continue;
-      try {
-        if (config && config.auth !== "openSsh" && deps.backend) {
-          // oxlint-disable-next-line no-await-in-loop -- staged secrets are re-read from live state each iteration; the first failure stops the loop
-          await deps.setSecret(id, secret, config.saveSecret);
-        }
-        useSettingsDialog.setState((s) => {
-          const stagedSecrets = { ...s.stagedSecrets };
-          if (stagedSecrets[id] === secret) delete stagedSecrets[id];
-          return { stagedSecrets };
-        });
-      } catch (e) {
-        error = `SSH secret: ${e instanceof Error ? e.message : String(e)}`;
-        break;
-      }
-    }
-  }
-  if (!error) {
     for (const [id, change] of external) {
       if (useSettingsDialog.getState().stagedExternal[id] !== change) continue;
       try {
@@ -643,18 +475,4 @@ export async function applySettings(deps: PersistDeps = defaultDeps()): Promise<
   }
   useSettingsDialog.setState({ saving: false, error });
   return error === null;
-}
-
-/**
- * The value staged for `key` in `scope` by this dialog, when an edit actually covers it;
- * `null` when the edit removes it, `undefined` when nothing is staged, so callers never see
- * the effective fallback `stagedValue` would give them.
- */
-export function stagedOnly(s: Bases & Pick<SettingsDialogState, "staged">, scope: Scope, key: string): unknown {
-  for (const c of mergedChanges(s)) {
-    if (c.scope !== scope) continue;
-    if (c.key === key) return c.value;
-    if (isInside(c.key, key)) return getAt(c.value, key.slice(c.key.length + 1)) ?? undefined;
-  }
-  return undefined;
 }

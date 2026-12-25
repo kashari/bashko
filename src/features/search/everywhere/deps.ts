@@ -1,9 +1,8 @@
-import { libraryRootPaths } from "@/editor/api";
 import { allActions, isActionEnabled } from "@/platform/actions";
 import type { ContextKeys } from "@/platform/context";
 import { call, commands, nextRequestId, type LanguageInfo } from "@/platform/ipc";
 import { inFileSet } from "@/platform/projectRoots";
-import { searchCategories, searchableSettings, useProjectViewRoots } from "@/workbench/contributions";
+import { searchableSettings, useProjectViewRoots } from "@/workbench/contributions";
 import { projectRoot } from "../common/open";
 import { cancelRequest, streamSearch } from "@/platform/textSearch";
 import type { SeDeps } from "./controller";
@@ -16,10 +15,6 @@ export function ipcDeps(ctx: ContextKeys): SeDeps {
   return {
     findFiles: (q, limit) => call(commands.findFiles(q, limit)),
     findDirs: (q, limit) => call(commands.findDirs(q, limit)),
-    findLibraryFiles: async (q, limit) => {
-      const roots = libraryRootPaths();
-      return roots.length ? call(commands.findLibraryFiles(roots, q, limit)) : [];
-    },
     // Listed once per popup: scratch files are few and change only through the IDE.
     outsideFiles: () => (outside ??= listScratchFiles()),
     findSymbols: (q, filter, limit) => call(commands.findSymbols(q, filter, limit)),
@@ -43,7 +38,6 @@ export function ipcDeps(ctx: ContextKeys): SeDeps {
     root: projectRoot,
     now: () => performance.now(),
     inFileSet: (set, path) => inFileSet(set, path),
-    categories: searchCategories,
   };
 }
 

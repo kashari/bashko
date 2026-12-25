@@ -63,7 +63,6 @@ import {
   selectPreviousPage,
   setPageScope,
   setQuery,
-  settingsTitle,
   SSH_SETTINGS_PAGE,
   useSettingsDialog,
   type Scope,
@@ -160,16 +159,15 @@ function PageHost({
 }) {
   const pageId = node?.key ?? "";
   const hasProject = useProject((s) => !!s.project);
-  const newProjects = useSettingsDialog((s) => s.newProjects);
   const history = useSettingsDialog((s) => s.history);
   const spec = page ? builtinSpec(page.id) : undefined;
-  const projectScope = !!(spec?.projectScope ?? page?.projectScope) && hasProject && !newProjects;
+  const projectScope = !!(spec?.projectScope ?? page?.projectScope) && hasProject;
   const scopeKey = spec?.scopeGroup ?? pageId;
   const defaultScope = spec?.defaultScope ?? page?.defaultScope;
   const chosen = useSettingsDialog((s) => s.scopes[scopeKey]) ?? defaultScope;
   const scope: Scope = projectScope && chosen === "project" ? "project" : "global";
   // Where a project value is the norm, say what the global one is for.
-  const globalNote = newProjects || (projectScope && scope === "global" && defaultScope === "project");
+  const globalNote = projectScope && scope === "global" && defaultScope === "project";
   const ctx = useMemo(() => ({ pageId, scope }), [pageId, scope]);
   const form = useSettingsFormFor(pageId, scope);
   const focus = useSettingsDialog((s) => s.focus);
@@ -262,16 +260,12 @@ export function SettingsDialog() {
   return <SettingsDialogInner />;
 }
 
-export function useSettingsTitle(): string {
-  return useSettingsDialog((s) => settingsTitle(s.newProjects));
-}
-
 function SettingsDialogInner() {
   return (
     <Dialog
       open
       onClose={closeSettings}
-      title={useSettingsTitle()}
+      title={"Settings"}
       width={980}
       className={styles.dialog}
       footerStart={<SettingsStatus />}

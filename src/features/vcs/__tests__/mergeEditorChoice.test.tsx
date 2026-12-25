@@ -22,12 +22,12 @@ afterEach(() => {
   provideEditorService(undefined);
   openInput.mockClear();
   useProject.setState({ settings: null });
-  useVcs.setState({ roots: [], kinds: {}, status: [], root: null, repo: null });
+  useVcs.setState({ roots: [], status: [], root: null, repo: null });
 });
 
 describe("after a plugin's merge editor marked a file resolved", () => {
   it("ignores files of other projects", async () => {
-    useVcs.setState({ root: "/p", repo: "/p", roots: ["/p"], kinds: { "/p": "git" }, status: [conflicted("/p/b.ts")] });
+    useVcs.setState({ root: "/p", repo: "/p", roots: ["/p"], status: [conflicted("/p/b.ts")] });
     render(<VcsDialogHost />);
     await act(() => mergeResolved("/elsewhere/a.ts"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -38,7 +38,6 @@ describe("after a plugin's merge editor marked a file resolved", () => {
       root: "/p",
       repo: "/p",
       roots: ["/p"],
-      kinds: { "/p": "git" },
       status: [conflicted("/p/a.ts"), conflicted("/p/b.ts")],
     });
     render(<VcsDialogHost />);

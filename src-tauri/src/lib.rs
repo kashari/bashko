@@ -1,14 +1,13 @@
 //! OpenIDEA desktop shell: wires the backend crates into Tauri.
 //!
 //! This crate is glue only. `commands/<domain>.rs` holds the commands only the desktop runs; the
-//! Tauri adapters of project-host commands are derived from their `ide-host` declarations. No
+//! Tauri adapters of project-host commands are derived from their `bashko-host` declarations. No
 //! domain logic lives here.
 // `commands::catalogue!` recurses once per command, so the limit grows with the command count.
 #![recursion_limit = "1024"]
 
 mod app_icon;
 mod application_focus;
-mod built_in_server;
 mod cli;
 mod commands;
 #[cfg(debug_assertions)]
@@ -27,24 +26,16 @@ mod logging;
 #[cfg(target_os = "macos")]
 mod macos;
 mod menu;
-mod mobile;
 #[cfg(target_os = "macos")]
 mod page_swipe;
-mod plugin_web;
 #[cfg(target_os = "macos")]
 mod relaunch;
-mod remote_container;
-mod remote_dev;
-mod remote_iroh;
-mod remote_wsl;
 mod system_notifications;
 
 mod state;
 mod theme_frame;
 #[cfg(target_os = "macos")]
 mod titlebar;
-mod tray;
-mod web_server;
 #[cfg(any(windows, test))]
 mod window_display;
 mod window_groups;
@@ -58,7 +49,6 @@ mod windows_error_mode;
 mod windows_webview_keys;
 #[cfg(windows)]
 mod windows_webview_recovery;
-mod xcode_icon;
 
 use parking_lot::Mutex;
 use state::AppState;
@@ -104,19 +94,9 @@ pub fn run() {
     ide_workspace::process::mark_start();
     #[cfg(windows)]
     windows_error_mode::quiet_error_dialogs();
-    if std::env::args().nth(1).as_deref() == Some(ide_mcp::SWARM_STDIO_FLAG) {
-        std::process::exit(ide_mcp::stdio::run_swarm());
-    }
     let context = tauri::generate_context!();
     #[cfg(debug_assertions)]
     let context = dev::configure(context);
-    if let Some(project) = ide_mcp::stdio_request(&std::env::args().collect::<Vec<_>>()) {
-        let app_data = ide_host::data_dirs::data_dir(&context.config().identifier).unwrap_or_default();
-        std::process::exit(ide_mcp::stdio::run(&ide_mcp::discovery_path(&app_data), project));
-    }
-    if std::env::args().skip(1).any(|a| a == "--scheduler") {
-        std::process::exit(run_headless_scheduler(&context.config().identifier));
-    }
     // The `bashko` command: answer and exit, no UI.
     if let Some(code) = cli::run(&context.config().identifier) {
         std::process::exit(code);
@@ -128,19 +108,8 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     linux_webkit::configure();
 
-    let refresh_shell_path = ide_host::shell_env::inherit_login_shell_path(&context.config().identifier);
-    // A custom directory from Settings › System Settings › Caches applies here too
-    // (`OPENIDEA_LOCAL_DATA_DIR` still wins), so tools resolve against the new root.
-    let local_data_dir = ide_host::data_dirs::startup_local_data_dir(&context.config().identifier);
-    // Managed LSP/DAP installs; must run before other threads start and before PATH is cached.
-    match &local_data_dir {
-        Ok(data) => {
-            ide_tools::extend_process_path(data);
-            ide_dap::adapter::set_tools_root(ide_tools::tools_dir(data));
-            ide_sdk::java::add_jdk_root(&ide_tools::jdk::jdks_dir(data));
-        }
-        Err(error) => tracing::error!("{error}"),
-    }
+    let refresh_shell_path = bashko_host::shell_env::inherit_login_shell_path(&context.config().identifier);
+    let local_data_dir = bashko_host::data_dirs::local_data_dir(&context.config().identifier);
     if let Some(refresh) = refresh_shell_path {
         refresh();
     }
@@ -177,7 +146,7 @@ pub fn run() {
     // The plugin stores its file in the OS configuration directory; an absolute name follows
     // `OPENIDEA_CONFIG_DIR` instead.
     #[cfg(not(target_os = "linux"))]
-    let window_state = match ide_host::data_dirs::config_dir(&context.config().identifier) {
+    let window_state = match bashko_host::data_dirs::config_dir(&context.config().identifier) {
         Ok(dir) => window_state.with_filename(dir.join(tauri_plugin_window_state::DEFAULT_FILENAME).to_string_lossy()),
         Err(_) => window_state,
     };
@@ -185,8 +154,6 @@ pub fn run() {
     let window_state = window_state.with_filter(windows::keeps_window_state);
     #[cfg(not(target_os = "linux"))]
     let app = app.plugin(window_state.build());
-    // Files of plugins' web views, for their sandboxed frames.
-    let app = app.register_asynchronous_uri_scheme_protocol(plugin_web::SCHEME, plugin_web::handle);
     // E2E automation bridge (Tauri MCP), debug builds only, localhost only.
     #[cfg(debug_assertions)]
     let app = app.plugin(tauri_plugin_mcp_bridge::Builder::new().bind_address("127.0.0.1").build());
@@ -204,19 +171,15 @@ pub fn run() {
         ipc_trace::note_command(request.message.command());
         let webview = request.message.webview_ref();
         if let Some(state) = webview.try_state::<AppState>() {
-            let label = AppState::owner_window(webview.label());
             let command = request.message.command();
             let authorized = match commands::trust_of(command) {
-                Some(trust) => match state.remote_dev.get(label) {
-                    Some(connection) => connection.authorize(&state.host.trust, trust),
-                    None => {
-                        let args = match request.message.payload() {
-                            tauri::ipc::InvokeBody::Json(args) => args,
-                            tauri::ipc::InvokeBody::Raw(_) => &serde_json::Value::Null,
-                        };
-                        state.host.authorize_call(webview.label(), trust, args)
-                    }
-                },
+                Some(trust) => {
+                    let args = match request.message.payload() {
+                        tauri::ipc::InvokeBody::Json(args) => args,
+                        tauri::ipc::InvokeBody::Raw(_) => &serde_json::Value::Null,
+                    };
+                    state.host.authorize_call(webview.label(), trust, args)
+                }
                 // Tauri's own commands (events, channels, windows, the plugins `lib.rs` adds).
                 None if command.starts_with("plugin:") => Ok(()),
                 None => Err(ide_core::IdeError::not_found(format!("no command {command}"))),
@@ -233,8 +196,8 @@ pub fn run() {
         // An unusable directory variable stops the start with a message, never a silent fallback.
         let identifier = app.config().identifier.clone();
         let local_data_dir = local_data_dir.and_then(|dir| {
-            ide_host::data_dirs::config_dir(&identifier)?;
-            ide_host::data_dirs::data_dir(&identifier)?;
+            bashko_host::data_dirs::config_dir(&identifier)?;
+            bashko_host::data_dirs::data_dir(&identifier)?;
             Ok(dir)
         });
         let local_data_dir = match local_data_dir {
@@ -262,13 +225,6 @@ pub fn run() {
         let menu_state = menu::MenuState::default();
         menu::install(app.handle(), &menu_state, &state.recent.list());
         app.manage(state);
-        mobile::start_if_paired(app.handle());
-        {
-            let state = app.state::<AppState>();
-            state.host.mcp.apply(&state.host);
-            let port = state.host.global_settings.effective().debugger.built_in_server_port;
-            state.built_in_server.apply(app.handle().clone(), state.host.clone(), port);
-        }
         #[cfg(windows)]
         if let Err(error) = windows::allow_external_launches(app.handle()) {
             windows::report_cli_error(app.handle(), error);
@@ -333,15 +289,6 @@ pub fn run() {
             }
         }
         tauri::WindowEvent::Destroyed => {
-            // Also release a view that failed during startup, before the parent could watch it.
-            if let Some(state) = window.try_state::<AppState>() {
-                if let Ok(project) = state.host.project(window.label()) {
-                    project.agents.unsubscribe(window.label());
-                }
-                // Any window can be the one a plugin is asking, an auxiliary one included:
-                // without this its prompt survives the window and the plugin waits forever.
-                state.plugins.forget_client(window.label());
-            }
             window_zoom::forget(window.label());
             if let Some(menu_state) = window.try_state::<menu::MenuState>() {
                 menu_state.disabled_by_window.lock().remove(window.label());
@@ -357,8 +304,6 @@ pub fn run() {
                 windows::close_auxiliary_windows(window.app_handle(), window.label());
                 if let Some(state) = window.try_state::<AppState>() {
                     if let Some(w) = window.try_state::<WindowsState>() {
-                        let keep_for_automations = state.host.automations.keeps_local_host_alive(&state.host);
-                        let keep_for_web = state.web_server.is_running();
                         // Only macOS apps live on without windows by `closeWithoutWelcome` (the Dock).
                         // Read that flag alone: `settings_get` would also query the credential store.
                         let keep_for_dock = cfg!(target_os = "macos")
@@ -368,19 +313,10 @@ pub fn run() {
                                     state.host.global_settings.read_effective(|s| s.general.close_without_welcome)
                                 }
                             };
-                        w.keep_alive.store(
-                            keep_for_dock || keep_for_automations || keep_for_web,
-                            std::sync::atomic::Ordering::SeqCst,
-                        );
+                        w.keep_alive.store(keep_for_dock, std::sync::atomic::Ordering::SeqCst);
                     }
-                    let reason = match window.try_state::<WindowsState>() {
-                        Some(w) if w.restart_requested() => ide_agent::AgentShutdownReason::Restart,
-                        Some(w) if w.quitting() => ide_agent::AgentShutdownReason::Quit,
-                        _ => ide_agent::AgentShutdownReason::WindowClose,
-                    };
-                    state.close_project_with(window.label(), reason);
+                    state.close_project(window.label());
                 }
-                tray::sync(window.app_handle());
             }
             if let Some(w) = window.try_state::<WindowsState>() {
                 w.forget(window.label());
@@ -430,17 +366,8 @@ pub fn run() {
             let restart = app.try_state::<WindowsState>().is_some_and(|w| w.restart_requested());
             tracing::info!(restart, "exiting");
             if let Some(state) = app.try_state::<AppState>() {
-                let reason = if restart {
-                    ide_agent::AgentShutdownReason::Restart
-                } else {
-                    ide_agent::AgentShutdownReason::Quit
-                };
-                ide_db::stop_external_tunnels_on_exit();
-                state.web_server.stop_within(&state.host.runtime, std::time::Duration::from_secs(3));
                 state.host.stop_processes_on_exit();
-                state.host.mcp.stop(&state.host);
-                state.host.clear_workspace_edit_history_on_exit();
-                state.host.shutdown_notebooks_on_exit_with(reason);
+                state.host.wait_for_closes_on_exit();
             }
             logging::flush_before_exit();
             // Cleanup must finish before update/restart replaces this process.
@@ -501,7 +428,7 @@ pub(crate) fn dispatch_menu_action(app: &tauri::AppHandle, id: &str) {
     let Some(route) = menu::route(&menu::spec(menu::Os::current()), id) else { return };
     match windows::target_window(app) {
         Some(w) => {
-            if matches!(route.action.as_str(), "file.settings" | "file.newProjectsSettings")
+            if route.action == "file.settings"
                 && windows::open_settings_from_menu(app, &w, &route.action, route.arg.clone())
             {
                 return;
@@ -539,79 +466,4 @@ pub(crate) fn dispatch_menu_action(app: &tauri::AppHandle, id: &str) {
             _ => {}
         },
     }
-}
-
-fn run_headless_scheduler(identifier: &str) -> i32 {
-    logging::init(identifier);
-    ide_core::process::raise_open_file_limit();
-    let _ = ide_host::shell_env::inherit_login_shell_path(identifier);
-    let Ok(config_dir) = ide_host::data_dirs::config_dir(identifier) else { return 1 };
-    let Ok(data_dir) = ide_host::data_dirs::data_dir(identifier) else { return 1 };
-    let Ok(local_data_dir) = ide_host::data_dirs::startup_local_data_dir(identifier) else { return 1 };
-    let _ = std::fs::create_dir_all(&config_dir);
-    let _ = std::fs::create_dir_all(&data_dir);
-    let _ = std::fs::create_dir_all(&local_data_dir);
-    ide_tools::extend_process_path(&local_data_dir);
-    let Ok(languages) = ide_language::LanguageRegistry::load(Some(&config_dir.join("languages"))) else {
-        return 1;
-    };
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
-    runtime.block_on(async move {
-        let host = ide_host::Host::new(ide_host::HostConfig {
-            config_dir,
-            data_dir,
-            local_data_dir,
-            languages: Arc::new(languages),
-            syntax: Arc::default(),
-            sink_for: Box::new(|_| Arc::new(ide_core::NullSink)),
-            owner: |w| w,
-            runtime: tokio::runtime::Handle::current(),
-            project_environment: false,
-        })
-        .shared();
-        host.mcp.apply(&host);
-        host.automations.set_headless_worker_mode(true);
-        host.automations.start(&host);
-        let mut idle_ticks = 0u32;
-        let mut check = tokio::time::interval(std::time::Duration::from_secs(5));
-        #[cfg(unix)]
-        let mut terminate =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM listener");
-        loop {
-            #[cfg(unix)]
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => break,
-                _ = terminate.recv() => break,
-                _ = check.tick() => {}
-            }
-            #[cfg(not(unix))]
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => break,
-                _ = check.tick() => {}
-            }
-            let service_enabled = ide_workspace::SettingsStore::load(&host.config_dir, None)
-                .effective()
-                .agents
-                .automations
-                .auto_start_service;
-            let running = host.automations.has_running_runs();
-            if host.automations.worker_stop_requested() || !service_enabled {
-                if !running {
-                    break;
-                }
-            } else if host.automations.has_enabled_schedules() || running {
-                idle_ticks = 0;
-            } else {
-                idle_ticks += 1;
-                if idle_ticks >= 3 {
-                    break;
-                }
-            }
-        }
-        host.automations.stop();
-        host.shutdown_notebooks_on_exit();
-        host.stop_processes_on_exit();
-        host.mcp.stop(&host);
-        0
-    })
 }

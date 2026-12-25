@@ -52,7 +52,7 @@ vi.mock("@/platform/actions", async (importOriginal) => ({
   executeAction: execute,
 }));
 
-import { ContextMenuHost, iconMarkup } from "@/ui";
+import { ContextMenuHost } from "@/ui";
 import * as branchOps from "../branchOps";
 import syncStyles from "../BranchSync.module.css";
 import { VcsDialogHost } from "../dialogs";
@@ -399,36 +399,6 @@ describe("Git Log branches pane with several repositories", () => {
     });
   });
   afterEach(() => useVcs.setState({ roots: [], branchRoots: {}, heads: {} }));
-
-  it("keeps the Git repository's tags beside a working copy, whose lines are not re-read on every refresh (Review #2 P0 5)", async () => {
-    repoData.tags = { "/p/a": ["v2.0"] };
-    repoData.noTags = new Set(["/p/b"]);
-    repoData.branchReads = [];
-    useVcs.setState({ kinds: { "/p/b": "subversion" } });
-    try {
-      render(<BranchesPanel />);
-      // Searching opens every group, the collapsed Tags one too.
-      fireEvent.change(screen.getByLabelText("Filter branches and tags"), { target: { value: "v2" } });
-      expect(await screen.findByText(/v2/)).toBeInTheDocument();
-      fireEvent.change(screen.getByLabelText("Filter branches and tags"), { target: { value: "" } });
-      const gitReads = repoData.branchReads.filter((r) => r === "/p/a").length;
-      const tagReads = repoData.tagReads.length;
-      const reads = repoData.branchReads.filter((r) => r === "/p/b").length;
-      expect(reads).toBeGreaterThan(0);
-      await act(async () => useVcs.setState({ version: useVcs.getState().version + 1 }));
-      expect(repoData.tagReads).toHaveLength(tagReads);
-      expect(repoData.branchReads.filter((r) => r === "/p/a")).toHaveLength(gitReads);
-      repoData.tags["/p/a"] = ["v3.0"];
-      await act(async () => useVcs.setState((s) => ({ refsVersion: s.refsVersion + 1 })));
-      fireEvent.change(screen.getByLabelText("Filter branches and tags"), { target: { value: "v3" } });
-      expect(await screen.findByText(/v3/)).toBeInTheDocument();
-      expect(repoData.tagReads.slice(tagReads)).toEqual(["/p/a"]);
-      expect(repoData.branchReads.filter((r) => r === "/p/b")).toHaveLength(reads);
-    } finally {
-      repoData.noTags = new Set();
-      useVcs.setState({ kinds: {} });
-    }
-  });
 
   it("lists branches once, naming the repositories of partial ones", async () => {
     render(<BranchesPanel />);
@@ -1266,7 +1236,6 @@ describe("a Branch filter entry the Log fails to resolve", () => {
       repo: "/p",
       roots: ["/p"],
       unavailableRoots: [],
-      kinds: {},
       branches,
       branchesLoaded: true,
       branch: head,
@@ -1462,43 +1431,11 @@ describe("a Branch filter entry the Log fails to resolve", () => {
 
 describe("the Log of a Subversion root", () => {
   // An icon's drawing, to tell which icon a row shows.
-  const drawing = (markup: string | null) =>
-    [...new DOMParser().parseFromString(markup ?? "", "image/svg+xml").querySelectorAll("path, rect, circle")]
-      .map((e) => e.outerHTML.replace(/ (id|clip-path|mask)="[^"]*"/g, ""))
-      .join("");
-  const rowIcon = (label: string) =>
-    drawing(screen.getByText(label).closest("[data-row]")!.querySelector("svg")!.outerHTML);
   const lines = [b("trunk", { current: true }), b("branches/humidity-alerts"), b("tags/v1.0")];
 
   beforeEach(() => {
     repoData.tags["/p"] = [];
-    useVcs.setState({ roots: ["/p"], kinds: { "/p": "subversion" }, branches: lines });
+    useVcs.setState({ roots: ["/p"], branches: lines });
   });
-  afterEach(() => useVcs.setState({ roots: [], kinds: {} }));
-
-  it("lists trunk, branches and tags directly, with the current line marked", () => {
-    render(<BranchesPanel />);
-    expect(screen.queryByText("HEAD (Current Branch)")).toBeNull();
-    expect(screen.queryByText("Local")).toBeNull();
-    for (const label of ["trunk", "branches", "humidity-alerts", "tags", "v1.0"]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
-    const trunk = screen.getByText("trunk").closest("[data-row]")!;
-    expect(trunk).toHaveTextContent("current");
-  });
-
-  it("shows trunk and branches with the branch icon, tags with the tag icon", () => {
-    render(<BranchesPanel />);
-    const branch = drawing(iconMarkup("branch"));
-    expect(rowIcon("trunk")).toBe(branch);
-    expect(rowIcon("humidity-alerts")).toBe(branch);
-    expect(rowIcon("v1.0")).toBe(drawing(iconMarkup("tag")));
-    expect(rowIcon("trunk")).not.toBe(drawing(iconMarkup("current-branch")));
-  });
-
-  it("searches by text or revision", () => {
-    render(<FilterBar />);
-    expect(screen.getByPlaceholderText("Text or revision")).toBeInTheDocument();
-    useVcs.setState({ kinds: {} });
-  });
+  afterEach(() => useVcs.setState({ roots: [] }));
 });

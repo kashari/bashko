@@ -38,7 +38,7 @@ pub async fn window_open_project(
 
 /// Loose `files` opened from a window without a local project: a file inside a local project
 /// open in some window goes to that window, the others to the LightEdit window (this one,
-/// another, or a new one from a remote project window). Returns the files this window opens
+/// or another). Returns the files this window opens
 /// itself, in LightEdit.
 #[desktop_command(trust = always)]
 #[tauri::command]
@@ -65,29 +65,6 @@ pub async fn window_open_file_in_new_window(
     windows::open_file_in_new_window(&app, project, file)
 }
 
-/// [`window_open_project`] for folder `path` of `target` (an SSH host or a WSL distribution;
-/// Remote Development); a new window connects itself.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn window_open_remote(
-    app: AppHandle,
-    window: WebviewWindow,
-    target: crate::remote_dev::RemoteTarget,
-    path: String,
-    new_window: bool,
-    in_tab: bool,
-) -> IdeResult<OpenOutcome> {
-    let tab_anchor = in_tab.then(|| window.label());
-    let outcome = windows::open_remote_window(&app, &target, &path, new_window, tab_anchor)?;
-    if (tab_anchor.is_some() || crate::window_groups::open_in_tab_enabled(&app))
-        && !matches!(outcome, OpenOutcome::Current)
-    {
-        crate::window_groups::persist(&app).await?;
-    }
-    Ok(outcome)
-}
-
 /// Opens an empty (welcome) window; returns its label.
 #[desktop_command(trust = always)]
 #[tauri::command]
@@ -96,8 +73,7 @@ pub async fn window_new(app: AppHandle) -> IdeResult<String> {
     windows::create_window(&app, None).map(|w| w.label().to_owned())
 }
 
-/// Opens this window's Settings window on `page` (or focuses it and navigates);
-/// `new_projects` edits the global layer only ("Settings for New Projects").
+/// Opens this window's Settings window on `page` (or focuses it and navigates).
 /// `background` (`#rrggbb`) paints a new window until its page has loaded.
 #[desktop_command(trust = always)]
 #[tauri::command]
@@ -106,24 +82,9 @@ pub async fn window_open_settings(
     app: AppHandle,
     window: WebviewWindow,
     page: Option<String>,
-    new_projects: bool,
     background: Option<String>,
 ) -> IdeResult<()> {
-    windows::open_settings_window(&app, &window, page, new_projects, background)
-}
-
-/// Opens a window listing the files that differ between two revisions of this window's project.
-/// `background` (`#rrggbb`) paints it until its page has loaded.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn window_open_comparison(
-    app: AppHandle,
-    window: WebviewWindow,
-    comparison: windows::ComparisonLaunch,
-    background: Option<String>,
-) -> IdeResult<()> {
-    windows::open_comparison_window(&app, &window, comparison, background)
+    windows::open_settings_window(&app, &window, page, background)
 }
 
 /// Opens a window showing `diff` next to this window ("Show Diff in New Window").
@@ -154,34 +115,6 @@ pub async fn window_open_editor(
     windows::open_editor_window(&app, &window, editor, background)
 }
 
-/// Opens this window's Sync with Deployed window comparing `paths` with `server` (or hands them
-/// to the open one). `background` (`#rrggbb`) paints a new window until its page has loaded.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn window_open_deployment(
-    app: AppHandle,
-    window: WebviewWindow,
-    server: String,
-    paths: Vec<PathBuf>,
-    background: Option<String>,
-) -> IdeResult<()> {
-    windows::open_deployment_window(&app, &window, server, paths, background)
-}
-
-/// Opens this window's New Project window (or focuses it). `background` (`#rrggbb`) paints a new
-/// window until its page has loaded.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn window_open_new_project(
-    app: AppHandle,
-    window: WebviewWindow,
-    background: Option<String>,
-) -> IdeResult<()> {
-    windows::open_new_project_window(&app, &window, background)
-}
-
 /// Opens this window's Get from VCS window (or focuses it), filling in `url` when given.
 /// `background` (`#rrggbb`) paints a new window until its page has loaded.
 #[desktop_command(trust = always)]
@@ -194,15 +127,6 @@ pub async fn window_open_clone(
     background: Option<String>,
 ) -> IdeResult<()> {
     windows::open_clone_window(&app, &window, url, background)
-}
-
-/// Opens this window's Remote Development window (or focuses it). `background` (`#rrggbb`)
-/// paints a new window until its page has loaded.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn window_open_connect(app: AppHandle, window: WebviewWindow, background: Option<String>) -> IdeResult<()> {
-    windows::open_connect_window(&app, &window, background)
 }
 
 /// Focuses the next / previous window (⌘` / ⇧⌘`).
@@ -235,32 +159,6 @@ pub fn window_start_dictation(window: WebviewWindow) -> IdeResult<()> {
 #[specta::specta]
 pub fn window_toggle_zoom(window: WebviewWindow) -> IdeResult<bool> {
     crate::window_zoom::toggle(&window)
-}
-
-/// Flash (`true`) or stop flashing (`false`) this window's taskbar button, like IDEA when a
-/// breakpoint is hit while the window is in the background (macOS bounces the dock icon,
-/// Linux sets the urgency hint). A focused window is never flashed: the user is already
-/// looking at it, and re-flashing it would steal attention for nothing.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub fn window_flash_taskbar(window: WebviewWindow, flash: bool) -> IdeResult<()> {
-    if flash && window.is_focused().unwrap_or(false) {
-        return Ok(());
-    }
-    window
-        .request_user_attention(flash.then_some(tauri::UserAttentionType::Critical))
-        .map_err(|e| IdeError::internal(e.to_string()))
-}
-
-/// Asks for attention on this window's taskbar button (macOS: one bounce of the Dock icon) unless
-/// an OpenIDEA window is focused. `window_flash_taskbar(false)` stops it.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub fn window_request_attention(app: AppHandle, window: WebviewWindow) -> IdeResult<()> {
-    crate::events::flash_taskbar_unless_focused(&app, Some(window.label()));
-    Ok(())
 }
 
 /// Appearance › Smooth scrolling for this window's web view (Linux only)
@@ -304,13 +202,12 @@ pub fn window_take_launch(window: WebviewWindow, windows: State<'_, WindowsState
 #[serde(rename_all = "camelCase")]
 pub struct SettingsWindowInit {
     pub launch: Option<Launch>,
-    pub remote: Option<crate::remote_dev::RemoteSession>,
-    pub project: Option<ide_host::ops::project::ProjectInfo>,
+    pub project: Option<bashko_host::ops::project::ProjectInfo>,
     pub global_settings: ide_core::settings::Settings,
 }
 
 /// Local bootstrap snapshot for a `settings-<parent>` window, avoiding a sequential
-/// startup IPC waterfall and any blocking SSH `project_current` round-trip before first paint.
+/// startup IPC waterfall before first paint.
 #[desktop_command(trust = always)]
 #[tauri::command]
 #[specta::specta]
@@ -321,23 +218,8 @@ pub fn window_take_settings_init(
 ) -> SettingsWindowInit {
     let owner = AppState::owner_window(window.label());
     let launch = windows.take_launch(window.label());
-    let (remote, project) = if let Some(c) = state.remote_dev.get(owner) {
-        // Leave `project` empty on remote sessions: the Settings page tree renders immediately
-        // from local client settings, and `projectCurrent()` fills in project-scoped settings
-        // right after first paint without keeping a shadow cache in sync.
-        (Some(c.snapshot()), None)
-    } else {
-        let project = state.project(owner).ok().filter(|p| !p.light).map(|p| ide_host::ops::project::info(&p));
-        (None, project)
-    };
-    SettingsWindowInit {
-        launch,
-        remote,
-        project,
-        global_settings: state
-            .host
-            .with_settings_sync_password(state.host.with_proxy_password(state.global_settings.effective())),
-    }
+    let project = state.project(owner).ok().filter(|p| !p.light).map(|p| bashko_host::ops::project::info(&p));
+    SettingsWindowInit { launch, project, global_settings: state.global_settings.effective() }
 }
 
 /// Release the opening window's reservation after navigation or cancellation.
@@ -356,8 +238,6 @@ pub struct OpenProject {
     pub root: PathBuf,
     /// Open in the calling window.
     pub current: bool,
-    /// Where the project lives when the window is connected to a remote host (`root` is then a path there).
-    pub remote: Option<crate::remote_dev::RemoteTarget>,
 }
 
 /// Projects open in project windows, in window order (title bar project widget).
@@ -373,18 +253,11 @@ pub fn window_open_projects(
         .into_iter()
         .filter_map(|label| {
             let current = label == window.label();
-            // A remote window's project lives on the server: it has no local project here.
-            if let Some(c) = state.remote_dev.get(&label) {
-                let root = PathBuf::from(&c.root);
-                let name = c.root.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_owned();
-                return Some(OpenProject { name, root, current, remote: Some(c.target.clone()) });
-            }
             let project = state.project(&label).ok().filter(|p| !p.light)?;
             Some(OpenProject {
                 name: project.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                 root: project.root.clone(),
                 current,
-                remote: None,
             })
         })
         .collect())
@@ -537,24 +410,7 @@ pub fn menu_model(state: State<'_, AppState>, menu_state: State<'_, MenuState>) 
     let home = dirs::home_dir();
     let config = menu_state.config.lock().clone();
     let spec = menu::without_hidden(menu::spec(menu::Os::current()), &config);
-    let remote = menu_state.remote_recent.lock().clone();
-    menu::model(&spec, &menu::recent_items(&state.recent.list(), &remote, home.as_deref()), &config)
-}
-
-/// The Remote Development projects of the frontend's recent list, for Open Recent.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub fn menu_set_remote_recent(
-    app: AppHandle,
-    menu_state: State<'_, MenuState>,
-    state: State<'_, AppState>,
-    projects: Vec<menu::RemoteRecent>,
-) {
-    if menu::store_remote_recent(&menu_state, projects) {
-        state.mobile.projects_changed();
-        menu::install(&app, &menu_state, &state.recent.list());
-    }
+    menu::model(&spec, &menu::recent_items(&state.recent.list(), home.as_deref()), &config)
 }
 
 /// Action ids the focused window cannot run now: their native menu items are
@@ -654,8 +510,8 @@ mod tests {
             ("main", "settings-main", true),
             ("project-1", "settings-main", false),
             ("project-1", "settings-project-1", true),
-            ("comparison-main-1", "comparison-main-1", true),
-            ("main", "comparison-main-1", false),
+            ("diff-main-1", "diff-main-1", true),
+            ("main", "diff-main-1", false),
         ] {
             assert_eq!(super::owns_menu_config(source, target), allowed, "{source} → {target}");
         }
@@ -673,30 +529,22 @@ ide_command::desktop_domain!(
     menu_model,
     menu_refresh,
     menu_set_disabled,
-    menu_set_remote_recent,
     window_begin_prompt,
     window_close_context,
     window_complete_launch,
     window_cycle,
     window_end_prompt,
-    window_flash_taskbar,
     window_is_fullscreen,
     window_new,
     window_open_clone,
-    window_open_comparison,
-    window_open_connect,
-    window_open_deployment,
     window_open_diff,
     window_open_editor,
     window_open_file_in_new_window,
-    window_open_new_project,
     window_open_files,
     window_open_project,
     window_open_projects,
-    window_open_remote,
     window_open_settings,
     window_ready_to_close,
-    window_request_attention,
     window_set_smooth_scrolling,
     window_set_titlebar_height,
     window_start_dictation,

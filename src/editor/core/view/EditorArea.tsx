@@ -27,13 +27,6 @@ import { executeAction } from "@/platform/actions";
 import { setContext } from "@/platform/context";
 import { useEditorPrefs } from "@/platform/editorSettings";
 import { basename, dirname } from "@/platform/project";
-import {
-  isJavaAnalyzerCachePath,
-  isMaterializedJavaCandidate,
-  requestLibrarySourceOrigin,
-  sourceOriginContainer,
-  useLibrarySourceOrigins,
-} from "@/platform/libraryOrigin";
 import { gitRevisionOf } from "@/platform/virtualDocs";
 import { isLibraryPath } from "@/editor/api";
 import {
@@ -69,7 +62,6 @@ import { EDITOR_AREA_SELECTOR, onFocusElement } from "@/workbench/focus";
 import {
   acquirePopup,
   EmptyState,
-  fileIconName,
   Icon,
   IconButton,
   Menu,
@@ -465,16 +457,6 @@ const PaneView = memo(function PaneView({ paneId }: { paneId: string }) {
   const tabIcons = useFileDecorations(useShallow(() => paths.map((p) => getFileDecoration(p)?.tabIcon)));
   const errors = useFileDecorations(useShallow(() => paths.map((p) => !!p && !!getFileDecoration(p)?.error)));
   const fileColors = useFileColors("editorTabs");
-  const origins = useLibrarySourceOrigins(useShallow((s) => paths.map((p) => (p ? (s.byPath[p] ?? null) : null))));
-  const originVersion = useLibrarySourceOrigins((s) => s.version);
-
-  useEffect(() => {
-    for (const t of tabs) {
-      if (t.input.kind === "file" && isMaterializedJavaCandidate(t.input.path)) {
-        void requestLibrarySourceOrigin(t.input.path);
-      }
-    }
-  }, [tabs, originVersion]);
 
   const hints = useTitleHints();
   const [dropZone, setDropZone] = useState<DropZone | null>(null);
@@ -518,12 +500,9 @@ const PaneView = memo(function PaneView({ paneId }: { paneId: string }) {
     void tintRevision;
     const names = tabs.map((t) => editorTabViewTitle(t.id, t.input) ?? tabTitle(t.input, kinds));
     return tabs.map((t, i) => {
-      const origin = t.input.kind === "file" ? origins[i] : null;
       const rawName = names[i]!;
-      const isLibrary = !!origin || (t.input.kind === "file" && !!t.input.path && isLibraryPath(t.input.path));
-      // Match IDEA: attached sources (a `-sources.jar` or the JDK `src.zip`) are genuine `.java`
-      // files and keep their `.java` tab title. Only a decompiled class with no source is `.class`.
-      const full = origin?.decompiled ? rawName.replace(/\.java$/i, ".class") : rawName;
+      const isLibrary = t.input.kind === "file" && !!t.input.path && isLibraryPath(t.input.path);
+      const full = rawName;
       const dot = full.lastIndexOf(".");
       const kindTint = tabTint(t.input, kinds);
       const tint =
@@ -543,11 +522,6 @@ const PaneView = memo(function PaneView({ paneId }: { paneId: string }) {
       const file = t.input.kind === "file" && t.input.path ? files.get(t.input.path) : undefined;
       const title = markModified && dirty[i] ? `*${name}` : name;
       const prefix = t.input.kind === "file" && dupe ? (dupe.endsWith("/") ? dupe : `${dupe}/`) : null;
-      const originTooltip = origin
-        ? showFullPathOnHover
-          ? `${sourceOriginContainer(origin)}\n${t.input.path ?? name}`
-          : sourceOriginContainer(origin)
-        : null;
       return {
         id: t.id,
         label: prefix ? (
@@ -555,11 +529,11 @@ const PaneView = memo(function PaneView({ paneId }: { paneId: string }) {
             <span className={styles.tabDirectory}>
               <span>{prefix}</span>
             </span>
-            <span className={clsx(styles.tabFilename, file?.deprecated && styles.deprecated)}>{title}</span>
+            <span className={styles.tabFilename}>{title}</span>
           </span>
         ) : (
           <>
-            {file?.deprecated ? <span className={styles.deprecated}>{title}</span> : title}
+            {title}
             {dupe && <span className={styles.dupe}>{dupe}</span>}
           </>
         ),
@@ -567,9 +541,7 @@ const PaneView = memo(function PaneView({ paneId }: { paneId: string }) {
         verbatim: true,
         icon: showFileIcon
           ? t.input.kind === "file" && t.input.path
-            ? (tabIcons[i] ??
-              pinnedModuleInfoTabIcon(t.input.path, isLibrary || isJavaAnalyzerCachePath(t.input.path)) ??
-              (origin?.decompiled ? fileIconName(full) : file?.icon))
+            ? (tabIcons[i] ?? pinnedModuleInfoTabIcon(t.input.path, isLibrary) ?? file?.icon)
             : tabIcon(t.input, kinds)
           : undefined,
         italic: t.preview,
@@ -584,7 +556,7 @@ const PaneView = memo(function PaneView({ paneId }: { paneId: string }) {
         // A decoration-tinted tab keeps the full `--tint-strength`; only the softer file
         // colour drops to `--file-tint-strength`, so a table matches its console.
         tintStrength: tints[i] || kindTint ? undefined : "var(--file-tint-strength)",
-        tooltip: originTooltip ?? virtualTooltip(t.input) ?? (showFullPathOnHover ? (t.input.path ?? name) : undefined),
+        tooltip: virtualTooltip(t.input) ?? (showFullPathOnHover ? (t.input.path ?? name) : undefined),
         trailing: (
           <>
             {libraryReadOnly && <Icon name="lock" size={10} className={styles.readOnlyLock} label={tx("Read-only")} />}
@@ -614,7 +586,6 @@ const PaneView = memo(function PaneView({ paneId }: { paneId: string }) {
     tints,
     tabLabels,
     tabIcons,
-    origins,
     readOnlyTabs,
     fileColors,
     hints,

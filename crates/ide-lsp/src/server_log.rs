@@ -34,7 +34,7 @@ impl ServerLog {
         Self::open_in(DIR.get()?, server, root)
     }
 
-    pub fn open_in(dir: &Path, server: &str, root: &Path) -> Option<Self> {
+    pub(crate) fn open_in(dir: &Path, server: &str, root: &Path) -> Option<Self> {
         let open = || -> std::io::Result<Self> {
             std::fs::create_dir_all(dir)?;
             let name: String =

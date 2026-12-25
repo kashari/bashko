@@ -117,7 +117,6 @@ beforeEach(() => {
     root: REPO,
     repo: REPO,
     roots: [REPO],
-    kinds: { [REPO]: "git" },
     branchRoots: { [REPO]: REPO },
     heads: { [REPO]: { head: "main", headCommit: "c1", shallow: false } },
     branch: baseBranchInfo,
@@ -267,7 +266,6 @@ describe("Git Log ref download avoidance (#10959)", () => {
       root: "/ws",
       repo: repoA,
       roots: [repoA, repoB],
-      kinds: { [repoA]: "git", [repoB]: "git" },
       branchRoots: { [repoA]: repoA, [repoB]: repoB },
       heads: {
         [repoA]: { head: "main", headCommit: "a1", shallow: false },
@@ -530,7 +528,6 @@ describe("Git Log ref download avoidance (#10959)", () => {
       root: "/ws",
       repo: repoA,
       roots: [repoA, repoB],
-      kinds: { [repoA]: "git", [repoB]: "git" },
       branchRoots: { [repoA]: repoA, [repoB]: repoB },
       heads: {
         [repoA]: { head: "main", headCommit: "a1", shallow: false },
@@ -563,57 +560,6 @@ describe("Git Log ref download avoidance (#10959)", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    expect(api.branches).not.toHaveBeenCalled();
-  });
-
-  it("does not fall back to vcsLogRefs for a Git repo alongside a Subversion root", async () => {
-    const gitRepo = "/ws/git";
-    const svnRepo = "/ws/svn";
-    api.roots.mockResolvedValue(
-      ok([
-        makeRoot({ root: gitRepo, branchRoot: gitRepo, kind: "git", refsVersion: 1, hasTags: false }),
-        makeRoot({ root: svnRepo, branchRoot: svnRepo, kind: "subversion", head: "trunk", headCommit: null }),
-      ]),
-    );
-    api.branches.mockImplementation(async (repo) =>
-      ok(repo === svnRepo ? [b("trunk", { current: true })] : baseBranches),
-    );
-    api.log.mockResolvedValue(ok([commit("c1", [], ["HEAD", "main"])]));
-
-    useVcs.setState({
-      available: true,
-      root: "/ws",
-      repo: gitRepo,
-      roots: [gitRepo, svnRepo],
-      kinds: { [gitRepo]: "git", [svnRepo]: "subversion" },
-      branchRoots: { [gitRepo]: gitRepo, [svnRepo]: svnRepo },
-      heads: {
-        [gitRepo]: { head: "main", headCommit: "c1", shallow: false },
-        [svnRepo]: { head: "trunk", headCommit: null, shallow: false },
-      },
-      branch: baseBranchInfo,
-      statusLoaded: true,
-    });
-    useGitLog.setState({ filters: emptyFilters(), branchScope: null });
-
-    await refreshNow();
-    render(<LogView />);
-    await waitFor(() => expect(useGitLog.getState().commits.length).toBeGreaterThan(0));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-
-    expect(api.logRefs).not.toHaveBeenCalled();
-    api.branches.mockClear();
-    api.logRefs.mockClear();
-
-    await act(async () => {
-      await refreshNow();
-    });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-    expect(api.logRefs).not.toHaveBeenCalled();
     expect(api.branches).not.toHaveBeenCalled();
   });
 

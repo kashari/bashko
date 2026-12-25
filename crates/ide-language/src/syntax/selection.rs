@@ -5,7 +5,7 @@ use super::lines::LineIndex;
 use ide_core::Range;
 use tree_sitter::{Node, Tree};
 
-pub(crate) fn selection_ranges(tree: &Tree, text: &str, offset_utf16: u32) -> Vec<Range> {
+pub fn selection_ranges(tree: &Tree, text: &str, offset_utf16: u32) -> Vec<Range> {
     let idx = LineIndex::new(text);
     let b = idx.byte_of_utf16(offset_utf16);
     let mut spans: Vec<(usize, usize)> = Vec::new();

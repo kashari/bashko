@@ -10,7 +10,7 @@ use specta::Type;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 pub use text_encoding::TextEncoding;
-pub use write::PendingChange;
+pub(crate) use write::PendingChange;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -54,16 +54,6 @@ pub struct StagingPatchEntry {
     pub path: ide_core::IpcPath,
     pub renamed_from: Option<ide_core::IpcPath>,
     pub side: StagingPatchSide,
-}
-
-/// The version control system holding a root.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum VcsKind {
-    #[default]
-    Git,
-    Perforce,
-    Subversion,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Type)]
@@ -954,38 +944,6 @@ pub enum ConflictSide {
     Theirs,
 }
 
-/// What is in conflict at a path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub enum ConflictKind {
-    /// The file's content: the merge editor resolves it.
-    Text,
-    /// A versioned property (Subversion's `svn:ignore`…): pick a value.
-    Property,
-    /// The item itself: edited here and deleted there, added on both sides…
-    Tree,
-}
-
-/// One conflict at a path, for the conflicts dialog: what a backend knows beyond the
-/// three versions of [`MergeVersions`]. Git reports none (its conflicts are all text).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ConflictDetail {
-    pub kind: ConflictKind,
-    /// What happened, in the version control system's terms: `local file edit, incoming
-    /// file delete upon update`.
-    pub description: String,
-    /// The property in conflict, with its local and incoming values (`None`: not set there).
-    pub property: Option<String>,
-    pub mine: Option<String>,
-    pub theirs: Option<String>,
-    /// A tree conflict whose incoming change deletes the item.
-    pub incoming_delete: bool,
-    /// The revisions holding the incoming change's two sides, for a diff of what came in.
-    pub left: Option<String>,
-    pub right: Option<String>,
-}
-
 /// The versions of a conflicted file as the merge editor shows them.
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -1015,18 +973,6 @@ pub struct Changelist {
     pub applied_commit: Option<CommitApplySource>,
 }
 
-/// A changelist a version control system keeps itself (`svn changelist`, a Perforce
-/// pending change), with its files. Id [`changelists::DEFAULT_ID`] is the default list.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct BackendChangelist {
-    pub id: String,
-    pub name: String,
-    #[serde(default)]
-    pub comment: String,
-    pub files: Vec<ide_core::IpcPath>,
-}
-
 /// User change lists of a project and which list each changed file belongs to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -1039,7 +985,6 @@ pub struct ChangelistState {
     pub files: std::collections::BTreeMap<String, String>,
 }
 
-mod backend;
 mod bek;
 mod blame;
 mod block_history;
@@ -1049,10 +994,8 @@ mod cherry_pick_plan;
 mod cli;
 mod commit_message;
 mod commit_rewrite;
-pub use commit_message::{
-    ApplyCommitOptions, ApplyCommitReview, CommitApplyKind, CommitApplySource, CommitMessageWatch, CommitMessages,
-    PendingCommitApply,
-};
+pub(crate) use commit_message::CommitApplySource;
+pub use commit_message::{ApplyCommitOptions, ApplyCommitReview, CommitApplyKind, CommitMessages};
 mod compare;
 mod conflict_resolution;
 mod diff;
@@ -1079,8 +1022,7 @@ mod remotes;
 mod repo;
 pub use repo::DiffEntry;
 mod roots;
-pub mod settings_repo;
-pub use compare::{CompareResult, CompareScope, RepositoryComparison, WorkingTreeChange};
+pub use compare::{CompareResult, CompareScope};
 mod lfs;
 pub mod shelf;
 mod signing;
@@ -1093,11 +1035,10 @@ pub use submodules::SubmoduleRollbackSource;
 mod text_encoding;
 mod write;
 
-pub use backend::{Backend, BackendProvider, ExternalUpdate, UpdateSummary, UpdatedItem};
 pub use cherry_pick_plan::CherryPickOptions;
 pub use cli::{
-    GitCommandObserver, askpass_env, detected_git_executable, filter_overrides_from, git_version, restrict,
-    set_askpass_env, set_default_git_executable, set_git_command_observer,
+    detected_git_executable, git_version, restrict, set_askpass_env, set_default_git_executable,
+    set_git_command_observer,
 };
 pub use diff::build_partial_patch;
 pub use external_diff::{ExternalDiffSide, launch_external_diff};
@@ -1114,9 +1055,10 @@ pub use rebase_editor::{
     RebaseEdit, RebaseEditKind, RebaseEditorOperation, RebaseEditorReply, RebaseFixupMessage, RebaseTodoRow,
 };
 pub use remotes::{FetchReport, Remote};
-pub use roots::{ProjectUpdateTarget, Repos, marked_folders};
+pub use roots::{ProjectUpdateTarget, Repos};
 pub use signing::{GitSigningConfig, GitSigningEdit, GpgSigningKey, SshSigningKey};
-pub use staged_text::{StagedText, StagedTextEdit, StagingLineHunk, StagingLineHunks};
+pub(crate) use staged_text::StagingLineHunk;
+pub use staged_text::{StagedText, StagedTextEdit, StagingLineHunks};
 
 fn clone_args(url: &str, dest: &str, depth: Option<u32>, recurse_submodules: bool) -> IdeResult<Vec<String>> {
     if depth == Some(0) {
@@ -1242,16 +1184,6 @@ pub fn init(dir: &Path) -> IdeResult<()> {
     // `git init` runs nothing a repository config names, so the configured git runs as it is.
     let _scope = ExecutionScope::enter_with(true, opening_git_executable());
     cli::run(dir, &["init", "-q"], None).map(|_| ())
-}
-
-/// Checks a complete reference name using Git's reference naming rules.
-pub fn is_valid_reference_name(reference: &str) -> bool {
-    gix::validate::reference::name(reference.into()).is_ok()
-}
-
-/// Whether `id` is a complete hexadecimal Git object ID.
-pub fn is_full_commit_id(id: &str) -> bool {
-    matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Line hunks of `new_text` against `old_text` (CRLF-normalised, Histogram diff), in the
@@ -1558,7 +1490,7 @@ impl Repo {
     /// The mailmaps Git reads for this worktree (`.mailmap` at its root and, outside Restricted
     /// Mode, the file `mailmap.file` names), with their folders resolved as watchers report paths.
     /// Either may not exist.
-    pub fn mailmap_files(&self) -> Vec<PathBuf> {
+    pub(crate) fn mailmap_files(&self) -> Vec<PathBuf> {
         let mut cached = self.mailmaps.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(files) = &*cached {
             return files.clone();
@@ -1716,7 +1648,7 @@ impl Repo {
     pub fn log_details(&self, revision: &str) -> IdeResult<LogDetails> {
         self.log_details_cancellable(revision, &CancellationToken::new())
     }
-    pub fn log_details_cancellable(&self, revision: &str, cancel: &CancellationToken) -> IdeResult<LogDetails> {
+    pub(crate) fn log_details_cancellable(&self, revision: &str, cancel: &CancellationToken) -> IdeResult<LogDetails> {
         self.log_details_batch_cancellable(&[revision.to_string()], cancel)?
             .into_iter()
             .next()

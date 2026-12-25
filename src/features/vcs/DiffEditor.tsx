@@ -60,8 +60,6 @@ import { tx } from "@/platform/i18n";
 import { DiffFilesPopup } from "./DiffFilesPopup";
 import { useProject } from "@/platform/project";
 import { isVirtualUri } from "@/platform/virtualDocs";
-import { hasMachineRoute } from "@/platform/tauriCore";
-import { isRemoteWindow } from "@/platform/remote";
 import { useWorkflowSettings } from "@/platform/workflowSettings";
 import { Button, Icon, IconButton, Spinner, T, isPopupOpen, showContextMenu, type MenuItem } from "@/ui";
 import { registerSoftWrapSurface } from "@/workbench/softWrap";
@@ -121,7 +119,6 @@ import {
   isWorktree,
   loadSide,
   loadSideMode,
-  isReviewDiff,
   oneSided,
   openDiff,
   readDiffSide,
@@ -177,8 +174,8 @@ import {
 } from "./stagedDocument";
 import { baseName, effectiveKind, stripSlash } from "./model";
 import { errorMessage, logConsole, readWorkingText, runOp, saveAll } from "./ops";
-import { annotateLabel, refreshNow, repoOf, useVcs } from "./store";
-import { hasIndex, useStagingArea } from "./staging";
+import { refreshNow, repoOf, useVcs } from "./store";
+import { useStagingArea } from "./staging";
 import styles from "./DiffEditor.module.css";
 
 /** Commands of the focused diff viewer (diff.* actions, vcs.nextChange / prevChange). */
@@ -891,7 +888,7 @@ function TwoPaneDiff({
   const includable =
     useVcs((s) => {
       const fs = s.status.find((f) => stripSlash(f.path) === path);
-      return hasIndex(path, s) && !!fs && groupOf(fs) === "changes" && effectiveKind(fs) === "modified";
+      return !!fs && groupOf(fs) === "changes" && effectiveKind(fs) === "modified";
     }) &&
     !staging &&
     left.type === "rev" &&
@@ -1846,17 +1843,16 @@ function TwoPaneDiff({
   };
   /** Show Diff in External Tool: the panes' text, or a saved file where a side is one. */
   const externalDiff = useWorkflowSettings((s) => s.externalDiff);
-  const canExternal = externalDiff.enabled && !!externalDiff.path && !binary && !metadataLoading && !hasMachineRoute();
+  const canExternal = externalDiff.enabled && !!externalDiff.path && !binary && !metadataLoading;
   const showInExternalTool = () => {
     const views = viewsRef.current;
     if (!views || !canExternal) return false;
-    const remote = isRemoteWindow();
     const sideOf = async (s: Side) => {
       const side = s === "a" ? left : right;
       const att = s === "a" ? attached?.a : attached?.b;
       const file = sideFile(side, path);
       const name = baseName((side.type === "rev" && side.path) || file || path) || "content";
-      if (file && att && !remote) {
+      if (file && att) {
         await att.save();
         return { path: file, text: null, name };
       }
@@ -1971,10 +1967,7 @@ function TwoPaneDiff({
         run: () => setOpts({ syncScroll: !opts.syncScroll }),
       },
       ...placementItems,
-      ...(!placementItems.length &&
-      !isReviewDiff(data) &&
-      getAction("vcs.showDiffInNewWindow") &&
-      auxiliaryWindow()?.kind !== "diff"
+      ...(!placementItems.length && getAction("vcs.showDiffInNewWindow") && auxiliaryWindow()?.kind !== "diff"
         ? [
             {
               id: "openDiffWindow",
@@ -2095,47 +2088,8 @@ function TwoPaneDiff({
     if (!target) return [];
     return [
       {
-        label: annotationsShown(target.view) ? "Close Annotations" : annotateLabel(target.path),
+        label: annotationsShown(target.view) ? "Close Annotations" : "Annotate with Git Blame",
         run: () => void toggleDiffBlame(target),
-      },
-    ];
-  };
-  /**
-   * Find Usages for the symbol at `pos` of a pane, in that pane's own attached document:
-   * the working copy's live document, or a revision's read-only `git-revision:` one (the
-   * host searches it in the revision's text).
-   */
-  const findUsagesItems = (pane: DiffViewerPane | undefined, pos: number | null): MenuItem[] => {
-    if (!pane || pos === null) return [];
-    const attachment =
-      viewMode === "split"
-        ? pane.side === "left"
-          ? attached?.a
-          : attached?.b
-        : unifiedOnLeft
-          ? attached?.a
-          : attached?.b;
-    if (!attachment) return [];
-    const line = pane.view.state.doc.lineAt(pos);
-    const word = pane.view.state.wordAt(pos);
-    return [
-      {
-        label: "Find Usages",
-        shortcut: shortcutLabel("find.usages"),
-        run: () => {
-          // Closing the menu moves focus off the pane; the action's `when`
-          // would then refuse to run. Focus first — the context keys follow
-          // the focusin synchronously.
-          pane.view.focus();
-          void executeAction("find.usages", {
-            doc: attachment.doc,
-            path: attachment.path,
-            line: line.number - 1,
-            col: pos - line.from,
-            word: word ? pane.view.state.sliceDoc(word.from, word.to) : null,
-            view: pane.view,
-          });
-        },
       },
     ];
   };
@@ -2177,10 +2131,8 @@ function TwoPaneDiff({
     // A deleted row's original-text widget sits outside the main document: the
     // position beside it is the replacement, not what was clicked. The same
     // guard the commit-lines inclusion above uses.
-    const originalRow = e.target instanceof Element && !!e.target.closest(".cm-diffChunkRows-deleted");
     const groups = [
       ...(hit ? contribs.map((c) => c.contextMenuItems?.({ side: hit.side, line }) ?? []) : []),
-      originalRow ? [] : findUsagesItems(hit, pos),
       inclusion,
       blameItems(viewer, pane),
       [
@@ -2326,7 +2278,7 @@ function TwoPaneDiff({
   const canStage = indexSide
     ? canStageIndex
     : // Git's index: a working copy of another system has none.
-      editableB && isWorktree(right) && left.type === "rev" && !!useVcs.getState().root && hasIndex(path);
+      editableB && isWorktree(right) && left.type === "rev" && !!useVcs.getState().root;
   const hasSource = !!source;
 
   const paneTitle = (s: DiffSide): PaneTitle => {

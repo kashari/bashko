@@ -191,7 +191,6 @@ export function actionRows(
   const rows: ActionRow[] = [];
   let last: string | undefined;
   for (const a of actions) {
-    // An action the root's version control system does not have (Push for Subversion).
     const registered = getAction(a.id);
     if (registered && !isActionVisible(registered, undefined, a.arg)) continue;
     const m = match(popupActionLabel(a));
@@ -404,32 +403,6 @@ export function pushRecent(list: readonly string[], name: string, max = 20): str
   return [name, ...list.filter((n) => n !== name)].slice(0, max);
 }
 
-/**
- * The Log's Branches pane for a Subversion root: its lines of development as they are in the
- * repository, `trunk` first, then the `branches` and `tags` folders. There is no HEAD, no
- * Local or Remote group: a working copy is on one line, which the pane marks current.
- */
-export function buildLineTree(lines: readonly Branch[], favorites: readonly string[] | null): BranchTreeNode[] {
-  const leaf = (b: Branch, label: string): BranchTreeNode => ({
-    key: `b:${b.name}`,
-    label,
-    kind: "branch",
-    ref: b.name,
-    branch: b,
-    favorite: isFavoriteBranch(b, favorites),
-  });
-  const folder = (name: string): BranchTreeNode[] => {
-    const inside = lines
-      .filter((b) => b.name.startsWith(`${name}/`))
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    if (!inside.length) return [];
-    const children = inside.map((b) => leaf(b, b.name.slice(name.length + 1)));
-    return [{ key: `f:${name}`, label: name, kind: "folder", ref: null, children }];
-  };
-  const top = lines.filter((b) => !b.name.startsWith("branches/") && !b.name.startsWith("tags/"));
-  return [...top.map((b) => leaf(b, b.name)), ...folder("branches"), ...folder("tags")];
-}
-
 // git's rules for a short ref name, in the order `git rev-parse` tries them after a full ref name
 // (its `%s` rule, which also reads files such as HEAD).
 const REF_RULES: readonly [string, string][] = [
@@ -460,11 +433,6 @@ export function shortRefName(full: string, refs: { has(name: string): boolean })
     if (!refs.has(short) && REF_RULES.every(([p, s], j) => j === i || !refs.has(p + short + s))) return short;
   }
   return full;
-}
-
-/** A Subversion line that is a tag (`tags/…`): shown with the tag icon. */
-export function isTagLine(name: string | null | undefined): boolean {
-  return !!name?.startsWith("tags/");
 }
 
 /**

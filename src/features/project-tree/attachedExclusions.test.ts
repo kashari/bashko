@@ -4,7 +4,7 @@ import { useProject } from "@/platform/project";
 import { useProjectRoots } from "@/platform/projectRoots";
 import { resolveMenuItems } from "@/ui";
 import { contextMenuItems } from "./contextMenu";
-import { directoryRole, markDirectories } from "./markDirectory";
+import { markDirectories } from "./markDirectory";
 import type { ProjectNode } from "./model";
 import { useProjectTree } from "./store";
 
@@ -83,13 +83,6 @@ afterEach(() => {
 });
 
 describe("Mark Directory as in an attached project", () => {
-  it("reads each project's own exclusions", () => {
-    expect(directoryRole(`${ROOT}/gen`)).toBe("excluded");
-    expect(directoryRole(`${LIB}/gen`)).toBeNull();
-    expect(directoryRole(`${LIB}/notes`)).toBe("excluded");
-    expect(directoryRole(`${LIB}/target`)).toBe("excluded");
-  });
-
   it("names the detecting file only for folders of one project", () => {
     useProjectRoots.setState({ detected: [{ path: "target", kind: "excluded", detectedFrom: "pom.xml" }] });
     expect(markAs(`${LIB}/target`)).toContain("Excluded by pom.xml");

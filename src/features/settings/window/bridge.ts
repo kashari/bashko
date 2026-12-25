@@ -48,7 +48,6 @@ export type ActionInfo = Pick<
   | "icon"
   | "when"
   | "keyWhen"
-  | "sharedKeyWhen"
   | "keywords"
   | "verbatim"
   | "hidden"
@@ -89,7 +88,7 @@ export function settingsWindowParent(label = currentLabel()): string | null {
 
 export function describeActions(actions: Iterable<Action> = allActions()): ActionInfo[] {
   return [...actions].map(
-    ({ id, title, category, description, icon, when, keyWhen, sharedKeyWhen, keywords, verbatim, hidden, keymap }) => ({
+    ({ id, title, category, description, icon, when, keyWhen, keywords, verbatim, hidden, keymap }) => ({
       id,
       title,
       category,
@@ -97,7 +96,6 @@ export function describeActions(actions: Iterable<Action> = allActions()): Actio
       icon,
       when,
       keyWhen,
-      sharedKeyWhen,
       keywords,
       verbatim,
       hidden,

@@ -94,7 +94,7 @@ describe("Alt+Cmd+Enter in the Commit tool window", () => {
     usePlatform.setState({ os: "macos" });
     commitChanges.mockClear();
     pushAfterCommit.mockClear();
-    useVcs.setState({ remoteBusy: null, kinds: { "/p": "git" } });
+    useVcs.setState({ remoteBusy: null });
     useCommit.setState({ message: "fixup! Work", fixupTarget: null, amend: false, operation: null });
   });
 

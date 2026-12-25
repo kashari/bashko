@@ -4,7 +4,6 @@
  * on save and the before-commit reformat skip excluded files and leave the
  * text between markers untouched.
  */
-import { editorPrefs } from "./editorSettings";
 
 export interface FormatGuardOptions {
   doNotFormat: readonly string[];
@@ -18,18 +17,6 @@ interface TextChangeLike {
   from: number;
   to: number;
   insert: string;
-}
-
-/** The Formatter options of the effective settings. */
-export function formatGuardOptions(settings?: unknown): FormatGuardOptions {
-  const cs = editorPrefs(settings).codeStyle;
-  return {
-    doNotFormat: cs.doNotFormat,
-    formatterTagsEnabled: cs.formatterTagsEnabled,
-    formatterOffTag: cs.formatterOffTag,
-    formatterOnTag: cs.formatterOnTag,
-    formatterTagsRegexp: cs.formatterTagsRegexp,
-  };
 }
 
 function globRegExp(glob: string): RegExp {
@@ -181,42 +168,4 @@ export function guardFormatChanges<T extends TextChangeLike>(
     }
   }
   return out;
-}
-
-interface PosLike {
-  line: number;
-  col: number;
-}
-
-/** [`guardFormatChanges`] for LSP-style edits (0-based lines, UTF-16 columns) against `text`. */
-export function guardTextEdits(
-  text: string,
-  edits: ReadonlyArray<{ range: { start: PosLike; end: PosLike }; new_text: string }>,
-  opts: FormatGuardOptions,
-): Array<{ range: { start: PosLike; end: PosLike }; new_text: string }> {
-  if (!protectedRegions(text, opts).length) return [...edits];
-  const starts = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
-  const offset = (p: PosLike) => {
-    const line = Math.min(Math.max(0, p.line), starts.length - 1);
-    const end = line + 1 < starts.length ? starts[line + 1]! - 1 : text.length;
-    return Math.min(starts[line]! + p.col, end);
-  };
-  const pos = (o: number): PosLike => {
-    let lo = 0;
-    let hi = starts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid]! <= o) lo = mid;
-      else hi = mid - 1;
-    }
-    return { line: lo, col: o - starts[lo]! };
-  };
-  const changes = edits
-    .map((e) => ({ from: offset(e.range.start), to: offset(e.range.end), insert: e.new_text }))
-    .sort((a, b) => a.from - b.from || a.to - b.to);
-  return guardFormatChanges(text, changes, opts).map((c) => ({
-    range: { start: pos(c.from), end: pos(c.to) },
-    new_text: c.insert,
-  }));
 }

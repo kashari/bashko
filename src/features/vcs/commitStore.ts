@@ -3,7 +3,6 @@ import { create } from "zustand";
 import { Channel } from "@tauri-apps/api/core";
 import { call, commands, isTauri, nextRequestId } from "@/platform/ipc";
 import { onWorkflowSettingsChange, workflowSettings } from "@/platform/workflowSettings";
-import { useRemote } from "@/platform/remote";
 import type { ChangedFile, Commit, CommitMessages } from "@/bindings";
 import type { CheckState } from "./changes";
 import type { CommitCheckRun } from "./commitChecks";
@@ -20,7 +19,7 @@ import { gitPersonKey, readConfiguredGitIdentity } from "./gitIdentity";
 import { stagingAreaOn } from "./staging";
 import { currentPlan } from "./commitSelection";
 import { loadCommitInclusion, saveCommitInclusion } from "./commitInclusionStorage";
-import { useVcs, vcsKindOf } from "./store";
+import { useVcs } from "./store";
 
 export type AmendPreview =
   | { root: string; status: "loading" }
@@ -519,7 +518,7 @@ export async function setAmend(on: boolean, target: EarlierAmend | null = null) 
       ),
     );
     if (previewRoot) head = heads[0];
-    else loaded = sources.filter((repo, i) => heads[i] && vcsKindOf(repo) === "git");
+    else loaded = sources.filter((_, i) => heads[i]);
     messages = heads.flatMap((commit) => (commit ? [commit.message] : []));
   }
   if (!current()) return;
@@ -570,7 +569,7 @@ export async function setAmend(on: boolean, target: EarlierAmend | null = null) 
 export function otherAmendTargets(expected = amendSources): { sources: Repositories; targets: Repositories } | null {
   const { amend, message } = useCommit.getState();
   if (!amend || !amendSources || !expected || !message.trim()) return null;
-  const targets = currentPlan().repositories.filter((repo) => vcsKindOf(repo) === "git");
+  const targets = currentPlan().repositories;
   if (!targets.length || (targets.length === expected.length && targets.every((repo) => expected.includes(repo))))
     return null;
   return { sources: amendSources, targets };
@@ -750,7 +749,6 @@ export function installCommitMessages(): () => void {
     if (s.message !== prev.message) scheduleDraft();
     if (s.checks !== prev.checks) syncChangelist();
   });
-  const target = () => useRemote.getState().session?.target ?? null;
   const offInclusion = useCommit.subscribe((s, prev) => {
     if (
       s.checks === prev.checks &&
@@ -760,7 +758,7 @@ export function installCommitMessages(): () => void {
     )
       return;
     const root = useVcs.getState().root;
-    if (root) saveCommitInclusion(root, target(), s);
+    if (root) saveCommitInclusion(root, s);
   });
   const initialRoot = useVcs.getState().root;
   if (initialRoot) {
@@ -770,7 +768,7 @@ export function installCommitMessages(): () => void {
       !current.excludedHunks.size &&
       !current.excludedHunkLines.size &&
       !current.excludedStagedRepos.size;
-    const loaded = empty ? loadCommitInclusion(initialRoot, target()) : null;
+    const loaded = empty ? loadCommitInclusion(initialRoot) : null;
     const checks = loaded ? loaded.checks : current.checks;
     const list = includedChangelist(checks);
     displayCommitDraft({
@@ -820,7 +818,7 @@ export function installCommitMessages(): () => void {
       flushDraft();
       keptMessage = null;
       appliedMessage = null;
-      const inclusion = loadCommitInclusion(s.root, target());
+      const inclusion = loadCommitInclusion(s.root);
       const list = includedChangelist(inclusion.checks);
       displayCommitDraft({
         ...resetAmendDraft(),
@@ -843,11 +841,6 @@ export function installCommitMessages(): () => void {
       return;
     }
     if (repoFor(s) !== repoFor(prev)) watchMessages(s);
-    // Amend is Git's: a root of another system selected turns it off, so a hidden checkbox
-    // cannot enable a commit with nothing chosen.
-    if ((s.repo !== prev.repo || s.kinds !== prev.kinds) && useCommit.getState().amend && vcsKindOf() !== "git") {
-      void setAmend(false);
-    }
     if (s.status !== prev.status) {
       syncAppliedCommit();
       syncChangelist();

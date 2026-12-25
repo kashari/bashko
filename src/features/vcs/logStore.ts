@@ -30,7 +30,6 @@ import {
   repoOf,
   tagLines,
   useVcs,
-  vcsKindOf,
 } from "./store";
 import { chooseLogCommit } from "./CommitChooser";
 import { presentLogGraph } from "./logPresentation";
@@ -777,13 +776,6 @@ export function installGitLog(): () => void {
       void reloadLog({ preserve: true });
     }
   });
-  // The MCP `set_git_log_filter` tool: one full value per filter, like the filter bar's chips.
-  const offLogFilter = onIdeEvent("vcsLogFilterChanged", (e) => {
-    if (e.root !== useVcs.getState().root) return;
-    if (e.branches) setLogBranches(e.branches);
-    // The Paths chip shows `paths` (with `path` as its single-path form); clear both.
-    if (e.paths) setLogFilters({ paths: e.paths, path: null });
-  });
   return () => {
     saveLogSession(useVcs.getState().root);
     cancelLogRequests();
@@ -792,7 +784,6 @@ export function installGitLog(): () => void {
     unsubscribeBookmarks();
     unsubscribeVcs();
     offMailmap();
-    offLogFilter();
     document.removeEventListener("focusin", trackFocus);
     setContext("vcsLogFocus", false);
   };
@@ -1856,7 +1847,7 @@ export async function revealCommit(id: string, repo = currentRepo(), tab = "log"
       state.selected === selected
     );
   };
-  const allowPrefix = vcsKindOf(repo) !== "subversion";
+  const allowPrefix = true;
   const find = () =>
     useGitLog
       .getState()

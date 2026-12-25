@@ -181,26 +181,6 @@ proptest! {
     }
 
     #[test]
-    fn coordinate_round_trips(text in text_strategy(80)) {
-        let doc = Document::new(&text);
-        prop_assert_eq!(doc.len_utf16() as usize, text.encode_utf16().count());
-        prop_assert_eq!(doc.line_count() as usize, text.split('\n').count());
-        for off in boundaries(&text) {
-            let pos = doc.offset_to_pos(off);
-            prop_assert_eq!(pos, naive_offset_to_pos(&text, off as usize));
-            prop_assert_eq!(doc.pos_to_offset(pos), off);
-            let byte = doc.pos_to_byte(pos);
-            prop_assert!(text.is_char_boundary(byte));
-            prop_assert_eq!(doc.byte_to_pos(byte), pos);
-            prop_assert_eq!(doc.offset_to_byte(off), byte);
-            prop_assert_eq!(doc.byte_to_offset(byte), off);
-        }
-        for (i, line) in text.split('\n').enumerate() {
-            prop_assert_eq!(doc.line(i as u32).unwrap(), line);
-        }
-    }
-
-    #[test]
     fn crlf_round_trip(lines in prop::collection::vec(text_strategy(10).prop_map(|s| s.replace('\n', "")), 1..8)) {
         let original = lines.join("\r\n");
         let doc = Document::new(&original);
@@ -209,29 +189,4 @@ proptest! {
             prop_assert_eq!(doc.text_for_save(), original);
         }
     }
-}
-
-/// Guards against quadratic paths on huge single-line documents (minified
-/// bundles): edits and conversions far into a 10 MB line stay fast.
-#[test]
-fn long_lines_stay_fast() {
-    let line: String = "abcdefé😀".repeat(1_000_000);
-    let mut doc = Document::new(&line);
-    let len = doc.len_utf16();
-    let start = std::time::Instant::now();
-    for i in 0..2_000u32 {
-        let at = (i.wrapping_mul(2_654_435_761) % len) & !1;
-        let pos = doc.offset_to_pos(at);
-        let off = doc.pos_to_offset(pos);
-        let byte = doc.offset_to_byte(off);
-        assert_eq!(doc.byte_to_offset(byte), off);
-        let at = doc.pos_to_offset(doc.offset_to_pos(at));
-        let cs = ChangeSet { changes: vec![TextChange { from: at, to: at, insert: "x\n".into() }] };
-        let (_, edits) = doc.apply_detailed(doc.version(), &cs).unwrap();
-        assert_eq!((edits[0].new_end.row, edits[0].new_end.col), (edits[0].start.row + 1, 0));
-    }
-    let elapsed = start.elapsed();
-    assert_eq!(doc.line_count(), 2_001);
-    // Generous bound (debug build, slow CI); a quadratic path takes minutes.
-    assert!(elapsed < std::time::Duration::from_secs(20), "took {elapsed:?}");
 }

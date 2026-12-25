@@ -341,14 +341,12 @@ describe("Vim engine", () => {
 
   it.each([
     ["gd", "navigate.declaration"],
-    ["gi", "navigate.implementation"],
+    ["gi", "navigate.nextError"],
   ])("ends the command after an <Action> mapping (%s)", async (lhs, id) => {
     const d = registerAction({ id, title: id, run: () => void ran.push(id) });
     const view = makeView();
     const cm = getCM(view)!;
-    applyRcCommands(
-      parseVimrc(`nnoremap gd <Action>(GotoDeclaration)\nnnoremap gi <Action>(GotoImplementation)`).commands,
-    );
+    applyRcCommands(parseVimrc(`nnoremap gd <Action>(GotoDeclaration)\nnnoremap gi <Action>(GotoNextError)`).commands);
     // Through keydown: the view plugin, not Vim.handleKey, keeps the typed keys in `status`.
     const press = (key: string) =>
       view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));

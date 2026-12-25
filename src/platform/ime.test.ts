@@ -9,7 +9,6 @@ beforeEach(() => {
   document.body.innerHTML = `
     <input id="field" />
     <textarea id="area"></textarea>
-    <div class="xterm"><textarea id="xterm"></textarea></div>
     <div id="editor" contenteditable="true"></div>
     <div id="cm" class="cm-content" contenteditable="true"></div>`;
   seen = [];
@@ -58,30 +57,24 @@ describe("installImeKeyGuard", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves xterm's textarea and contenteditable editors to their own IME handling", () => {
+  it("leaves contenteditable editors to their own IME handling", () => {
     const handler = vi.fn();
-    el("xterm").addEventListener("keydown", handler);
     el("editor").addEventListener("keydown", handler);
-    press("xterm", { key: "Enter", keyCode: 229 });
     press("editor", { key: "Enter", keyCode: 229 });
-    expect(handler).toHaveBeenCalledTimes(2);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("guards Windows CodeMirror commit keys and leaves active composition and normal Enter alone", () => {
     uninstall();
     uninstall = installImeKeyGuard(window, { windowsEditorCommits: true });
     const editor = vi.fn();
-    const terminal = vi.fn();
     el("cm").addEventListener("keydown", editor);
-    el("xterm").addEventListener("keydown", terminal);
 
     expect(press("cm", { key: "Enter", keyCode: 229 }).defaultPrevented).toBe(false);
     expect(editor).not.toHaveBeenCalled();
     press("cm", { key: "Enter", keyCode: 13 });
     press("cm", { key: "Process", isComposing: true, keyCode: 229 });
-    press("xterm", { key: "Enter", keyCode: 229 });
     expect(editor).toHaveBeenCalledTimes(2);
-    expect(terminal).toHaveBeenCalledOnce();
   });
 
   it("stops listening once uninstalled", () => {

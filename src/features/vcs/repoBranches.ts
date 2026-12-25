@@ -26,8 +26,6 @@ export interface RepoEntry {
   /** Current branch; `null` when HEAD is detached. */
   head: string | null;
   headCommit: string | null;
-  /** `false` for another system's root (a Subversion working copy): it has no Git branches to share. */
-  git?: boolean;
 }
 
 /**
@@ -334,7 +332,7 @@ export function buildMultiRepoRows({
 
   const groups: RepoRow[] = [];
   // Branches common to all repositories are Git's: a working copy's lines take no part.
-  const gitRepos = repos.filter((r) => r.git !== false);
+  const gitRepos = repos;
   if (sync && widgetShowsRepo(gitRepos))
     groups.push({
       type: "notice",

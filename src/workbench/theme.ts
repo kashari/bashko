@@ -44,13 +44,13 @@ export const useThemeOverride = create<{ theme: ThemeSetting | null }>(() => ({ 
 const media = () =>
   typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
 
-export function subscribeScheme(cb: () => void) {
+function subscribeScheme(cb: () => void) {
   const m = media();
   m?.addEventListener?.("change", cb);
   return () => m?.removeEventListener?.("change", cb);
 }
 
-export const prefersLight = () => !!media()?.matches;
+const prefersLight = () => !!media()?.matches;
 
 interface AppearanceLike {
   theme?: string;
@@ -64,7 +64,7 @@ interface AppearanceLike {
  * "Sync with OS" (legacy `theme = "system"`) the preferred light / dark theme
  * for the OS mode. A plugin theme (`plugin:<id>/<theme>`) is returned as is.
  */
-export function resolveThemeChoice(a: AppearanceLike | undefined, systemLight: boolean): ThemeChoiceId {
+function resolveThemeChoice(a: AppearanceLike | undefined, systemLight: boolean): ThemeChoiceId {
   const concrete = (v: string | undefined, d: "dark" | "light") => (isThemeChoiceId(v) ? v : d);
   if (a?.syncWithOs || a?.theme === "system")
     return systemLight ? concrete(a?.preferredLightTheme, "light") : concrete(a?.preferredDarkTheme, "dark");
@@ -260,11 +260,6 @@ export function previewTheme(id: ThemeChoiceId | null) {
 
 export async function toggleTheme() {
   await setTheme(currentTheme() === "dark" ? "light" : "dark");
-}
-
-/** The plugin named beside a contributed theme, unless the theme carries its name already. */
-export function originDetail(t: { label: string; origin?: string }): string | undefined {
-  return t.origin && t.origin !== t.label ? t.origin : undefined;
 }
 
 /**

@@ -25,7 +25,6 @@ vi.mock("@/workbench/contributions", async (original) => ({
   }),
 }));
 
-import { iconMarkup } from "@/ui";
 import { BranchWidget, useBranchesPopup } from "../BranchWidget";
 import { showSyncCommitsForCurrent, useSyncCommits } from "../SyncCommitsPopup";
 import { useVcs } from "../store";
@@ -49,12 +48,6 @@ const secondary: BranchInfo = {
   outgoing: { count: 2, remote: "fork", branch: "review", reference: "refs/remotes/fork/review" },
 };
 const result = (data: BranchInfo) => ({ status: "ok", data });
-/** What an icon draws inside its `<svg>`. */
-const drawingOf = (name: string) => {
-  const box = document.createElement("div");
-  box.innerHTML = iconMarkup(name) ?? "";
-  return box.querySelector("svg")!.innerHTML;
-};
 const activateFile = (path: string | null) => {
   act(() => {
     editor.path = path;
@@ -137,29 +130,5 @@ describe("Git toolbar repository", () => {
       branch: { upstream: "upstream/main", ahead: 5, behind: 2 },
     });
     expect(useVcs.getState().repo).toBe(primary);
-  });
-});
-
-describe("a non-Git working copy", () => {
-  it("shows its head label without commits, upstream or counts", async () => {
-    const wc = "/svn";
-    const trunk: BranchInfo = { head: "trunk", headCommit: null, upstream: null, ahead: 0, behind: 0, operation: null };
-    ipc.branchInfo.mockReset().mockResolvedValue(result(trunk));
-    useVcs.setState({
-      root: wc,
-      roots: [wc],
-      repo: wc,
-      kinds: { [wc]: "subversion" },
-      heads: { [wc]: { head: "trunk", headCommit: null, shallow: false } },
-      branch: trunk,
-      branchRoot: wc,
-    });
-    const { container } = render(<BranchWidget />);
-    expect(await screen.findByText("trunk")).toBeInTheDocument();
-    // Subversion's icon (a central repository with two working copies) before the label.
-    const icon = container.querySelector("[data-branches-widget] svg")!;
-    expect(icon.innerHTML).toBe(drawingOf("subversion"));
-    expect(screen.queryByText("No commits")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/incoming commits|outgoing commits/)).not.toBeInTheDocument();
   });
 });

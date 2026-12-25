@@ -49,7 +49,7 @@ export function narrowByImports<T>(
 }
 
 /** Like {@link narrowByImports}, but none when the imports and the package don't name any. */
-export function matchImports<T>(
+function matchImports<T>(
   fromText: string,
   name: string,
   candidates: readonly T[],

@@ -6,8 +6,6 @@
 //! physical host, so percentages reflect the headroom actually available to builds,
 //! language servers and coding agents.
 
-use std::time::{Duration, Instant};
-
 /// Raw cumulative CPU counters at one instant.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CpuCounters {
@@ -34,109 +32,6 @@ pub struct RawSystemCounters {
     pub memory_total_bytes: Option<u64>,
     pub net: Option<TransferCounters>,
     pub disk_io: Option<TransferCounters>,
-}
-
-/// Sampled host metrics with computed rates (`None` on the first sample).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct SystemRates {
-    /// Overall CPU utilization across all available cores (`0.0..=100.0`).
-    pub cpu_percent: Option<f32>,
-    pub cpu_cores: u32,
-    pub load_average: Option<[f32; 3]>,
-    pub memory_used_bytes: Option<u64>,
-    pub memory_total_bytes: Option<u64>,
-    pub net_rx_bytes_per_sec: Option<f64>,
-    pub net_tx_bytes_per_sec: Option<f64>,
-    pub disk_read_bytes_per_sec: Option<f64>,
-    pub disk_write_bytes_per_sec: Option<f64>,
-}
-
-/// Shorter gaps (multiple windows polling at once) reuse the previous rates
-/// instead of dividing over a few milliseconds.
-const MIN_SAMPLE_INTERVAL: Duration = Duration::from_millis(500);
-
-#[derive(Clone, Debug)]
-struct PrevSample {
-    at: Instant,
-    raw: RawSystemCounters,
-    rates: SystemRates,
-}
-
-/// Stateful sampler that turns cumulative OS counters into percentages and bytes/s.
-#[derive(Debug, Default)]
-pub struct SystemSampler {
-    prev: Option<PrevSample>,
-}
-
-impl SystemSampler {
-    pub fn sample(&mut self) -> SystemRates {
-        self.record(snapshot(), Instant::now())
-    }
-
-    pub fn record(&mut self, raw: RawSystemCounters, at: Instant) -> SystemRates {
-        if let Some(prev) = &self.prev
-            && at.saturating_duration_since(prev.at) < MIN_SAMPLE_INTERVAL
-        {
-            return SystemRates {
-                cpu_cores: raw.cpu_cores,
-                load_average: raw.load_average,
-                memory_used_bytes: raw.memory_used_bytes,
-                memory_total_bytes: raw.memory_total_bytes,
-                ..prev.rates
-            };
-        }
-
-        let elapsed = self.prev.as_ref().map(|p| at.saturating_duration_since(p.at).as_secs_f64()).filter(|&s| s > 0.0);
-
-        let cpu_percent = match (self.prev.as_ref().and_then(|p| p.raw.cpu), raw.cpu, elapsed) {
-            (
-                Some(CpuCounters::Ticks { busy: b0, total: t0 }),
-                Some(CpuCounters::Ticks { busy: b1, total: t1 }),
-                Some(_),
-            ) if b1 >= b0 && t1 > t0 => Some(((b1 - b0) as f64 / (t1 - t0) as f64 * 100.0).clamp(0.0, 100.0) as f32),
-            (
-                Some(CpuCounters::CgroupUsec { usage_usec: u0, .. }),
-                Some(CpuCounters::CgroupUsec { usage_usec: u1, cores }),
-                Some(secs),
-            ) if u1 >= u0 && cores > 0.0 => {
-                let wall_usec = secs * 1_000_000.0 * cores;
-                (wall_usec > 0.0).then(|| ((u1 - u0) as f64 / wall_usec * 100.0).clamp(0.0, 100.0) as f32)
-            }
-            _ => None,
-        };
-
-        let (net_rx_bytes_per_sec, net_tx_bytes_per_sec) =
-            transfer_rate(self.prev.as_ref().and_then(|p| p.raw.net), raw.net, elapsed);
-        let (disk_read_bytes_per_sec, disk_write_bytes_per_sec) =
-            transfer_rate(self.prev.as_ref().and_then(|p| p.raw.disk_io), raw.disk_io, elapsed);
-
-        let rates = SystemRates {
-            cpu_percent,
-            cpu_cores: raw.cpu_cores,
-            load_average: raw.load_average,
-            memory_used_bytes: raw.memory_used_bytes,
-            memory_total_bytes: raw.memory_total_bytes,
-            net_rx_bytes_per_sec,
-            net_tx_bytes_per_sec,
-            disk_read_bytes_per_sec,
-            disk_write_bytes_per_sec,
-        };
-        self.prev = Some(PrevSample { at, raw, rates });
-        rates
-    }
-}
-
-fn transfer_rate(
-    prev: Option<TransferCounters>,
-    curr: Option<TransferCounters>,
-    elapsed: Option<f64>,
-) -> (Option<f64>, Option<f64>) {
-    let (Some(p), Some(c), Some(secs)) = (prev, curr, elapsed) else {
-        return (None, None);
-    };
-    let rx = c.read_or_rx_bytes.checked_sub(p.read_or_rx_bytes).map(|d| d as f64 / secs);
-    let tx = c.write_or_tx_bytes.checked_sub(p.write_or_tx_bytes).map(|d| d as f64 / secs);
-    (rx, tx)
 }
 
 /// Captures raw OS counters right now.
@@ -631,7 +526,6 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
 
     #[test]
     fn parses_linux_proc_and_cgroup_counters() {
@@ -689,60 +583,6 @@ Inter-|   Receive                                                |  Transmit
             linux_parse::cgroup_io_stat(io_stat),
             Some(TransferCounters { read_or_rx_bytes: 10752, write_or_tx_bytes: 21504 })
         );
-    }
-
-    #[test]
-    fn sampler_computes_rates_and_throttles_burst_polls() {
-        let mut sampler = SystemSampler::default();
-        let t0 = Instant::now();
-        let first = sampler.record(
-            RawSystemCounters {
-                cpu: Some(CpuCounters::Ticks { busy: 100, total: 1000 }),
-                cpu_cores: 8,
-                load_average: Some([1.0, 0.5, 0.25]),
-                memory_used_bytes: Some(4 << 30),
-                memory_total_bytes: Some(16 << 30),
-                net: Some(TransferCounters { read_or_rx_bytes: 1_000, write_or_tx_bytes: 2_000 }),
-                disk_io: Some(TransferCounters { read_or_rx_bytes: 4_000, write_or_tx_bytes: 8_000 }),
-            },
-            t0,
-        );
-        assert_eq!(first.cpu_percent, None);
-        assert_eq!(first.net_rx_bytes_per_sec, None);
-
-        let second = sampler.record(
-            RawSystemCounters {
-                cpu: Some(CpuCounters::Ticks { busy: 350, total: 2000 }),
-                cpu_cores: 8,
-                load_average: Some([1.5, 0.75, 0.3]),
-                memory_used_bytes: Some(6 << 30),
-                memory_total_bytes: Some(16 << 30),
-                net: Some(TransferCounters { read_or_rx_bytes: 21_000, write_or_tx_bytes: 12_000 }),
-                disk_io: Some(TransferCounters { read_or_rx_bytes: 104_000, write_or_tx_bytes: 48_000 }),
-            },
-            t0 + Duration::from_secs(2),
-        );
-        assert_eq!(second.cpu_percent, Some(25.0));
-        assert_eq!(second.net_rx_bytes_per_sec, Some(10_000.0));
-        assert_eq!(second.net_tx_bytes_per_sec, Some(5_000.0));
-        assert_eq!(second.disk_read_bytes_per_sec, Some(50_000.0));
-        assert_eq!(second.disk_write_bytes_per_sec, Some(20_000.0));
-
-        // A second window polling 100 ms later reuses the rate window rather than dividing over 100 ms.
-        let burst = sampler.record(
-            RawSystemCounters {
-                cpu: Some(CpuCounters::Ticks { busy: 360, total: 2020 }),
-                cpu_cores: 8,
-                load_average: Some([1.6, 0.75, 0.3]),
-                memory_used_bytes: Some(7 << 30),
-                memory_total_bytes: Some(16 << 30),
-                net: Some(TransferCounters { read_or_rx_bytes: 21_500, write_or_tx_bytes: 12_100 }),
-                disk_io: Some(TransferCounters { read_or_rx_bytes: 104_000, write_or_tx_bytes: 48_000 }),
-            },
-            t0 + Duration::from_millis(2100),
-        );
-        assert_eq!(burst.cpu_percent, Some(25.0));
-        assert_eq!(burst.memory_used_bytes, Some(7 << 30));
     }
 
     #[test]

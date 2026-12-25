@@ -46,7 +46,7 @@ mod native {
     }
 
     fn file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
-        ide_host::data_dirs::config_dir(&app.config().identifier).ok().map(|dir| dir.join(FILE))
+        bashko_host::data_dirs::config_dir(&app.config().identifier).ok().map(|dir| dir.join(FILE))
     }
 
     fn saved<R: Runtime>(app: &AppHandle<R>) -> Option<Display> {

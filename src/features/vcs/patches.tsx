@@ -15,7 +15,7 @@ import type {
   ShelvedChangeList,
   StagingPatchEntry,
 } from "@/bindings";
-import { canRevealInFileManager, fileManagerName, revealInFileManager } from "@/platform/fileManager";
+import { fileManagerName, revealInFileManager } from "@/platform/fileManager";
 import { ENCODING_CHOICES, editorPrefs } from "@/platform/editorSettings";
 import { call, commands, onIdeEvent } from "@/platform/ipc";
 import { ipcPath, isSameOrInside } from "@/platform/paths";
@@ -232,7 +232,7 @@ function patchSavedBody(): string {
 /** Settings › Version Control › Confirmation › When patch is created: ask / no / show in the file manager. */
 async function afterPatchSaved(path: string) {
   const mode = workflowSettings().vcs.confirmation.onPatchCreated;
-  if (mode === "no" || !canRevealInFileManager()) return;
+  if (mode === "no") return;
   if (mode === "ask") {
     const r = await ask({
       title: "Create Patch",

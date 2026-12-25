@@ -21,20 +21,14 @@ import { useVcs } from "../store";
 
 afterEach(() => {
   fileAt.mockReset();
-  useVcs.setState({ roots: [], kinds: {}, repo: null });
+  useVcs.setState({ roots: [], repo: null });
 });
 
 // Issue #7433: the row of a working copy's folder (its properties changed) compared nothing on
 // the working side, as a folder has no text on disk.
 describe("the working side of a folder", () => {
-  it("is the folder's properties in a Subversion working copy", async () => {
-    useVcs.setState({ roots: ["/p/boot"], kinds: { "/p/boot": "subversion" }, repo: "/p/boot" });
-    expect(await readDiffSide("/p/boot", { type: "worktree" })).toBe("svn:ignore = target\n");
-    expect(fileAt).toHaveBeenCalledExactlyOnceWith("/p/boot", "WT");
-  });
-
   it("stays unreadable in a Git repository", async () => {
-    useVcs.setState({ roots: ["/p/app"], kinds: { "/p/app": "git" }, repo: "/p/app" });
+    useVcs.setState({ roots: ["/p/app"], repo: "/p/app" });
     expect(await readDiffSide("/p/app/src", { type: "worktree" })).toBeNull();
     expect(fileAt).not.toHaveBeenCalled();
   });

@@ -14,7 +14,7 @@ tauri-build = { version = "2.8", features = [] }
 dunce.workspace = true
 
 [dependencies]
-tauri = { version = "2.13", features = ["image-png", "tray-icon"] }
+tauri = { version = "2.13", features = ["image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
@@ -28,63 +28,32 @@ specta.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 base64.workspace = true
-percent-encoding = "2"
 tokio.workspace = true
-reqwest.workspace = true
 parking_lot.workspace = true
-blake3.workspace = true
-flate2.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 dirs.workspace = true
 
 ide-core.workspace = true
 ide-cli.workspace = true
-dunce.workspace = true
 ide-clipboard.workspace = true
 ide-drag-out.workspace = true
 ide-fonts.workspace = true
 ide-vfs.workspace = true
 ide-workspace.workspace = true
 ide-language.workspace = true
-ide-dap.workspace = true
 ide-vcs.workspace = true
-ide-terminal.workspace = true
-ide-run.workspace = true
-ide-sdk.workspace = true
-ide-profiler.workspace = true
-ide-http.workspace = true
-ide-agent.workspace = true
-ide-db.workspace = true
-ide-web.workspace = true
-ide-ssh.workspace = true
-ide-remote.workspace = true
-ide-host.workspace = true
+bashko-host.workspace = true
 ide-command.workspace = true
-ide-mcp.workspace = true
-ide-jsonrpc.workspace = true
-ide-pair.workspace = true
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
-whoami = { version = "2", default-features = false, features = ["std"] }
-ide-tools = { path = "../crates/ide-tools" }
-ide-plugin = { path = "../crates/ide-plugin" }
-ide-extension = { path = "../crates/ide-extension" }
-ide-docker = { path = "../crates/ide-docker" }
-ide-android = { path = "../crates/ide-android" }
 
 # The app icon is written to a temporary file before it replaces the current one.
 tempfile.workspace = true
-# Unpacks the embedded (Brotli-compressed) frontend for the web IDE server.
-brotli-decompressor = "6"
 
 [dev-dependencies]
-ide-pair = { workspace = true, features = ["testing"] }
-brotli = "9"
+flate2.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
-# Plugin secrets in the login keychain.
-security-framework = "3.7"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSAnimationContext", "NSApplication", "NSBitmapImageRep", "NSButton", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSTextCheckingClient", "NSTitlebarAccessoryViewController", "NSToolbar", "NSView", "NSViewController", "NSWindow", "NSWindowTabGroup", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSGeometry", "NSLocale", "NSNotification", "NSOperation", "NSString"] }

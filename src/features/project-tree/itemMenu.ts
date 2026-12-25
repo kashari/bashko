@@ -5,7 +5,6 @@
 import { useProject } from "@/platform/project";
 import type { MenuItem } from "@/ui";
 import { prepareMenuGroups } from "@/workbench/contributions";
-import { prepareLibraryTargets } from "./addLibrary";
 import { contextMenuItems, projectViewMenuGroupContext } from "./contextMenu";
 import type { ProjectNode } from "./model";
 import { selectModel, useProjectTree } from "./store";
@@ -39,6 +38,6 @@ export async function projectItemMenuItems(
   const node = nodeForPath(path, dir);
   const contributionContext = projectViewMenuGroupContext([node]);
   // Contributed groups and library folders may read the filesystem first, as in the tree.
-  await Promise.all([prepareMenuGroups("projectView", contributionContext), prepareLibraryTargets([node])]);
+  await Promise.all([prepareMenuGroups("projectView", contributionContext)]);
   return contextMenuItems([node], at, { outsideTree: true, contributionContext });
 }

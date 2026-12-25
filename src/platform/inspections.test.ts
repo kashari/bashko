@@ -1,14 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Diagnostic } from "@/bindings";
 import {
-  activeProfileId,
   applyProfile,
   applyProfileMixed,
   effectiveProfileId,
   isTypoStyled,
-  inspectionProfile,
   producerInspectionId,
-  subscribeInspectionProfile,
   validateInspections,
 } from "./inspections";
 import { useProject } from "./project";
@@ -75,23 +72,6 @@ describe("inspection profiles", () => {
       diag("b", "warning", "ty"),
     ]);
     expect(out.map((d) => d.code)).toEqual(["b"]);
-  });
-
-  it("follows the project's choice of profile and notifies on content changes", () => {
-    const calls: number[] = [];
-    const off = subscribeInspectionProfile(() => calls.push(1));
-    const settings = {
-      inspections: { profile: "project", default: { a: { enabled: false } }, project: { b: { enabled: false } } },
-    };
-    useProject.setState({ settings: settings as never });
-    expect(activeProfileId()).toBe("default");
-    expect(inspectionProfile()).toEqual({ a: { enabled: false } });
-    useProject.setState({ project: { root: "/p" } as never });
-    expect(activeProfileId()).toBe("project");
-    expect(inspectionProfile()).toEqual({ b: { enabled: false } });
-    useProject.setState({ settings: JSON.parse(JSON.stringify(settings)) });
-    off();
-    expect(calls.length).toBe(2);
   });
 
   it("gives the Typo inspection its default level and marks typo-level diagnostics", () => {

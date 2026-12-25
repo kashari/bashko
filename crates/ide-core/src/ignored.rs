@@ -16,7 +16,7 @@ pub fn inside_git_repo(dir: &Path) -> bool {
 
 /// IDEA's default list, plus `.jj`, rope's `.ropeproject` (pylsp-rope creates it in the
 /// project root) and the Windows shell files.
-pub const DEFAULT_IGNORED_NAMES: &[&str] = &[
+pub(crate) const DEFAULT_IGNORED_NAMES: &[&str] = &[
     "*.pyc",
     "*.pyo",
     "*.rbc",

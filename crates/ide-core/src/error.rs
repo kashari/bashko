@@ -120,20 +120,6 @@ impl IdeError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self { kind, message: message.into(), data: None }
     }
-    pub fn with_tool(mut self, tool: impl Into<String>) -> Self {
-        if self.data.is_none() {
-            self.data = Some(ErrorData::Tool { tool: tool.into(), missing: false });
-        }
-        self
-    }
-    pub fn missing_tool(tool: impl Into<String>) -> Self {
-        let tool = tool.into();
-        Self {
-            kind: ErrorKind::NotFound,
-            message: format!("{tool} is not installed"),
-            data: Some(ErrorData::Tool { tool, missing: true }),
-        }
-    }
     pub fn not_found(m: impl Into<String>) -> Self {
         Self::new(ErrorKind::NotFound, m)
     }
@@ -168,18 +154,6 @@ impl From<std::io::Error> for IdeError {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn tool_errors_round_trip_without_changing_diagnostics() {
-        let message = "[error] file.css: Unexpected token\n  1 | }\n";
-        let error = IdeError::invalid(message).with_tool("prettier");
-        let decoded: IdeError = serde_json::from_str(&serde_json::to_string(&error).unwrap()).unwrap();
-        assert_eq!(decoded.message, message);
-        assert_eq!(decoded.data, Some(ErrorData::Tool { tool: "prettier".into(), missing: false }));
-        let missing = IdeError::missing_tool("prettier").with_tool("prettier");
-        assert_eq!(missing.kind, ErrorKind::NotFound);
-        assert_eq!(missing.data, Some(ErrorData::Tool { tool: "prettier".into(), missing: true }));
-    }
 
     #[test]
     fn legacy_errors_need_no_data() {

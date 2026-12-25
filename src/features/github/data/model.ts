@@ -237,9 +237,6 @@ export function unresolvedThreadsCount(pr: Pick<GHPullRequestShort, "reviewThrea
 
 /** Registry `github.last.seen.state.margin.millis`. */
 const LAST_SEEN_MARGIN_MS = 5000;
-/** Registry `github.clear.last.seen.state.days`. */
-export const CLEAR_LAST_SEEN_AFTER_DAYS = 14;
-
 /**
  * Whether `pr` counts as seen by `user`: always, unless the user wrote it or their review
  * is requested; then when it was last seen (ms, stored locally) no earlier than its update.

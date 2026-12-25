@@ -68,22 +68,8 @@ export async function attachDocument(
   model.attach(target);
   let released = false;
   let cancelBlurSave: (() => void) | undefined;
-  let detachHistory: (() => void) | null = null;
-  const historyTarget = {
-    path,
-    state: () => (target.view?.state ?? target.storedState)!,
-    dispatch: (tr: Transaction) => {
-      if (target.view) target.view.dispatch(tr);
-      else target.storedState = tr.state;
-    },
-  };
-
   const plugin = ViewPlugin.define((view) => {
     target.view = view;
-    let destroyed = false;
-    queueMicrotask(() => {
-      if (!destroyed && !detachHistory) detachHistory = model.manager.workspaceHistory.attach(historyTarget);
-    });
     const handle: TextEditorHandle = { view, ctx: model.ctx() };
     _addEditor(handle);
     // The model may have moved on between `text()` and the view's creation.
@@ -98,12 +84,7 @@ export async function attachDocument(
       });
     return {
       destroy() {
-        destroyed = true;
         cancelBlurSave?.();
-        if (!options.sharedHistory) {
-          detachHistory?.();
-          detachHistory = null;
-        }
         _removeEditor(handle);
         if (target.view === view) {
           target.storedState = view.state;
@@ -209,7 +190,6 @@ export async function attachDocument(
               : null,
           )
         : [],
-      model.manager.workspaceHistory.extension(historyTarget),
       plugin,
       documentSynced.of(() => model.sync.whenIdle()),
       EditorView.updateListener.of((u) => {
@@ -242,8 +222,6 @@ export async function attachDocument(
       if (released) return;
       released = true;
       cancelBlurSave?.();
-      detachHistory?.();
-      detachHistory = null;
       target.view = null;
       target.storedState = null;
       target.listeners.clear();

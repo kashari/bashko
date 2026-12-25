@@ -5,7 +5,6 @@ const ask = vi.hoisted(() => vi.fn());
 const listen = vi.hoisted(() => vi.fn(async (_event: string, _handler: (e: unknown) => void) => () => {}));
 const windowOpenProject = vi.hoisted(() => vi.fn());
 const windowOpenRemote = vi.hoisted(() => vi.fn());
-const connectRemote = vi.hoisted(() => vi.fn(async () => {}));
 const openProject = vi.hoisted(() => vi.fn());
 const wslResolve = vi.hoisted(() => vi.fn(async (_path: string): Promise<unknown> => null));
 
@@ -17,10 +16,6 @@ vi.mock("@/workbench/messages", () => ({ ask, confirm: vi.fn() }));
 vi.mock("@/workbench/contributions", async (original) => ({
   ...(await original<typeof import("@/workbench/contributions")>()),
   notifications: () => ({ notify, expire: vi.fn() }),
-}));
-vi.mock("@/platform/remote", async (original) => ({
-  ...(await original<typeof import("@/platform/remote")>()),
-  connectRemote,
 }));
 vi.mock("@/platform/project", async (original) => ({
   ...(await original<typeof import("@/platform/project")>()),
@@ -40,7 +35,6 @@ import { windowActions } from "@/features/app/windows";
 import { registerActions } from "@/platform/actions";
 import { emitLocalIdeEvent } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
-import { useRemote } from "@/platform/remote";
 import { CLONED, installCloneFinishedEvents, installCloneHandoff } from "../clone";
 
 const DEST = "/work/cloned";
@@ -70,7 +64,6 @@ afterEach(() => {
   disposers.forEach((dispose) => dispose());
   vi.clearAllMocks();
   vi.unstubAllEnvs();
-  useRemote.setState({ session: null });
 });
 
 /** A background clone finishes and the user picks Open on its notification. */
@@ -79,7 +72,6 @@ function openFromNotification(dest = DEST) {
     type: "cloneFinished",
     request: 1,
     dest,
-    vcs: "subversion",
     error: null,
     cancelled: false,
   } as never);
@@ -155,34 +147,5 @@ describe("opening what was cloned", () => {
     await settle();
     const after = notify.mock.calls.slice(1).map(([n]) => n.title);
     expect(after).toEqual(["Cloned, but the project could not be opened"]);
-  });
-
-  it.each([
-    ["new", true],
-    ["same", false],
-  ] as const)("opens a clone on a remote host there, never as a local folder (%s)", async (policy, newWindow) => {
-    const target = { kind: "ssh", host: "build" };
-    setUp(policy);
-    useRemote.setState({ session: { target, commands: [] } as never });
-    openFromNotification();
-    await settle();
-    expect(windowOpenRemote).toHaveBeenLastCalledWith(target, DEST, newWindow, false);
-    expect(windowOpenProject).not.toHaveBeenCalled();
-    expect(openProject).not.toHaveBeenCalled();
-    expect(connectRemote).toHaveBeenCalledTimes(newWindow ? 0 : 1);
-  });
-
-  it("opens a clone into a WSL distro's share as that distro's project, by its Linux path (#12013)", async () => {
-    const wsl = { kind: "wsl", distro: "Ubuntu" };
-    const share = "\\\\wsl.localhost\\Ubuntu\\home\\me\\app";
-    wslResolve.mockImplementation(async (path: string) =>
-      path === share ? { target: wsl, path: "/home/me/app" } : null,
-    );
-    setUp("new");
-    useRemote.setState({ session: { target: wsl, commands: [] } as never });
-    openFromNotification(share);
-    await settle();
-    expect(windowOpenRemote).toHaveBeenLastCalledWith(wsl, "/home/me/app", true, false);
-    expect(windowOpenProject).not.toHaveBeenCalled();
   });
 });

@@ -20,32 +20,31 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use archive::{
-    ARCHIVE_EXTENSIONS, archive_entry_path, archive_file_names, archive_root, is_archive_file, is_archive_path,
-    read_archive_dir, read_archive_entry, split_archive_path,
-};
+pub use archive::{archive_entry_path, is_archive_file, is_archive_path};
+pub(crate) use archive::{read_archive_dir, read_archive_entry, split_archive_path};
 pub use bytes::{
-    ByteRange, FileProbe, MAX_IMAGE_SIZE, MAX_RANGE_LEN, base64, content_path_allowed, image_mime, on_local_drive,
-    probe, read_data_url, read_image_head, read_range, same_share,
+    ByteRange, FileProbe, MAX_IMAGE_SIZE, base64, content_path_allowed, image_mime, on_local_drive, probe,
+    read_data_url, read_range, same_share,
 };
 pub use compare::{
-    DirectoryCompareEntry, DirectoryCompareMode, DirectoryCompareProgress, DirectoryCompareStatus, DirectorySyncAction,
-    DirectorySyncFailure, DirectorySyncOperation, DirectorySyncProgress, compare_directories, copy_merge,
-    is_archive_comparison_root,
+    DirectoryCompareEntry, DirectoryCompareMode, DirectoryCompareProgress, DirectorySyncAction, DirectorySyncFailure,
+    DirectorySyncOperation, DirectorySyncProgress, compare_directories, copy_merge, is_archive_comparison_root,
 };
-pub use decode_stream::{DecodedReader, decode_stream};
+pub use decode_stream::decode_stream;
+pub(crate) use encoding::MAX_OPEN_SIZE;
 use encoding::SNIFF_LEN;
 pub use encoding::{
-    Fallback, LARGE_FILE_THRESHOLD, MAX_OPEN_SIZE, READ_ONLY_THRESHOLD, decode_properties_escapes, encode,
-    encode_properties_ascii, save_file, save_file_strict, save_properties_text, sync, sync_file, write_atomic,
-    write_atomic_private, write_atomic_strict, write_atomic_unsynced,
+    Fallback, READ_ONLY_THRESHOLD, decode_properties_escapes, encode, encode_properties_ascii, save_file,
+    save_properties_text, sync, sync_file, write_atomic, write_atomic_private, write_atomic_strict,
+    write_atomic_unsynced,
 };
 pub use packages::find_package_dir;
 pub use private::create_private_dir;
-pub use rules::{ExcludeMatcher, GitignoreStack};
+pub use rules::ExcludeMatcher;
 #[cfg(windows)]
 pub use watch::RecursiveWatchSet;
-pub use watch::{WatchMode, WatchScope, Watcher};
+pub(crate) use watch::WatchScope;
+pub use watch::{WatchMode, Watcher};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -85,7 +84,7 @@ pub fn mtime_ms(meta: &fs::Metadata) -> f64 {
 }
 
 /// Case-insensitive natural ordering: `file2 < file10`, `a < B`.
-pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
     // The unread tails: every step borrows from the names, so sorting a folder does not allocate here.
     let (mut x, mut y) = (a, b);
     loop {
@@ -272,11 +271,6 @@ pub fn load_text(path: &Path) -> IdeResult<LoadedText> {
     encoding::load_text(path)
 }
 
-/// Loads a regular file with editor decoding, bounding both disk and decoded bytes.
-pub fn load_text_bounded(path: &Path, fallback: Option<Fallback<'_>>, max_bytes: usize) -> IdeResult<LoadedText> {
-    encoding::load_text_bounded(path, fallback, max_bytes)
-}
-
 /// Like [`load_text`], but text that is neither valid UTF-8 nor marked by a BOM
 /// is decoded as `fallback` (the configured encoding) instead of guessed, and
 /// plain ASCII text is labelled with it when `fallback.ascii` is set.
@@ -374,7 +368,7 @@ pub fn walk_files(root: &Path, excludes: &[String], visit: impl Fn(&Path) + Send
 }
 
 /// [`walk_files`] for the folder `dir` of the project `root`; nothing when `dir` is excluded.
-pub fn walk_files_below(root: &Path, dir: &Path, excludes: &[String], visit: impl Fn(&Path) + Send + Sync) {
+pub(crate) fn walk_files_below(root: &Path, dir: &Path, excludes: &[String], visit: impl Fn(&Path) + Send + Sync) {
     let excludes = Arc::new(ExcludeMatcher::new(excludes));
     if dir.strip_prefix(root).is_ok_and(|rel| !rel.as_os_str().is_empty() && excludes.is_excluded(rel)) {
         return;
@@ -462,7 +456,7 @@ impl PathChanges {
 /// Whether `rel` (relative to a project folder) is in a folder build tools write generated
 /// sources to: Maven's `generated-sources` / `generated-test-sources` and Gradle's
 /// `build/generated`.
-pub fn is_generated_source(rel: &Path) -> bool {
+pub(crate) fn is_generated_source(rel: &Path) -> bool {
     let parts: Vec<_> = rel.components().map(|c| c.as_os_str()).collect();
     parts.iter().any(|p| *p == "generated-sources" || *p == "generated-test-sources")
         || parts.windows(2).any(|w| w[0] == "build" && w[1] == "generated")

@@ -120,7 +120,6 @@ describe("Commit message file-name completion (#10539)", () => {
       root: "/p",
       repo: "/p",
       roots: ["/p"],
-      kinds: { "/p": "git" },
       status: FILES,
     });
     useCommit.setState({ message: "", amend: false, amendPreview: null, author: "", checks: new Map() });

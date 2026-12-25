@@ -23,7 +23,6 @@ import {
   docLinkHandler,
   docStep,
   editDocSource,
-  linkSignatureTypes,
   moveDocPopupToWindow,
   prepareDocSignature,
   type DocHistory,
@@ -232,7 +231,6 @@ export function DocView({ host, history, themeClasses }: { host: DocHost; histor
           className={clsx(styles.docBody, selectableText)}
           build={() => {
             const dom = renderMarkup(entry.markup, entry.language, docLinkHandler(host), prepareDocSignature);
-            linkSignatureTypes(dom, host, entry);
             return dom;
           }}
         />

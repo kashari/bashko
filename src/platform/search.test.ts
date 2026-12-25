@@ -102,7 +102,7 @@ describe("shared search pieces", () => {
   });
 
   it("keeps Gradle modules after a sync", () => {
-    // Root shapes ide-host `with_gradle_roots` writes for a synced multi-module build,
+    // Root shapes for a synced multi-module build,
     // including included builds outside the project root.
     const synced = projectModules(
       [

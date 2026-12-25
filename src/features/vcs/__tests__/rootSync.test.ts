@@ -73,7 +73,7 @@ describe("installRootSync", () => {
       status: "ok",
       data: root === "/p" ? info("main", "origin/main", 1, 0) : info("dev", null),
     }));
-    useVcs.setState({ available: true, roots: ["/p", "/p/lib"], kinds: {}, status: [] });
+    useVcs.setState({ available: true, roots: ["/p", "/p/lib"], status: [] });
   });
 
   afterEach(() => {
@@ -104,20 +104,6 @@ describe("installRootSync", () => {
     await settle();
     expect(ipc.branchInfo).not.toHaveBeenCalled();
     expect(getFileDecoration("/p")?.suffix).toBeUndefined();
-  });
-
-  it("counts and decorates only Git roots in mixed projects", async () => {
-    useVcs.setState({ kinds: { "/p/lib": "subversion" } });
-    dispose = installRootSync();
-    await settle();
-    expect(ipc.branchInfo).not.toHaveBeenCalled();
-    useVcs.setState({ roots: ["/p", "/p/lib", "/p/web"] });
-    await vi.waitFor(() => expect(getFileDecoration("/p/web")?.suffix?.[0]?.text).toBe("dev"));
-    expect(ipc.branchInfo.mock.calls).toEqual([["/p"], ["/p/web"]]);
-    expect(getFileDecoration("/p/lib")?.suffix).toBeUndefined();
-    useVcs.setState({ kinds: { "/p/lib": "subversion", "/p/web": "perforce" } });
-    expect(getFileDecoration("/p")?.suffix).toBeUndefined();
-    expect(getFileDecoration("/p/web")?.suffix).toBeUndefined();
   });
 
   it("clears immediately when switched off during a pending read", async () => {
@@ -352,7 +338,7 @@ describe("detailed Project view suffix", () => {
       status: "ok",
       data: root === "/p" ? info("main", "origin/main", 1, 0) : info("dev", null),
     }));
-    useVcs.setState({ available: true, roots: ["/p", "/p/lib"], kinds: {}, status: [] });
+    useVcs.setState({ available: true, roots: ["/p", "/p/lib"], status: [] });
   });
 
   afterEach(() => {
@@ -421,23 +407,6 @@ describe("detailed Project view suffix", () => {
     useVcs.setState({ status: [] });
     await vi.waitFor(() => expect(getFileDecoration("/p")?.suffix?.at(-1)?.text).toBe("∅"));
     expect(ipc.branchInfo).toHaveBeenCalledTimes(2);
-  });
-
-  it("does not count nested non-Git changes against a parent Git root", async () => {
-    both(true);
-    const nested = [file("/p/svn/a.ts", "modified"), file("/p/lib/p4/b.ts", "added")];
-    useVcs.setState({
-      roots: ["/p", "/p/lib", "/p/svn", "/p/lib/p4"],
-      kinds: { "/p/svn": "subversion", "/p/lib/p4": "perforce" },
-      status: nested,
-    });
-    dispose = installRootSync();
-    const marker = (path: string) => getFileDecoration(path)?.suffix?.at(-1)?.text;
-    await vi.waitFor(() => expect(marker("/p")).toBeDefined());
-    expect([marker("/p"), marker("/p/lib")]).toEqual(["∅", "∅"]);
-    useVcs.setState({ status: [...nested, file("/p/lib/main.ts", "modified")] });
-    expect([marker("/p"), marker("/p/lib")]).toEqual(["∅", "1 Δ"]);
-    expect(ipc.branchInfo.mock.calls).toEqual([["/p"], ["/p/lib"]]);
   });
 
   it("shows incoming commits and the fetch mark", async () => {

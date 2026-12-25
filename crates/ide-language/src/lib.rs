@@ -8,33 +8,15 @@ use ide_core::{LanguageId, Range, SymbolKind};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-
-/// Pinned Compose Specification JSON Schema URL associated with `yaml-language-server`.
-pub const COMPOSE_SCHEMA_URL: &str =
-    "https://raw.githubusercontent.com/compose-spec/compose-go/v2.16.2/schema/compose-spec.json";
 
 mod markers;
-pub mod plugin_point;
 mod registry;
-pub mod shader_languages;
 mod syntax;
-pub mod ui_toolkit;
-pub mod unity_asmdef;
-pub use markers::{arduino_sketch_root, is_arduino_sketch_dir, marked_root, project_spelling};
-pub use plugin_point::{PluginLanguages, ServerDecl, parse_server_declaration};
-pub use registry::{FileTypes, LanguageRegistry, wildcard_match};
+pub use markers::{marked_root, project_spelling};
+pub use registry::{FileTypes, LanguageRegistry};
 pub use syntax::{
-    CSS_CLASS, CSS_ID, CSS_VARIABLE, ClassBases, ConfigurationKey, ExternalFold, ExternalSymbol, ExternalSyntax,
-    ExternalToken, FileReference, Literal, LiteralKind, MAX_CACHED_TREES, MAX_PARSE_BYTES, ParsedTree, SpellingKind,
-    SpellingRegion, Syntax, SyntaxCache, SyntaxCacheStats, SyntaxHighlightKind, SyntaxHighlights, TreeError,
-    VueComponentImport, VueRefAccess, VueRefElement, WebReference, WebReferenceKind, merge_flavors, merge_impl_traits,
-    merge_kinds, merge_visibility, set_external_syntax, shift_pos, shift_range,
-};
-pub use syntax::{
-    MethodBody, PhpAlignment, PytestFixture, PytestFixtureSlot, PytestFixtureUse, PytestFixtureUseKind, PytestImport,
-    PytestModule, PythonClassFacts, PythonFacts, PythonMethodFacts, PythonSuppression, bundler_aliases,
-    resolve_fixture, visible_fixtures,
+    CSS_CLASS, ConfigurationKey, Literal, LiteralKind, MAX_PARSE_BYTES, ParsedTree, Syntax, SyntaxCache,
+    SyntaxHighlights, TreeError, merge_flavors, merge_impl_traits, merge_kinds, merge_visibility, shift_range,
 };
 
 /// Parsed form of `languages/<id>.toml`. Backend-only; the UI gets [`LanguageInfo`].
@@ -70,17 +52,8 @@ pub struct LanguageConfig {
     pub framework_files: Vec<FrameworkFiles>,
     #[serde(default)]
     pub tree_sitter: Option<String>,
-    /// Also highlight the languages embedded in a file (the grammar's `injections.scm`), such as
-    /// the SQL of a `<cfquery>`. Off unless the language was checked with it.
-    #[serde(default)]
-    pub injections: bool,
     #[serde(default)]
     pub language_servers: Vec<LanguageServerConfig>,
-    #[serde(default)]
-    pub debugger: Option<DebuggerConfig>,
-    /// External formatter used when no language server can format, or selected in settings.
-    #[serde(default)]
-    pub formatter: Option<FormatterConfig>,
     /// Content of a new scratch file; `$END$` marks where the caret goes.
     #[serde(default)]
     pub scratch_template: Option<String>,
@@ -114,41 +87,6 @@ pub struct EditingRules {
     pub indentation_based: bool,
 }
 
-impl EditingRules {
-    const MAX_ENTRIES: usize = 16;
-    const MAX_ENTRY: usize = 8;
-
-    /// The definition's `[editing]` lists: 1–8 characters each, no whitespace, at most 16.
-    pub fn validate(&self) -> Result<(), String> {
-        for (key, list) in [
-            ("indent-after", &self.indent_after),
-            ("dedent-after", &self.dedent_after),
-            ("pairs", &self.pairs),
-            ("string-prefixes", &self.string_prefixes),
-        ] {
-            if list.len() > Self::MAX_ENTRIES {
-                return Err(format!("editing.{key}: at most {} entries", Self::MAX_ENTRIES));
-            }
-            if let Some(bad) = list
-                .iter()
-                .find(|e| e.is_empty() || e.chars().count() > Self::MAX_ENTRY || e.chars().any(char::is_whitespace))
-            {
-                return Err(format!(
-                    "editing.{key}: {bad:?} must be 1–{} characters without whitespace",
-                    Self::MAX_ENTRY
-                ));
-            }
-        }
-        if let Some(bad) = self.dedent_after.iter().find(|w| !w.chars().all(|c| c.is_alphanumeric() || c == '_')) {
-            return Err(format!("editing.dedent-after: {bad:?} is not a word"));
-        }
-        if let Some(bad) = self.string_prefixes.iter().find(|w| !w.chars().all(char::is_alphanumeric)) {
-            return Err(format!("editing.string-prefixes: {bad:?} must be letters or digits"));
-        }
-        Ok(())
-    }
-}
-
 /// `[rainbow-brackets]` of a language definition: node names of its editor (Lezer)
 /// grammar, so angle brackets are coloured only where the syntax tree says they
 /// delimit something, never in comparisons or shifts.
@@ -159,16 +97,6 @@ pub struct RainbowBracketNodes {
     pub angle: Vec<String>,
     /// Markup tags (`<a>`, `</a>`, `<a/>`); an element's start and end tags pair up.
     pub tags: Vec<String>,
-}
-
-/// An external formatting tool and its language-specific parser.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct FormatterConfig {
-    pub tool: String,
-    pub parser: String,
-    #[serde(default)]
-    pub range: bool,
 }
 
 /// A CodeMirror mode for the files of a framework's projects.
@@ -331,72 +259,6 @@ pub struct LanguageServerConfig {
     /// in its place (TypeScript 7's own `tsc --lsp` for vtsls).
     #[serde(skip)]
     pub display_name: Option<String>,
-    /// Set on plugin languages: start exactly this approved program.
-    #[serde(skip)]
-    pub pinned: Option<ProgramPin>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct DebuggerConfig {
-    /// DAP adapter name, e.g. `codelldb`, `debugpy`, `js-debug`, `delve`.
-    pub adapter: String,
-    pub command: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    /// `stdio` or `tcp`.
-    #[serde(default = "default_transport")]
-    pub transport: String,
-    /// `tcp` only: `host:port` of an adapter running inside another program (the
-    /// Godot editor). Used when it accepts connections; otherwise `command` is started.
-    #[serde(default)]
-    pub connect: Option<String>,
-    #[serde(default)]
-    pub install_hint: Option<String>,
-    /// The adapter's lazy values (DAP `presentationHint.lazy`) are renderings such as `toString()`,
-    /// safe to compute for every value shown: they are resolved before the UI sees them, as IDEA
-    /// shows `toString()` at once. Off (getters with side effects), a value resolves when opened.
-    #[serde(default)]
-    pub resolve_lazy_variables: bool,
-    /// Set on plugin languages: start exactly this approved program.
-    #[serde(skip)]
-    pub pinned: Option<ProgramPin>,
-}
-
-/// The program a plugin's `process:` grant approved:
-/// a plugin language's server or debug adapter starts from this exact path,
-/// and only while the file still has the approved content. Set by the plugin
-/// host, never read from a definition.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProgramPin {
-    pub path: PathBuf,
-    /// blake3 of the file when approved.
-    pub hash: String,
-}
-
-impl ProgramPin {
-    /// Approves `path` as it is now.
-    pub fn approve(path: impl Into<PathBuf>) -> std::io::Result<Self> {
-        let path = path.into();
-        let hash = ide_extension::ledger::file_hash(&path)?;
-        Ok(Self { path, hash })
-    }
-
-    /// Checks the file right before it is started; the error tells the user what to do.
-    pub fn verify(&self) -> Result<&Path, String> {
-        match ide_extension::ledger::file_hash(&self.path) {
-            Ok(hash) if hash == self.hash => Ok(&self.path),
-            Ok(_) => Err(format!(
-                "{} changed since it was approved; review the plugin's permissions in Settings › Plugins",
-                self.path.display()
-            )),
-            Err(e) => Err(format!("{}: {e}", self.path.display())),
-        }
-    }
-}
-
-fn default_transport() -> String {
-    "stdio".into()
 }
 
 /// The UI-facing view of a language.
@@ -410,14 +272,6 @@ pub struct LanguageInfo {
     pub line_comment: Option<String>,
     pub block_comment: Option<(String, String)>,
     pub indent: Option<IndentConfig>,
-    /// A debug adapter is configured (breakpoints make sense in these files).
-    #[serde(default)]
-    #[specta(optional)]
-    pub debuggable: bool,
-    /// The configured debug adapter (`[debugger] adapter`), offered for run configurations.
-    #[serde(default)]
-    #[specta(optional)]
-    pub debug_adapter: Option<String>,
     /// Names of the configured language servers (Settings › Inspections).
     #[serde(default)]
     #[specta(optional)]
@@ -454,8 +308,6 @@ impl From<&LanguageConfig> for LanguageInfo {
             line_comment: c.line_comment.clone(),
             block_comment: c.block_comment.clone(),
             indent: c.indent,
-            debuggable: c.debugger.is_some(),
-            debug_adapter: c.debugger.as_ref().map(|d| d.adapter.clone()),
             language_servers: c.language_servers.iter().map(|s| s.name.clone()).collect(),
             filenames: c.filenames.clone(),
             first_line: c.first_line.clone(),

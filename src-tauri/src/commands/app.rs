@@ -39,8 +39,8 @@ fn webkit_version() -> Option<String> {
     }
 }
 
-use ide_host::ops::project::LightEditInfo;
-pub use ide_host::ops::project::ProjectInfo;
+use bashko_host::ops::project::LightEditInfo;
+pub use bashko_host::ops::project::ProjectInfo;
 
 #[desktop_command(trust = always)]
 #[tauri::command]
@@ -125,7 +125,7 @@ pub(crate) async fn open_project(window: Window, path: PathBuf) -> IdeResult<Pro
     let opened = tauri::async_runtime::spawn_blocking(move || app.state::<AppState>().open_project(&label, &path))
         .await
         .map_err(|e| IdeError::internal(e.to_string()))??;
-    let info = ide_host::ops::project::opened_info(opened);
+    let info = bashko_host::ops::project::opened_info(opened);
     let _ = window.set_title(&info.display_name);
     if let Err(error) = crate::window_groups::ensure_merged_into_existing(window.app_handle(), window.label()) {
         tracing::warn!(%error, "cannot merge project window into existing window");
@@ -186,7 +186,7 @@ pub async fn light_edit_open_untitled(window: Window) -> IdeResult<LightEditInfo
 }
 
 fn project_info(project: &crate::state::Project) -> ProjectInfo {
-    ide_host::ops::project::info(project)
+    bashko_host::ops::project::info(project)
 }
 
 /// File › Rename Project…: the project's display name (title bar, recent
@@ -195,7 +195,7 @@ fn project_info(project: &crate::state::Project) -> ProjectInfo {
 #[tauri::command]
 #[specta::specta]
 pub fn project_rename(window: Window, state: State<'_, AppState>, name: String) -> IdeResult<ProjectInfo> {
-    let project = ide_host::ops::project::rename(&state.host, window.label(), &name)?;
+    let project = bashko_host::ops::project::rename(&state.host, window.label(), &name)?;
     let info = project_info(&project);
     state.record_project(&project)?;
     let _ = window.set_title(&info.display_name);
@@ -227,13 +227,7 @@ pub fn languages(state: State<'_, AppState>) -> Vec<LanguageInfo> {
 pub(crate) async fn settings_get(window: Window) -> Settings {
     let state = window.state::<AppState>();
     state.note_ipc();
-    ide_host::ops::project::settings_get(&state.host, window.label()).await
-}
-
-pub(crate) fn settings_removed_theme(window: Window) -> Option<String> {
-    let state = window.state::<AppState>();
-    state.note_ipc();
-    ide_host::ops::project::settings_removed_theme(&state.host, window.label())
+    bashko_host::ops::project::settings_get(&state.host, window.label()).await
 }
 
 /// `value` is JSON text, e.g. `14` or `"dark"`. Every window (for a project
@@ -268,15 +262,8 @@ fn settings_set_now(
     key: &str,
     value: &str,
 ) -> IdeResult<Settings> {
-    let applied = ide_host::ops::project::set_settings(&state.host, window, scope, key, value)?;
-    ide_host::ops::project::apply_setting(&state.host, window, key);
-    if key == "toolDownloads" || key.starts_with("toolDownloads.") {
-        state.plugins.set_downloads(state.host.global_settings.effective().tool_downloads);
-    }
-    if key == "debugger" || key == "debugger.builtInServerPort" {
-        let port = state.host.global_settings.effective().debugger.built_in_server_port;
-        state.built_in_server.apply(state.app.clone(), state.host.clone(), port);
-    }
+    let applied = bashko_host::ops::project::set_settings(&state.host, window, scope, key, value)?;
+    bashko_host::ops::project::apply_setting(&state.host, key);
     if !applied.project_scope
         && (key == "general" || key == "general.openProjectIn")
         && state.host.global_settings.effective().general.open_project_in == "tab"
@@ -322,7 +309,6 @@ pub async fn settings_export(
     path: PathBuf,
     storage: std::collections::BTreeMap<String, String>,
 ) -> IdeResult<()> {
-    ide_host::ops::agent::move_user_mcp_values(&state.host);
     state.global_settings.export_bundle(&path, storage)
 }
 
@@ -348,7 +334,6 @@ pub async fn settings_import(window: Window, state: State<'_, AppState>, path: P
 /// After the global settings file was replaced: every window and service re-reads it. Returns
 /// the calling window's effective settings.
 async fn global_settings_replaced(window: &Window, state: &AppState) -> Settings {
-    ide_host::ops::agent::move_user_mcp_values(&state.host);
     for project in state.projects() {
         let effective = project.settings.reload();
         project
@@ -357,119 +342,10 @@ async fn global_settings_replaced(window: &Window, state: &AppState) -> Settings
         let lsp = project.lsp.clone();
         tauri::async_runtime::spawn(async move { lsp.reconfigure().await });
     }
-    crate::commands::ssh::apply_ssh_settings(state);
-    state.host.mcp.apply(&state.host);
     state.host.apply_proxy();
     state.host.apply_git_executable();
-    state.host.notify_agent_idle_release_changed();
     state.sink.emit(ide_core::IdeEvent::SettingsChanged { key: String::new() });
-    ide_host::ops::project::settings_get(&state.host, window.label()).await
-}
-
-#[derive(Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsSyncOutcome {
-    pub result: ide_host::ops::settings_sync::SettingsSyncResult,
-    /// Effective settings of the calling window when the sync changed them.
-    pub settings: Option<Settings>,
-}
-
-type SyncStorage = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
-
-/// Settings › Settings Sync › Sync Now, or an automatic sync. `storage`: the frontend's syncable
-/// entries by category. `interactive`: whether git may ask for credentials.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn settings_sync_now(
-    window: Window,
-    state: State<'_, AppState>,
-    storage: SyncStorage,
-    answer: Option<ide_host::ops::settings_sync::SettingsSyncAnswer>,
-    interactive: bool,
-) -> IdeResult<SettingsSyncOutcome> {
-    let host = state.host.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        ide_host::ops::settings_sync::sync_now(&host, &storage, answer, interactive)
-    })
-    .await
-    .map_err(|e| IdeError::internal(e.to_string()))??;
-    let settings = if result.settings_changed { Some(global_settings_replaced(&window, &state).await) } else { None };
-    Ok(SettingsSyncOutcome { result, settings })
-}
-
-/// Whether the settings differ from what this computer last synced (no network).
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn settings_sync_has_local_changes(state: State<'_, AppState>, storage: SyncStorage) -> IdeResult<bool> {
-    let host = state.host.clone();
-    tauri::async_runtime::spawn_blocking(move || ide_host::ops::settings_sync::has_local_changes(&host, &storage))
-        .await
-        .map_err(|e| IdeError::internal(e.to_string()))?
-}
-
-/// Settings › Settings Sync › Test Connection: reads the configured repository with the
-/// saved credentials, without writing anything.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn settings_sync_test_connection(state: State<'_, AppState>) -> IdeResult<()> {
-    let host = state.host.clone();
-    tauri::async_runtime::spawn_blocking(move || ide_host::ops::settings_sync::test_connection(&host))
-        .await
-        .map_err(|e| IdeError::internal(e.to_string()))?
-}
-
-/// Import Settings… with a JetBrains `settings.zip` or an IDE's settings folder: reads it; the
-/// frontend maps and applies it.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn settings_read_jetbrains(path: PathBuf) -> IdeResult<ide_workspace::settings::JetBrainsSettings> {
-    tauri::async_runtime::spawn_blocking(move || ide_workspace::settings::read_jetbrains_settings(&path))
-        .await
-        .map_err(|e| IdeError::internal(e.to_string()))?
-}
-
-/// The settings folders of the JetBrains IDEs installed for this user, to import from.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn settings_list_jetbrains_ides() -> IdeResult<Vec<ide_host::plugins::intellij::InstalledIdeSettings>> {
-    tauri::async_runtime::spawn_blocking(|| Ok(ide_host::plugins::intellij::installed_ide_settings()))
-        .await
-        .map_err(|e| IdeError::internal(e.to_string()))?
-}
-
-/// Import Recent Projects from JetBrains IDE: merges the recent projects and project groups of the IDE
-/// whose settings folder is `path` (nothing when it has none); `dry_run` only counts them.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn recent_import_jetbrains(
-    state: State<'_, AppState>,
-    path: PathBuf,
-    dry_run: bool,
-) -> IdeResult<ide_workspace::recent::JetBrainsRecentImport> {
-    let app = state.app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let xml = match std::fs::read_to_string(path.join("options").join("recentProjects.xml")) {
-            Ok(xml) => xml,
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => {
-                return Ok(Default::default());
-            }
-            Err(e) => return Err(e.into()),
-        };
-        let state = app.state::<AppState>();
-        let summary = state.recent.import_jetbrains(&xml, dirs::home_dir().as_deref(), &path, dry_run)?;
-        if summary.imported > 0 {
-            crate::jump_list::refresh(&state.app, state.recent.list());
-        }
-        Ok(summary)
-    })
-    .await
-    .map_err(|e| IdeError::internal(e.to_string()))?
+    bashko_host::ops::project::settings_get(&state.host, window.label()).await
 }
 
 pub(crate) fn project_current(window: Window) -> Option<ProjectInfo> {
@@ -481,22 +357,22 @@ pub(crate) fn project_current(window: Window) -> Option<ProjectInfo> {
 pub(crate) fn project_roots(window: Window) -> IdeResult<ide_workspace::ProjectRoots> {
     let state = window.state::<AppState>();
     state.note_ipc();
-    ide_host::ops::project::project_roots(&state.host, window.label())
+    bashko_host::ops::project::project_roots(&state.host, window.label())
 }
 
 // Off the IPC thread: each member's `for_project().layer(Project)` re-parses both settings layers
 // and validates the merge against the whole `Settings` type, which a debug build's stack-heavy
 // recursion can overflow from the WebView2 callback (see the `settings_set` note above).
-pub(crate) fn project_workspace_members(window: Window) -> IdeResult<Vec<ide_host::ops::project::WorkspaceMember>> {
+pub(crate) fn project_workspace_members(window: Window) -> IdeResult<Vec<bashko_host::ops::project::WorkspaceMember>> {
     let state = window.state::<AppState>();
     state.note_ipc();
-    ide_host::ops::project::project_workspace_members(&state.host, window.label())
+    bashko_host::ops::project::project_workspace_members(&state.host, window.label())
 }
 
 pub(crate) fn project_workspace_member_set(window: Window, root: PathBuf, key: String, value: String) -> IdeResult<()> {
     let state = window.state::<AppState>();
     state.note_ipc();
-    ide_host::ops::project::project_workspace_member_set(&state.host, window.label(), root, key, value)
+    bashko_host::ops::project::project_workspace_member_set(&state.host, window.label(), root, key, value)
 }
 
 #[derive(Serialize, Deserialize, Type)]
@@ -524,9 +400,6 @@ pub fn log_frontend(level: LogLevel, message: String) {
 pub(crate) async fn project_trust_set(window: Window, path: PathBuf, trusted: bool, folder: bool) -> IdeResult<()> {
     let state = window.state::<AppState>();
     state.host.set_project_trust(&path, trusted, folder).await?;
-    if !trusted {
-        state.plugins.restrict_project(&ide_core::canonicalize(&path).unwrap_or(path));
-    }
     Ok(())
 }
 
@@ -542,19 +415,7 @@ pub(crate) async fn project_trust_remove_location(window: Window, path: PathBuf)
     let state = window.state::<AppState>();
     state.trust.remove_location(&path)?;
     state.host.refresh_project_trust().await?;
-    for project in state.host.projects().into_iter().filter(|p| !p.is_trusted()) {
-        state.plugins.restrict_project(&project.root);
-    }
     Ok(())
-}
-
-/// The active Xcode's app icon as a PNG `data:` URL (macOS), for the New Project wizard's Xcode
-/// Project entry; `None` without Xcode or elsewhere, and the wizard draws its own glyph.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn xcode_app_icon() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(crate::xcode_icon::data_url).await.ok().flatten()
 }
 
 /// The custom app icon as a base64 PNG; `None` while the installed icon is used.
@@ -586,17 +447,10 @@ ide_command::desktop_domain!(
     log_frontend,
     project_rename,
     project_trust_add_location,
-    recent_import_jetbrains,
     recent_project_groups,
     recent_projects,
     remove_recent_project,
     set_recent_project_groups,
     settings_export,
     settings_import,
-    settings_sync_now,
-    settings_sync_has_local_changes,
-    settings_sync_test_connection,
-    settings_list_jetbrains_ides,
-    settings_read_jetbrains,
-    xcode_app_icon,
 );

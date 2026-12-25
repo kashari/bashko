@@ -1,18 +1,11 @@
 /** Pure VCS model helpers: effective file status, colours, decorations. */
-import type { ChangeKind, FileStatus, VcsKind } from "@/bindings";
+import type { ChangeKind, FileStatus } from "@/bindings";
 import type { FileDecoration } from "@/workbench/contributions";
 import { formatTimestamp } from "@/platform/dateFormat";
 import { tx, txPart } from "@/platform/i18n";
 
 /** What a file looks like in IDEA's change lists (one kind per file). */
 export type EffectiveKind = "modified" | "added" | "deleted" | "renamed" | "untracked" | "ignored" | "conflicted";
-
-/** Whether `path` is in a root without an index (another system's working copy); set by the store. */
-let indexless: (path: string) => boolean = () => false;
-
-export function setIndexless(test: (path: string) => boolean): void {
-  indexless = test;
-}
 
 export function effectiveKind(fs: Pick<FileStatus, "staged" | "unstaged"> & { path?: string }): EffectiveKind | null {
   const { staged, unstaged } = fs;
@@ -21,9 +14,6 @@ export function effectiveKind(fs: Pick<FileStatus, "staged" | "unstaged"> & { pa
   if (unstaged === "ignored") return "ignored";
   // A file added to the index stays "added" (green) while it has further edits.
   if (staged === "added") return unstaged === "deleted" ? null : "added";
-  // Added in a root without an index: a Subversion working copy's scheduled file. (Git's
-  // intent-to-add, also added with nothing staged, stays as it was: a modification.)
-  if (!staged && unstaged === "added" && fs.path !== undefined && indexless(fs.path)) return "added";
   if (unstaged === "deleted" || staged === "deleted") return "deleted";
   if (staged === "renamed") return "renamed";
   if (staged || unstaged) return "modified";
@@ -104,14 +94,6 @@ export function rootOf(path: string, roots: readonly string[]): string | null {
   return best ?? (roots.includes(p) ? p : null);
 }
 
-const VCS_NAMES: Record<VcsKind, string> = { git: "Git", subversion: "SVN", perforce: "Perforce" };
-
-/** What the add and remove messages call the version control holding `paths`. */
-export function vcsNameOf(paths: readonly string[], roots: readonly string[], kinds: Record<string, VcsKind>): string {
-  const [first, ...others] = new Set(paths.map((p) => VCS_NAMES[kinds[rootOf(p, roots) ?? ""] ?? "git"]));
-  return others.length ? tx("Version Control") : (first ?? "Git");
-}
-
 export function addFilesTitle(n: number, system: string): string {
   if (system === "Git") return n === 1 ? tx("Add 1 file to Git") : tx`Add ${n} files to Git`;
   return n === 1 ? tx`Add 1 file to ${system}` : tx`Add ${n} files to ${system}`;
@@ -121,23 +103,6 @@ export function addFilesTitle(n: number, system: string): string {
 export function repoLabel(root: string, projectRoot: string | null): string {
   if (projectRoot && root.startsWith(`${projectRoot}/`)) return root.slice(projectRoot.length + 1);
   return baseName(root) || root;
-}
-
-/**
- * The revisions a Subversion commit made, for its success balloon: `revision r12` for one
- * working copy, `revisions r12 (app), r40 (lib)` when the commit spanned several.
- */
-export function committedRevisions(
-  revisions: readonly { root: string; id: string }[],
-  projectRoot: string | null,
-): string | null {
-  if (!revisions.length) return null;
-  if (revisions.length === 1) {
-    const revision = `r${revisions[0]!.id}`;
-    return tx`revision ${revision}`;
-  }
-  const list = revisions.map(({ root, id }) => `r${id} (${repoLabel(root, projectRoot)})`).join(", ");
-  return tx`revisions ${list}`;
 }
 
 export function baseName(path: string): string {
@@ -187,7 +152,7 @@ function movedFromPath(newPath: string, oldPath: string): string {
   );
 }
 
-/** `Name <email>`, or the name alone for an author without one (a Subversion author). */
+/** `Name <email>`, or the name alone for an author without one. */
 export function authorLabel(author: string, email: string | null | undefined): string {
   return email ? `${author} <${email}>` : author;
 }

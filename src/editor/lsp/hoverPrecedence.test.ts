@@ -65,7 +65,10 @@ describe.each([
   });
 
   it("tracks a bound navigation click's modifiers (⌘⌥ / Ctrl+Alt), as the hover affordance", () => {
-    useKeymap.setState({ preset: os === "macos" ? "intellij-macos" : "intellij-windows", overrides: {} });
+    useKeymap.setState({
+      preset: os === "macos" ? "intellij-macos" : "intellij-windows",
+      overrides: { "navigate.declaration": [`${mod === "Meta" ? "Meta" : "Ctrl"}+Alt+Button1`] },
+    });
     expect(navigationModifierHeld()).toBe(false);
     key("keydown", mod, { [flag]: true });
     key("keydown", "Alt", { [flag]: true, altKey: true });
@@ -75,7 +78,7 @@ describe.each([
     key("keyup", mod);
     expect(navigationModifierHeld()).toBe(false);
     // Without the mouse binding the gesture clicks nowhere, so it advertises nothing.
-    useKeymap.setState({ overrides: { "navigate.implementation": [] } });
+    useKeymap.setState({ overrides: { "navigate.declaration": [] } });
     key("keydown", mod, { [flag]: true, altKey: true });
     expect(navigationModifierHeld()).toBe(false);
   });

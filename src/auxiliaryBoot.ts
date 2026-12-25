@@ -1,4 +1,4 @@
-import { registerLocalizedActions } from "./features/app/locale";
+import { registerActions } from "./platform/actions";
 import { sharedWindowActions } from "./features/app/sharedWindowActions";
 import type { AuxKind } from "./platform/auxWindow";
 import { installInitialFocus } from "./platform/initialFocus";
@@ -9,17 +9,12 @@ export async function bootAuxiliaryWindow(aux: { kind: AuxKind; parent: string }
   activateSecondaryWindow();
   // Every auxiliary window, whatever its kind, can reach the other windows, go full screen,
   // and opens with keyboard focus in its content.
-  registerLocalizedActions(sharedWindowActions);
+  registerActions(sharedWindowActions());
   installInitialFocus();
   switch (aux.kind) {
     case "settings": {
       const { bootSettingsWindow } = await import("./settingsWindowBoot");
       mountWindowRoot(bootSettingsWindow(aux.parent));
-      return;
-    }
-    case "comparison": {
-      const { bootComparisonWindow } = await import("./comparisonWindowBoot");
-      mountWindowRoot(bootComparisonWindow(aux.parent));
       return;
     }
     case "diff": {
@@ -30,11 +25,6 @@ export async function bootAuxiliaryWindow(aux: { kind: AuxKind; parent: string }
     case "editor": {
       const { bootEditorWindow } = await import("./editorWindowBoot");
       mountWindowRoot(bootEditorWindow(aux.parent));
-      return;
-    }
-    case "new-project": {
-      const { bootNewProjectWindow } = await import("./newProjectWindowBoot");
-      mountWindowRoot(bootNewProjectWindow(aux.parent));
       return;
     }
     case "clone": {

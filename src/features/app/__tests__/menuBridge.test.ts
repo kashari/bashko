@@ -6,7 +6,6 @@ import * as ipc from "@/platform/ipc";
 import { resetDistractionFree, setDistractionFree } from "@/workbench/distractionFree";
 import { useFullscreen } from "@/workbench/zenMode";
 import { registerStatusItem, registerToolWindow } from "@/workbench/contributions";
-import { setOtherVcsRoots } from "@/platform/gitEnabled";
 import { useProject } from "@/platform/project";
 import { _reloadLayouts, saveLayout } from "@/workbench/toolwindows/layouts";
 import { clearContext, setContext } from "@/platform/context";
@@ -187,48 +186,6 @@ describe("menu state from the frontend", () => {
     offs.forEach((d) => d());
   });
 
-  it("re-pushes menu config when switching Java files, and skips non-Java switches", async () => {
-    vi.useFakeTimers();
-    vi.spyOn(ipc, "isTauri").mockReturnValue(true);
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    vi.spyOn(ipc.commands, "appBuildInfo").mockRejectedValue(new Error("No build info in tests"));
-    const configure = vi.spyOn(ipc.commands, "menuConfigure").mockResolvedValue();
-    vi.spyOn(ipc.commands, "menuModel").mockResolvedValue([]);
-    vi.spyOn(ipc.commands, "menuSetDisabled").mockResolvedValue();
-    const dispose = installMenuBridge();
-    try {
-      await vi.advanceTimersByTimeAsync(120);
-      configure.mockClear();
-
-      setContext("editorPath", "/p/src/A.java");
-      await vi.advanceTimersByTimeAsync(60);
-      expect(configure).toHaveBeenCalledTimes(1);
-      expect(configure.mock.calls.at(-1)![0].labels["menu.build.compileFile"]).toBe("Recompile 'A.java'");
-      configure.mockClear();
-
-      setContext("editorPath", "/p/src/B.java");
-      await vi.advanceTimersByTimeAsync(60);
-      expect(configure).toHaveBeenCalledTimes(1);
-      expect(configure.mock.calls.at(-1)![0].labels["menu.build.compileFile"]).toBe("Recompile 'B.java'");
-      configure.mockClear();
-
-      setContext("editorPath", "/p/pom.xml");
-      await vi.advanceTimersByTimeAsync(60);
-      expect(configure).toHaveBeenCalledTimes(1);
-      expect(configure.mock.calls.at(-1)![0].labels["menu.build.compileFile"]).toBe("Recompile");
-      configure.mockClear();
-
-      setContext("editorPath", "/p/README.md");
-      await vi.advanceTimersByTimeAsync(60);
-      expect(configure).not.toHaveBeenCalled();
-    } finally {
-      dispose();
-      clearContext("editorPath");
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-    }
-  });
-
   it("skips duplicate menuConfigure IPC when the config is unchanged, but still pushes on focus", async () => {
     vi.useFakeTimers();
     vi.spyOn(ipc, "isTauri").mockReturnValue(true);
@@ -300,7 +257,6 @@ describe("menu config", () => {
     expect(mac.accelerators["file.save"]).toBe("Meta+S");
     expect(mac.accelerators["file.saveAs"]).toBe("Shift+Meta+S");
     expect(mac.accelerators["navigate.gotoFile"]).toBe("Shift+Meta+O");
-    expect(mac.accelerators["build.compileFile"]).toBe("Shift+Meta+F9");
     expect(mac.accelerators["navigate.searchEverywhere"]).toBeUndefined();
   });
 
@@ -355,19 +311,6 @@ describe("menu config", () => {
 });
 
 describe("window-scoped menu labels", () => {
-  // Issue #7433: a Subversion project's menu bar said Git. IDEA names the menu after the
-  // project's one system, and VCS for several.
-  it("names the version control menu after the project's systems", () => {
-    const label = () => buildMenuConfig("macos").labels["menu.git"];
-    expect(label()).toBe("Git");
-    setOtherVcsRoots(true, "svn");
-    expect(label()).toBe("SVN");
-    setOtherVcsRoots(true, "vcs");
-    expect(label()).toBe("VCS");
-    setOtherVcsRoots(false);
-    expect(label()).toBe("Git");
-  });
-
   it("flips Enter / Exit Distraction Free Mode with the window's mode", () => {
     expect(buildMenuConfig("macos").labels["menu.editor.toggleZen"]).toBe("Enter Distraction Free Mode");
     expect(buildMenuConfig("macos").accelerators["editor.toggleZen"]).toBeUndefined();
@@ -387,22 +330,6 @@ describe("window-scoped menu labels", () => {
     expect(label()).toBe("Enter Zen Mode");
     useFullscreen.setState({ on: false });
     resetDistractionFree();
-  });
-
-  it("formats Recompile with the active local Java filename across locales", async () => {
-    try {
-      expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("Recompile");
-      setContext("editorPath", "/p/src/Main.java");
-      expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("Recompile 'Main.java'");
-      setContext("editorPath", "/p/pom.xml");
-      expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("Recompile");
-      setContext("editorPath", "jdt://contents/rt.jar/java/lang/String.java");
-      expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("Recompile");
-      setContext("editorPath", "untitled:Untitled-1.java");
-      expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("Recompile");
-    } finally {
-      clearContext("editorPath");
-    }
   });
 });
 

@@ -2,13 +2,12 @@
 import { t } from "@/platform/i18n";
 import { call, commands, isTauri } from "@/platform/ipc";
 import { usePlatform } from "@/platform/platformInfo";
-import { isWebMode } from "@/platform/webBridge";
 import { notifications } from "@/workbench/contributions";
 
 /** macOS Dictation and Windows voice typing; nothing to start on Linux or in a browser. */
 export function canDictate(): boolean {
   const os = usePlatform.getState().os;
-  return isTauri() && !isWebMode() && (os === "macos" || os === "windows");
+  return isTauri() && (os === "macos" || os === "windows");
 }
 
 export async function startDictation(): Promise<void> {

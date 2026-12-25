@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import type { ThemeBackgroundImage, ThemeGlass } from "@/bindings";
 
 /** Stable built-in ids shared by settings, quick switch and editor schemes. */
 export const BUILTIN_THEMES = [
@@ -32,14 +31,7 @@ export interface ThemeChoice {
   kind: "light" | "dark";
   /** Who contributes it (a plugin's name); built-in themes have none. */
   origin?: string;
-  /** Glass defaults while the user keeps the theme's (`appearance.glass` unset). */
-  glass?: ThemeGlass;
-  /** Background image (an absolute path in the plugin) while the user has none of their own. */
-  backgroundImage?: ThemeBackgroundImage;
 }
-
-/** What a theme adds to Appearance beyond its tokens. */
-export type ThemeAppearance = Pick<ThemeChoice, "glass" | "backgroundImage">;
 
 export function parsePluginThemeRef(value: unknown): { pluginId: string; themeId: string } | null {
   if (typeof value !== "string" || !value.startsWith("plugin:")) return null;
@@ -55,11 +47,6 @@ export function isThemeChoiceId(value: unknown): value is ThemeChoiceId {
 
 /** Themes of live plugins, offered next to the built-in ones. */
 export const useContributedThemes = create<{ themes: readonly ThemeChoice[] }>(() => ({ themes: [] }));
-
-/** The glass and background image of the theme `id`, while its plugin is live. */
-export function contributedThemeAppearance(id: ThemeChoiceId): ThemeAppearance | undefined {
-  return useContributedThemes.getState().themes.find((t) => t.id === id);
-}
 
 const KINDS_KEY = "openidea.themeKinds";
 
@@ -179,85 +166,3 @@ export function baseTheme(id: ThemeChoiceId, fallback: BuiltinThemeId = "light")
   const kind = useContributedThemes.getState().themes.find((t) => t.id === id)?.kind ?? rememberedKinds()[id];
   return kind === "dark" ? "dark" : kind === "light" ? "light" : fallback;
 }
-
-// --- file icon themes (plugins) -------------------------------------------------
-
-/** A pack of patterns the user turns on or off. Groups a choice turns on are left out: the choice owns them. */
-interface IconThemePack {
-  id: string;
-  name: string;
-  enabled: boolean;
-  /** An icon of the theme (`iconDefinitions` id) shown next to the checkbox. */
-  icon?: string;
-}
-
-interface IconThemeVariant {
-  id: string;
-  name: string;
-  default: string;
-  options: readonly { id: string; name: string; icon?: string }[];
-}
-
-type IconThemeSettingOption =
-  | "hideFiles"
-  | "hideFolders"
-  | "hideUiIcons"
-  | "hidePsiIcons"
-  | "hollowFolders"
-  | "fileIconsForCode"
-  | "groups"
-  | "choice"
-  | "accent"
-  | "monochrome"
-  | "saturation"
-  | "opacity"
-  | "iconSize"
-  | "rowHeight";
-
-/** How a `choice` item is drawn: a dropdown (the default), radio buttons or a segmented control. */
-type IconThemeChoicePresentation = "select" | "radio" | "segmented";
-
-export interface IconThemeSettingItem {
-  option: IconThemeSettingOption;
-  label?: string | null;
-  hint?: string | null;
-  invert?: boolean;
-  choice?: string | null;
-  columns?: number | null;
-  presentation?: IconThemeChoicePresentation | null;
-  default?: number | string | null;
-}
-
-interface IconThemeSettingsSection {
-  title: string;
-  items: readonly IconThemeSettingItem[];
-}
-
-export interface IconThemeDetails {
-  groups: readonly IconThemePack[];
-  choices: readonly IconThemeVariant[];
-  accent: boolean;
-  settings: readonly IconThemeSettingsSection[];
-}
-
-/** The icons a settings page shows for a theme, which need not be the selected one. */
-export interface IconThemePreviews {
-  /** The `Icon` name for an `iconDefinitions` id; undefined when the icon could not be loaded. */
-  name(icon: string): string | undefined;
-  /** Unregisters the icons. */
-  release(): void;
-}
-
-export interface IconThemeChoice {
-  /** `<pluginId>/<themeId>`: the `appearance.fileIconTheme` value. */
-  id: string;
-  label: string;
-  origin?: string;
-  settingsPage?: string;
-  details?: () => Promise<IconThemeDetails | null>;
-  /** Loads just these icons of the theme, without selecting it. */
-  previews?: (icons: readonly string[]) => Promise<IconThemePreviews>;
-}
-
-/** File icon themes of live plugins, for Settings › Appearance. */
-export const useContributedIconThemes = create<{ themes: readonly IconThemeChoice[] }>(() => ({ themes: [] }));

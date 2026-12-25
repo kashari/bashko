@@ -1,19 +1,7 @@
-import type { RemoteTarget } from "./ipc";
 import { isArchiveFilePath } from "./paths";
 import { call, commands, isTauri } from "./ipc";
 import { usePlatform } from "./platformInfo";
-import { useRemote } from "./remote";
 import { libraryArchiveRoot } from "./virtualDocs";
-import { isWebMode } from "./webBridge";
-
-function wslSharePath(path: string, target: RemoteTarget | null): string {
-  if (target?.kind !== "wsl" || !path.startsWith("/")) return path;
-  return `\\\\wsl.localhost\\${target.distro}${path.replaceAll("/", "\\")}`;
-}
-
-function windowTarget(): RemoteTarget | null {
-  return useRemote.getState().session?.target ?? null;
-}
 
 /**
  * The real file or directory behind a library entry path shown under External
@@ -53,10 +41,9 @@ export function archiveDiskPath(path: string): string {
   return path;
 }
 
-export function fileManagerPath(path: string, os = usePlatform.getState().os, target = windowTarget()): string {
+export function fileManagerPath(path: string, os = usePlatform.getState().os): string {
   path = archiveDiskPath(path);
   if (os !== "windows") return path;
-  path = wslSharePath(path, target);
   if (/^\/\/\?\/unc\//i.test(path)) path = `\\\\${path.slice(8).replaceAll("/", "\\")}`;
   else if (path.startsWith("//?/")) path = path.slice(4);
   if (/^\\\\\?\\unc\\/i.test(path)) return `\\\\${path.slice(8)}`;
@@ -81,26 +68,12 @@ export function revealInFileManagerLabel(os = usePlatform.getState().os): string
 }
 
 /**
- * Whether this desktop's file manager can show paths of `target` (default: this window's; `null`: this
- * desktop's own). SSH and dev-container paths exist only on the server; WSL ones are reachable on
- * Windows through their `\\wsl.localhost` share.
+ * Reveals files in Explorer, Finder or the Linux desktop's file manager. `false` in a browser tab.
  */
-export function canRevealInFileManager(target = windowTarget(), os = usePlatform.getState().os): boolean {
-  if (isWebMode()) return false;
-  return target === null || (target.kind === "wsl" && os === "windows");
-}
-
-/**
- * Reveals files in Explorer, Finder or the Linux desktop's file manager. `target` says where the paths
- * live (default: this window's project host); `false` when this desktop cannot show them.
- */
-export async function revealInFileManager(
-  paths: string | readonly string[],
-  target = windowTarget(),
-): Promise<boolean> {
-  if (!isTauri() || isWebMode() || !canRevealInFileManager(target)) return false;
+export async function revealInFileManager(paths: string | readonly string[]): Promise<boolean> {
+  if (!isTauri()) return false;
   const list = (typeof paths === "string" ? [paths] : paths).map((path) =>
-    fileManagerPath(archiveContainerPath(path) ?? path, undefined, target),
+    fileManagerPath(archiveContainerPath(path) ?? path),
   );
   if (!list.length) return false;
   const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
@@ -108,21 +81,17 @@ export async function revealInFileManager(
   return true;
 }
 
-/**
- * Whether this desktop can launch files of `target` (default: this window's). Only this desktop's own
- * projects qualify: the backend refuses remote windows (SSH, dev container, WSL), whose files live on
- * their server.
- */
-export function canOpenWithSystemApp(target = windowTarget()): boolean {
-  return isTauri() && !isWebMode() && target === null;
+/** Whether files can be opened with their associated application. */
+export function canOpenWithSystemApp(): boolean {
+  return isTauri();
 }
 
 /**
  * Launches `path` with its associated application. The backend checks that the window is trusted and
  * that the file lies inside its project. False when this desktop cannot, or the launch was refused.
  */
-export async function openWithSystemApp(path: string, target = windowTarget()): Promise<boolean> {
-  if (!canOpenWithSystemApp(target)) return false;
+export async function openWithSystemApp(path: string): Promise<boolean> {
+  if (!canOpenWithSystemApp()) return false;
   try {
     await call(commands.fsOpenWithSystem(path));
     return true;

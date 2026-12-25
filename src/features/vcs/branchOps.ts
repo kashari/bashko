@@ -47,7 +47,6 @@ import {
   refreshNow,
   repoName,
   useVcs,
-  vcsKindOf,
 } from "./store";
 import { renameBranchInLogFilters } from "./logStore";
 import { tx, txTemplate } from "@/platform/i18n";
@@ -366,13 +365,8 @@ interface BranchPreset {
 
 /** New Branch from the current HEAD or a selected revision. */
 export async function newBranch(from?: BranchSource, repo = currentRepo(), preset?: BranchPreset) {
-  // A Subversion working copy has no local branches: New Branch is Create Branch or Tag.
-  if (vcsKindOf(repo) === "subversion") {
-    const { createSvnLine } = await import("./svn");
-    return createSvnLine(repo);
-  }
   // Git's branches: the project's Git repositories only (a working copy has none to make).
-  const roots = useVcs.getState().roots.filter((root) => vcsKindOf(root) === "git");
+  const roots = useVcs.getState().roots;
   if (!from && roots.length > 1) return createBranch(roots, from, repo && roots.includes(repo) ? repo : roots[0]);
   return createBranch([repo], from, undefined, preset);
 }
@@ -1766,7 +1760,7 @@ export async function checkoutInRepos(branch: NamedBranch, roots: readonly strin
 /** New Branch in every repository of `roots` (from HEAD or `from`), checked out by default. */
 export async function newBranchInRepos(roots: readonly string[], from?: BranchSource) {
   // Git branches in the Git repositories (a popup for several roots also lists working copies).
-  const git = roots.filter((root) => vcsKindOf(root) === "git");
+  const git = roots;
   // Working copies only: the selected one's Create Branch or Tag, as for one root.
   if (!git.length) return newBranch(from, currentRepo());
   return createBranch(git, from);

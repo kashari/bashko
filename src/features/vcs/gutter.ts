@@ -42,7 +42,7 @@ import {
 } from "@/editor/api";
 import { renamedFromPath } from "./changes";
 import { currentHunkText, lineStarts, rollbackEdit } from "./hunks";
-import { hasIndex, onStagingAreaChange, stagingAreaOn } from "./staging";
+import { onStagingAreaChange, stagingAreaOn } from "./staging";
 import { hasNoCommits, repoOf, statusOf, useVcs } from "./store";
 import { tx } from "@/platform/i18n";
 import { runOp } from "./ops";
@@ -468,7 +468,7 @@ class HunkFetcher implements PluginValue {
       await whenSynced(this.view);
       if (!current()) return;
       // Linked files and non-Git working copies use base markers, not the workspace's index.
-      const staging = !linked && stagingAreaOn() && hasIndex(this.path);
+      const staging = !linked && stagingAreaOn();
       const staged = staging ? await stagingHunks(this.path) : null;
       if (staging && !staged && canProbe) linked = await probe();
       if (!current()) return;

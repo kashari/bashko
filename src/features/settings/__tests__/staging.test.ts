@@ -31,7 +31,7 @@ function fakeBackend(fail?: string) {
   });
   const reload = vi.fn(async () => useProject.setState({ settings: current }));
   const setSecret = vi.fn(async (_id: string, _secret: string, _save: boolean) => {});
-  return { deps: { set, setSecret, reload, backend: true } satisfies PersistDeps, set, setSecret, reload };
+  return { deps: { set, reload, backend: true } satisfies PersistDeps, set, setSecret, reload };
 }
 
 describe("settings staging", () => {
@@ -88,14 +88,6 @@ describe("settings staging", () => {
     expect(stagedValue(s(), "global", "languageServers")).toEqual({});
   });
 
-  it("opens Settings for New Projects on request", () => {
-    expect(useSettingsDialog.getState().newProjects).toBe(false);
-    openSettings("languages.java", { newProjects: true });
-    expect(useSettingsDialog.getState()).toMatchObject({ newProjects: true, pageId: "languages.java" });
-    openSettings();
-    expect(useSettingsDialog.getState().newProjects).toBe(false);
-  });
-
   it("drops edits that return to the effective value", () => {
     stage("editor.general", "global", "editor.tabSize", 2);
     stage("editor.general", "global", "editor.tabSize", 4);
@@ -146,7 +138,6 @@ describe("settings staging", () => {
   it("applies to the session when there is no backend", async () => {
     const r = await persistChanges([{ scope: "global", key: "appearance.uiFontSize", value: 14, page: "appearance" }], {
       set: vi.fn(),
-      setSecret: vi.fn(),
       reload: vi.fn(),
       backend: false,
     });
@@ -224,23 +215,13 @@ describe("literal map entry staging", () => {
     ]);
     expect(useSettingsDialog.getState().staged).toEqual({});
   });
-  it("removes only its own override and clears a reverted edit", () => {
-    const base = validateSettings({ plugins: { "example.helper": { "a.b": 1, keep: true } } });
-    useSettingsDialog.setState({ base, globalBase: base });
-    stageMapEntry("a", "global", "plugins", ["example.helper", "a.b"], null);
-    expect(stagedValue(useSettingsDialog.getState(), "global", "plugins")).toEqual({
-      "example.helper": { keep: true },
-    });
-    stageMapEntry("a", "global", "plugins", ["example.helper", "a.b"], 1);
-    expect(useSettingsDialog.getState().staged).toEqual({});
-  });
 });
 
 describe("reopening Settings", () => {
   beforeEach(() => {
     localStorage.clear();
     useProject.setState({ settings: structuredClone(DEFAULT_SETTINGS) as Settings, project: null });
-    useSettingsDialog.setState({ pageId: DEFAULT_PAGE, newProjects: false });
+    useSettingsDialog.setState({ pageId: DEFAULT_PAGE });
   });
 
   it("reopens on the page the last session left", () => {
@@ -257,15 +238,6 @@ describe("reopening Settings", () => {
     openSettings("tools.sshConfigurations#add");
     expect(lastSettingsPage()).toBe("tools.sshConfigurations");
     expect(useSettingsDialog.getState().focus).toBe("add");
-  });
-
-  it("keeps Settings for New Projects out of the remembered page", () => {
-    selectPage("keymap");
-    openSettings("languages.java", { newProjects: true });
-    selectPage("languages.python");
-    expect(lastSettingsPage()).toBe("keymap");
-    openSettings();
-    expect(useSettingsDialog.getState().pageId).toBe("keymap");
   });
 
   it("falls back to the first page when nothing was recorded", () => {

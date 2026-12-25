@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RootFolder } from "@/platform/languageSettings";
 import { useProject } from "@/platform/project";
-import { useBuildPresentation } from "@/platform/projectPresentation";
 import { useProjectRoots } from "@/platform/projectRoots";
 import type { MenuItem } from "@/ui";
 import { newMenuItems } from "./contextMenu";
@@ -57,24 +56,6 @@ describe("New › Package", () => {
     expect(packageKindAt("py/src", [], py)).toBe("python");
   });
 
-  it("is offered inside a root marked by hand in a Maven or Gradle module", () => {
-    const marked = [...MAVEN, root("src", "source", null), root("tools/gen", "test", null)];
-    expect(packageKindAt("src/com", marked)).toBe("jvm");
-    try {
-      useBuildPresentation.setState({ modules: new Map([["", "maven"]]) });
-      expect(packageKindAt("src", marked)).toBe("jvm");
-      expect(packageKindAt("src/com/wyh", marked)).toBe("jvm");
-      expect(packageKindAt("tools/gen", marked)).toBe("jvm");
-      useBuildPresentation.setState({ modules: new Map([["app", "gradle"]]) });
-      expect(packageKindAt("src", marked)).toBe("jvm");
-      expect(packageKindAt("app/src", [root("app/src", "source", null)])).toBe("jvm");
-      // Resources roots stay plain directories.
-      expect(packageKindAt("app/res", [root("app/res", "resources", null)])).toBeNull();
-    } finally {
-      useBuildPresentation.setState({ modules: new Map() });
-    }
-  });
-
   it("keeps the default layout a Gradle sync reports", () => {
     // Package in java roots, Directory in resources, as before.
     const synced = [
@@ -119,32 +100,6 @@ describe("New › Package", () => {
     const django = [root("", "source", "pyproject.toml"), root("web/node_modules", "excluded", "web/package.json")];
     expect(packageKindAt("web/blog", django)).toBe("python");
     expect(packageKindAt("web", django)).toBe("python");
-  });
-
-  it("keeps a nested Gradle module's other folders out of a root-level Python project", () => {
-    const mixed = [
-      root("src", "source", "pyproject.toml"),
-      root("app/src/main/java", "source", "app/Gradle"),
-      root("app/src/main/resources", "resources", "app/Gradle"),
-      root("app/build", "excluded", "app/Gradle"),
-    ];
-    expect(packageKindAt("app", mixed)).toBeNull();
-    expect(packageKindAt("app/docs", mixed)).toBeNull();
-    expect(packageKindAt("app/src/main/resources/static", mixed)).toBeNull();
-    expect(packageKindAt("app/src/main/java/com", mixed)).toBe("jvm");
-    expect(packageKindAt("app/docs", [], mixed)).toBeNull();
-    expect(packageKindAt("scripts", mixed)).toBe("python");
-    // A Python module nested inside the Gradle module is still Python.
-    const tools = [...mixed, root("app/tools/src", "source", "app/tools/pyproject.toml")];
-    expect(packageKindAt("app/tools/scripts", tools)).toBe("python");
-    // Before a sync only the module's build output may be detected; the build model knows the module.
-    const unsynced = [root("src", "source", "pyproject.toml"), root("app/build", "excluded", "app/build.gradle.kts")];
-    expect(packageKindAt("app/docs", unsynced)).toBeNull();
-    const eclipse = [root("src", "source", "pyproject.toml"), root("legacy/src", "source", "legacy/.classpath")];
-    expect(packageKindAt("legacy/docs", eclipse)).toBeNull();
-    const plain = [root("src", "source", "pyproject.toml")];
-    expect(packageKindAt("app/docs", plain, [], new Map([["app", "gradle"]]))).toBeNull();
-    expect(packageKindAt("app/docs", plain, [], new Map([["", "maven"]]))).toBe("python");
   });
 
   it("leaves non-JVM nested projects and hand-marked JVM roots as they were", () => {

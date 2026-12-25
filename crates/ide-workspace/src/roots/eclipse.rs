@@ -1,7 +1,7 @@
 //! Eclipse projects without Maven or Gradle: `.classpath` names the source folders (tests
 //! by their `test` attribute), the output folder and the library jars; a Dynamic Web
 //! Project's `.settings/org.eclipse.wst.common.component` names the web content folder.
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// What `.classpath` declares, with project-relative `/`-separated paths.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -73,7 +73,7 @@ fn clean(path: &str) -> String {
     p.to_owned()
 }
 
-pub fn parse_classpath(text: &str) -> EclipseClasspath {
+pub(crate) fn parse_classpath(text: &str) -> EclipseClasspath {
     let mut out = EclipseClasspath::default();
     for (tag, body) in elements(text, "classpathentry") {
         let (Some(kind), Some(path)) = (attribute(tag, "kind"), attribute(tag, "path")) else { continue };
@@ -98,16 +98,6 @@ pub fn parse_classpath(text: &str) -> EclipseClasspath {
         }
     }
     out
-}
-
-/// The folder of the Eclipse workspace project `name`, referenced as `/name` from `dir`: an
-/// Eclipse workspace keeps its projects as sibling folders, so look in `dir`'s ancestors up
-/// to `boundary`.
-pub fn referenced_project(dir: &Path, name: &str, boundary: &Path) -> Option<PathBuf> {
-    dir.ancestors().take_while(|ancestor| ancestor.starts_with(boundary)).find_map(|ancestor| {
-        let project = ancestor.join(name);
-        (project.join(".project").is_file()).then_some(project)
-    })
 }
 
 /// The project's `.classpath`, unless a Maven or Gradle build owns its model.

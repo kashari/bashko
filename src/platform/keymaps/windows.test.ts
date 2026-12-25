@@ -34,7 +34,6 @@ describe("Windows keymaps", () => {
     ["navigate.gotoFile", "Ctrl+Shift+N"],
     ["navigate.findAction", "Ctrl+Shift+A"],
     ["file.settings", "Ctrl+Alt+S"],
-    ["run.run", "Shift+F10"],
     ["code.commentLine", "Ctrl+/"],
   ])("IDEA %s → %s", (id, key) => expect(intellijWindows[id]).toEqual([key]));
 

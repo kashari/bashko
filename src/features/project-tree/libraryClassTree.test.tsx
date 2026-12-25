@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, waitFor } from "@testing-library/react";
-import type { OutlineItem } from "@/bindings";
-import { seedClassKinds } from "@/ui/classKinds";
+import { act, render, waitFor } from "@testing-library/react";
 import { registerProjectViewRoot } from "@/workbench/contributions";
 import { provideEditorService, type EditorService } from "@/workbench/contributions";
 import { activate } from "./index";
 import { MemoryFs, setProjectFsForTests } from "./fs";
-import { ProjectView, openClassRow } from "./ProjectView";
-import type { ProjectNode } from "./model";
+import { ProjectView } from "./ProjectView";
 import { initProjectTree, selectModel, setExpanded, useProjectTree } from "./store";
 
 const ipc = vi.hoisted(() => ({
@@ -21,11 +18,6 @@ vi.mock("@/bindings", async (original) => {
   const real = await original<typeof import("@/bindings")>();
   return { ...real, commands: { ...real.commands, ...ipc } };
 });
-const ok = <T,>(data: T) => ({ status: "ok" as const, data });
-const symbol = (name: string, line: number, children: OutlineItem[] = []): OutlineItem => {
-  const range = { start: { line, col: 0 }, end: { line, col: 0 } };
-  return { name, kind: "class", detail: null, range, selection_range: range, children };
-};
 
 const WORKSPACE = "/workspace";
 const JAR = "/m2/csv.jar!";
@@ -135,101 +127,5 @@ describe("library class rows", () => {
     ) as HTMLElement | undefined;
     expect(groupRow).toBeTruthy();
     expect(groupRow!.querySelector('[aria-label="Read-only"]')).toBeNull();
-  });
-
-  it("icons a nested enum from its class bytes, not the outline's generic class kind", async () => {
-    const STATUS = `${PKG}/CSV$Status.class`;
-    // The outline labels many declarations "class"; the class file's access flags say enum.
-    const disposeKinds = seedClassKinds([
-      [STATUS, "enum"],
-      [OUTER, "class"],
-      [`${PKG}/CSV$Builder.class`, "class"],
-    ]);
-    try {
-      initProjectTree(WORKSPACE, "Workspace", [WORKSPACE]);
-      render(<ProjectView />);
-      await waitFor(() => expect(selectModel(useProjectTree.getState()).byKey.size).toBeGreaterThan(1));
-      act(() => setExpanded(new Set([...selectModel(useProjectTree.getState()).byKey.keys()])));
-      await waitFor(() => expect(selectModel(useProjectTree.getState()).keyOfPath.has(PKG)).toBe(true));
-      act(() => setExpanded(new Set([...selectModel(useProjectTree.getState()).byKey.keys()])));
-      await waitFor(() => expect(document.querySelector(`[data-project-path="${OUTER}"]`)).not.toBeNull());
-      const outerKey = selectModel(useProjectTree.getState()).keyOfPath.get(OUTER)!;
-      act(() => setExpanded(new Set([...useProjectTree.getState().expanded, outerKey])));
-      const status = await waitFor(() => {
-        const rows = [...document.querySelectorAll("[data-project-readonly][data-project-icon]")];
-        const row = rows.find((r) => r.textContent?.includes("Status.class"));
-        expect(row).toBeTruthy();
-        return row as HTMLElement;
-      });
-      expect(status.getAttribute("data-project-icon")).toBe("enum");
-    } finally {
-      disposeKinds();
-    }
-  });
-
-  it("opens the outer class at its own declaration, not a previously visited nested row", async () => {
-    const SOURCE = `${PKG}/CSV.java`;
-    ipc.lspResolveClassFile.mockResolvedValue(ok(SOURCE));
-    ipc.docOpen.mockResolvedValue(ok({ id: 12 }));
-    ipc.docClose.mockResolvedValue(ok(null));
-    ipc.docOutline.mockResolvedValue(ok([symbol("CSV", 5, [symbol("Builder", 17)])]));
-    const openFile = vi.fn(async () => {});
-    provideEditorService({ openFile, activePath: () => null } as unknown as EditorService);
-    const node = { key: OUTER, path: OUTER, readOnly: true, dir: false, label: "CSV.class" } as ProjectNode;
-
-    const win = window as unknown as Record<string, unknown>;
-    win.__TAURI_INTERNALS__ = {};
-    try {
-      await openClassRow(node, { focus: true });
-      expect(ipc.lspResolveClassFile).toHaveBeenCalledWith(OUTER);
-      expect(openFile).toHaveBeenCalledWith(
-        SOURCE,
-        expect.objectContaining({ selection: expect.objectContaining({ line: 5 }) }),
-      );
-    } finally {
-      delete win.__TAURI_INTERNALS__;
-    }
-  });
-
-  it("activates a nested class at its declaration in the resolved source", async () => {
-    const SOURCE = `${PKG}/CSV.java`;
-    ipc.lspResolveClassFile.mockResolvedValue(ok(SOURCE));
-    ipc.docOpen.mockResolvedValue(ok({ id: 11 }));
-    ipc.docClose.mockResolvedValue(ok(null));
-    ipc.docOutline.mockResolvedValue(ok([symbol("CSV", 0, [symbol("Builder", 17)])]));
-    const openFile = vi.fn(async () => {});
-    provideEditorService({ openFile, activePath: () => null } as unknown as EditorService);
-
-    initProjectTree(WORKSPACE, "Workspace", [WORKSPACE]);
-    render(<ProjectView />);
-    await waitFor(() => expect(selectModel(useProjectTree.getState()).byKey.size).toBeGreaterThan(1));
-    act(() => setExpanded(new Set([...selectModel(useProjectTree.getState()).byKey.keys()])));
-    await waitFor(() => expect(selectModel(useProjectTree.getState()).keyOfPath.has(PKG)).toBe(true));
-    act(() => setExpanded(new Set([...selectModel(useProjectTree.getState()).byKey.keys()])));
-    const outerKey = selectModel(useProjectTree.getState()).keyOfPath.get(OUTER)!;
-    act(() => setExpanded(new Set([...useProjectTree.getState().expanded, outerKey])));
-    const builder = await waitFor(() => {
-      const row = [...document.querySelectorAll("[data-project-readonly]")].find(
-        (r) => r.textContent?.trim() === "Builder.class",
-      );
-      expect(row).toBeTruthy();
-      return row as HTMLElement;
-    });
-
-    // withDocument asks the backend for a document id only in a Tauri window.
-    const win = window as unknown as Record<string, unknown>;
-    win.__TAURI_INTERNALS__ = {};
-    try {
-      // Even with a child under it, the row activates instead of just expanding.
-      fireEvent.doubleClick(builder);
-      await waitFor(() => expect(openFile).toHaveBeenCalled());
-      expect(ipc.lspResolveClassFile).toHaveBeenCalledWith(OUTER);
-      expect(openFile).toHaveBeenCalledWith(
-        SOURCE,
-        expect.objectContaining({ selection: expect.objectContaining({ line: 17 }) }),
-      );
-    } finally {
-      delete win.__TAURI_INTERNALS__;
-    }
   });
 });

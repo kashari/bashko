@@ -113,7 +113,7 @@ const STATE = new Set<string>(["ClosedEvent", "ReopenedEvent", "MergedEvent"]);
 const isSimple = (i: GHPRTimelineItem): i is SimpleEvent => SIMPLE.has(i.__typename);
 const isState = (i: GHPRTimelineItem): i is StateEvent => STATE.has(i.__typename);
 
-export function stateOf(e: StateEvent): GHPullRequestState {
+function stateOf(e: StateEvent): GHPullRequestState {
   return e.__typename === "ClosedEvent" ? "CLOSED" : e.__typename === "MergedEvent" ? "MERGED" : "OPEN";
 }
 

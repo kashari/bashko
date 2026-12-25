@@ -2,7 +2,7 @@
 //! `src-tauri/tests/commands.snap` without launching the app (used by `pnpm gen:bindings`
 //! and CI drift checks).
 
-use ide_host::catalogue::{Mode, Placement, TrustClass};
+use bashko_host::catalogue::{Mode, Placement, TrustClass};
 use std::path::Path;
 
 #[test]
@@ -24,7 +24,6 @@ fn export_command_snapshot() {
         let trust = match c.trust {
             TrustClass::Always => "always",
             TrustClass::OutsideRestricted => "outside_restricted",
-            TrustClass::OutsideProject => "outside_project",
             TrustClass::TrustedFile => "trusted_file",
             TrustClass::Trusted => "trusted",
         };

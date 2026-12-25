@@ -4,9 +4,9 @@ import { executeAction, getAction, registerActions, type Action } from "@/platfo
 import { getContext } from "@/platform/context";
 import { call, commands } from "@/platform/ipc";
 import { FILE_COLOR_NAMES } from "@/platform/fileColors";
-import { archiveContainerPath, canRevealInFileManager, revealInFileManagerLabel } from "@/platform/fileManager";
+import { revealInFileManagerLabel } from "@/platform/fileManager";
 import { dirname, useProject } from "@/platform/project";
-import { isUntitledUri, isVirtualUri } from "@/platform/virtualDocs";
+import { isUntitledUri } from "@/platform/virtualDocs";
 import { showContextMenu, type MenuItem } from "@/ui";
 import {
   maybeEditorService,
@@ -21,8 +21,7 @@ import {
   useProjectViewPanes,
 } from "@/workbench/projectViewPanes";
 import { OPTION_LABELS, SORT_LABELS, flipToggle, isToggled } from "./HeaderActions";
-import { canAddAsLibrary, openAddAsLibraryDialog } from "./addLibrary";
-import { compareTarget, isModuleNode, newMenuItems, revealLabel } from "./contextMenu";
+import { compareTarget, newMenuItems, revealLabel } from "./contextMenu";
 import { LABELS, setFileColor } from "./fileColor";
 import { openNewPopup } from "./newPopupModel";
 import { MEMBER_PREFIX, type ProjectNode } from "./model";
@@ -42,7 +41,6 @@ import {
   openSelection,
   openSelectionInRightSplit,
   paste,
-  reformatNodes,
   reloadFromDisk,
   openWithAssociatedApp,
   revealInFinder,
@@ -52,7 +50,6 @@ import {
 } from "./operations";
 import { nameOf, parentOf } from "./paths";
 import { showFilePathPopup } from "./filePath";
-import { canDownload, downloadTo } from "./download";
 import { showNewPopup, showQuickPreview, treeHandle } from "./ProjectView";
 import { lastFileRefactoring, undoFileRefactoring } from "./fileRefactor";
 import {
@@ -64,7 +61,6 @@ import {
   expandAll,
   expandSelected,
   hasVisibleSelection,
-  isUnavailablePath,
   modeAvailable,
   modeShows,
   reloadProjectFromDisk,
@@ -140,14 +136,13 @@ function activeTabPath(): string | null {
 }
 
 /** The panes Select Opened File may switch to, in the order it tries them. */
-const PANES = ["project", "solution", "scratches"] as const;
+const PANES = ["project", "scratches"] as const;
 
 /** Selects `path` (default: the active editor's file) in the project view. */
 export function selectInProjectView(path?: string | null, focus = true, expand = false) {
   const target = path ?? activeTabPath();
   if (!target) return false;
-  // Hidden from the Project pane (Show Scratches and Consoles off), a scratch shows in its own pane;
-  // a decompiled type of a .NET project shows under a project's Dependencies in the Solution pane.
+  // Hidden from the Project pane (Show Scratches and Consoles off), a scratch shows in its own pane.
   if (!modeShows(target)) setViewMode(PANES.find((mode) => modeShows(target, mode)) ?? "project");
   showProjectView(focus);
   return revealPath(target, focus, { explain: true, expand, from: libraryNavigationOrigin(target) });
@@ -180,12 +175,6 @@ function projectViewTargetForKey(key: string): { path: string; dir: boolean; anc
   return null;
 }
 
-/** Real filesystem directory for opening a terminal, or null for archive/virtual/unavailable targets. */
-function terminalDirectory(path: string, isDir: boolean): string | null {
-  if (!path || archiveContainerPath(path) || isVirtualUri(path) || isUnavailablePath(path)) return null;
-  return isDir ? path : parentOf(path);
-}
-
 /**
  * Select In (⌥F1): a chooser of the places that can show `path` (the Project
  * view's selected file/folder while it owns the context, else the active
@@ -193,11 +182,9 @@ function terminalDirectory(path: string, isDir: boolean): string | null {
  * groups), the navigation bar, Finder / Explorer and the terminal.
  */
 export function selectInTargets(path: string, dir?: boolean): MenuItem[] {
-  const state = useProjectTree.getState();
   const isDir = dir ?? nodesFrom(path)[0]?.dir ?? false;
-  const terminalDir = terminalDirectory(path, isDir);
   const navBarPath = useProjectViewLead.getState().lead?.path ?? activeTabPath();
-  const views: MenuItem[] = VIEW_MODES.filter(([mode]) => modeAvailable(state, mode)).map(([mode, label]) => ({
+  const views: MenuItem[] = VIEW_MODES.filter(([mode]) => modeAvailable(mode)).map(([mode, label]) => ({
     label,
     disabled: !modeShows(path, mode),
     run: () => {
@@ -225,12 +212,7 @@ export function selectInTargets(path: string, dir?: boolean): MenuItem[] {
     ...(getAction("navigate.navigationBar") && navBarPath === path
       ? [{ kind: "action" as const, action: "navigate.navigationBar", label: "Navigation Bar" }]
       : []),
-    ...(canRevealInFileManager()
-      ? [{ label: revealLabel(), icon: "external-link", run: () => void revealInFinder(nodesFrom(path)) }]
-      : []),
-    ...(getAction("terminal.openAt") && terminalDir
-      ? [{ label: "Terminal", icon: "terminal", run: () => void delegate("terminal.openAt", terminalDir) }]
-      : []),
+    { label: revealLabel(), icon: "external-link", run: () => void revealInFinder(nodesFrom(path)) },
   ];
 }
 
@@ -319,9 +301,6 @@ export function registerProjectActions(): () => void {
     id: `project.option.${key}`,
     title: tx`Project View: ${txPart(label)}`,
     category: "View",
-    ...(key === "showUnityMetaWarnings" ? { when: "unity.project", visibleWhen: "unity.project" } : {}),
-    // Only the Solution pane has files its projects leave out.
-    ...(key === "showAllFiles" ? { enabled: () => useProjectTree.getState().mode === "solution" } : {}),
     // IDEA's former names of Always Select Opened File and Open Files with Single Click.
     keywords: [
       "project",
@@ -485,11 +464,7 @@ export function registerProjectActions(): () => void {
       category: "Project View",
       when: FOCUS,
       run: () => {
-        // F4 / ⌘↓ on a module folder opens its settings instead.
-        const nodes = selectedNodes();
-        const only = nodes.length === 1 ? nodes[0]! : null;
-        if (only && isModuleNode(only)) void executeAction("project.openModuleSettings", only.path);
-        else openSelection();
+        openSelection();
       },
     },
     {
@@ -570,7 +545,7 @@ export function registerProjectActions(): () => void {
       run: ({ arg }) => deleteSelection(nodesFrom(arg)),
     },
     {
-      // Delete… of another view's files (Subversion Update Info): the paths given, whatever has the
+      // Delete… of another view's files: the paths given, whatever has the
       // focus, never the tree's selection. A folder the tree has not listed is still a folder.
       id: "project.deletePaths",
       title: "Delete…",
@@ -675,17 +650,6 @@ export function registerProjectActions(): () => void {
       run: ({ arg }) => revealInFinder(nodesFrom(contextTarget(arg))),
     },
     {
-      id: "project.downloadTo",
-      title: "Download to…",
-      category: "Project View",
-      icon: "download",
-      when: OPEN,
-      enabled: () => canDownload(),
-      description: "Copy the selected files and folders of a remote project to a folder on this computer",
-      keywords: ["save to local", "copy to local", "scp", "remote"],
-      run: ({ arg }) => downloadTo(nodesFrom(contextTarget(arg)).map((n) => n.path)),
-    },
-    {
       id: "project.openWithAssociatedApp",
       title: "Open in Associated Application",
       category: "Project View",
@@ -693,17 +657,6 @@ export function registerProjectActions(): () => void {
       when: OPEN,
       keywords: ["open with", "default application", "system application", "external"],
       run: ({ arg }) => void openWithAssociatedApp(nodesFrom(contextTarget(arg))),
-    },
-    {
-      id: "project.openInTerminal",
-      title: "Open in Terminal",
-      category: "Project View",
-      icon: "terminal",
-      when: OPEN,
-      run: ({ arg }) => {
-        const dir = folderFrom(contextTarget(arg));
-        if (dir) delegate("terminal.openAt", dir);
-      },
     },
     {
       id: "project.findInFolder",
@@ -728,25 +681,6 @@ export function registerProjectActions(): () => void {
       },
     },
     {
-      id: "project.reformatCode",
-      title: "Reformat Code",
-      category: "Project View",
-      hidden: true,
-      when: FOCUS,
-      run: ({ arg }) => void reformatNodes(nodesFrom(arg)),
-    },
-    {
-      id: "project.optimizeImports",
-      title: "Optimize Imports in File",
-      category: "Project View",
-      hidden: true,
-      when: FOCUS,
-      run: ({ arg }) => {
-        const node = nodesFrom(arg)[0];
-        if (node && !node.dir) delegate("code.optimizeImportsFile", { path: node.path });
-      },
-    },
-    {
       id: "project.compareWith",
       title: "Compare With…",
       category: "Project View",
@@ -757,19 +691,6 @@ export function registerProjectActions(): () => void {
       run: ({ arg }) => {
         const target = compareTarget(nodesFrom(arg));
         if (target) delegate(target.action, target.arg);
-      },
-    },
-    {
-      id: "project.addAsLibrary",
-      title: "Add as Library…",
-      category: "Project View",
-      icon: "library",
-      when: OPEN,
-      keywords: ["jar", "dependency", "classpath", "project structure", "lib"],
-      enabled: ({ arg }) => canAddAsLibrary(nodesFrom(arg)),
-      run: ({ arg }) => {
-        const nodes = nodesFrom(arg);
-        if (canAddAsLibrary(nodes)) openAddAsLibraryDialog(nodes);
       },
     },
     {

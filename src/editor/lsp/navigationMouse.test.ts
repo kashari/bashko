@@ -13,16 +13,12 @@ import { columnModeExtension, isColumnMode } from "@/editor/core/cm/columnMode";
 const lspGoto = vi.hoisted(() => vi.fn<typeof commands.lspGoto>());
 vi.mock("@/platform/ipc", async (orig) => {
   const real = await orig<typeof import("@/platform/ipc")>();
-  // Go to Implementation streams (`lspGotoImplementation`); here it answers all at once.
-  const lspGotoImplementation: typeof commands.lspGotoImplementation = (_request, doc, pos) =>
-    lspGoto(doc, pos, "implementation", true);
   return {
     ...real,
     isTauri: () => true,
     commands: {
       ...real.commands,
       lspGoto,
-      lspGotoImplementation,
       lspHighlights: vi.fn(async () => ({ status: "ok", data: [] })),
     },
   };
@@ -54,9 +50,9 @@ beforeEach(() => {
     overrides: {},
   });
   removeAction = registerAction({
-    id: "navigate.implementation",
-    title: "Go to Implementation(s)",
-    run: () => gotoTargets(view, "implementation"),
+    id: "navigate.declaration",
+    title: "Go to Declaration",
+    run: () => gotoTargets(view, "definition"),
   });
   uninstall = installKeyboardDispatcher(window);
   lspGoto.mockResolvedValue({
@@ -110,26 +106,14 @@ describe("mouse navigation", () => {
     }
   });
 
-  it("opens the implementation of the symbol clicked with Option+Command", async () => {
-    const event = click({ metaKey: true, altKey: true });
-    await vi.waitFor(() =>
-      expect(openFile).toHaveBeenCalledWith("/p/ServiceImpl.java", {
-        selection: { line: 4, col: 2 },
-        focus: true,
-      }),
-    );
-    expect(lspGoto).toHaveBeenCalledExactlyOnceWith(1, { line: 0, col: 9 }, "implementation", true);
-    expect(view.state.selection.main.head).toBe(9);
-    expect(event.defaultPrevented).toBe(true);
-  });
-
   it("underlines the symbol for the Option+Command hover, like the click it advertises", async () => {
+    useKeymap.setState({ overrides: { "navigate.declaration": ["Meta+Alt+Button1"] } });
     view.contentDOM.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, metaKey: true, altKey: true }));
     await vi.waitFor(() => expect(view.dom.querySelector(".cm-lsp-link")).not.toBeNull());
   });
 
   it("keeps the text cursor for Option+Command hover when the mouse binding is removed", async () => {
-    useKeymap.setState({ overrides: { "navigate.implementation": ["Meta+Alt+B"] } });
+    useKeymap.setState({ overrides: { "navigate.declaration": ["Meta+B"] } });
     view.contentDOM.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, metaKey: true, altKey: true }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(view.dom.querySelector(".cm-lsp-link")).toBeNull();
@@ -342,39 +326,11 @@ describe("mouse navigation", () => {
     expect(lspGoto).not.toHaveBeenCalled();
   });
 
-  it("asks for the declaration before reporting missing implementations", async () => {
-    lspGoto.mockResolvedValue({ status: "ok", data: [] });
-    click({ metaKey: true, altKey: true });
-    await vi.waitFor(() =>
-      expect(document.querySelector(".cm-lsp-hint")?.textContent).toBe("No implementations found"),
-    );
-    // IDEA falls back to the declaration when nothing implements the name.
-    expect(lspGoto.mock.calls.map(([, , kind]) => kind)).toEqual(["implementation", "definition"]);
-    expect(openFile).not.toHaveBeenCalled();
-  });
-
-  it.each(["windows", "linux"] as const)("opens the implementation with Ctrl+Alt+click on %s", async (os) => {
-    usePlatform.setState({ os });
-    useKeymap.setState({ preset: "intellij-windows", overrides: {} });
-    click({ ctrlKey: true, altKey: true });
-    await vi.waitFor(() => expect(openFile).toHaveBeenCalledOnce());
-    expect(lspGoto).toHaveBeenCalledExactlyOnceWith(1, { line: 0, col: 9 }, "implementation", true);
-  });
-
   it("does not navigate with Option+Command when the binding is removed", async () => {
     useKeymap.setState({ overrides: { "navigate.implementation": ["Meta+Alt+B"] } });
     click({ metaKey: true, altKey: true });
     await Promise.resolve();
     expect(lspGoto).not.toHaveBeenCalled();
-  });
-
-  it("follows a different mouse binding assigned to the implementation action", async () => {
-    useKeymap.setState({ overrides: { "navigate.implementation": ["Ctrl+Alt+Button1"] } });
-    click({ metaKey: true, altKey: true });
-    expect(lspGoto).not.toHaveBeenCalled();
-    click({ ctrlKey: true, altKey: true });
-    await vi.waitFor(() => expect(openFile).toHaveBeenCalledOnce());
-    expect(lspGoto).toHaveBeenCalledExactlyOnceWith(1, { line: 0, col: 9 }, "implementation", true);
   });
 
   it("does not run the binding if the click has no document position", async () => {

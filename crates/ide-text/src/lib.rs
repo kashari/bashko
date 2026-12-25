@@ -81,7 +81,7 @@ impl LineEnding {
 }
 
 /// How long [`Document::diff`] may look for separate regions, so a reload never stalls on a huge file.
-pub const DIFF_BUDGET: Duration = Duration::from_millis(50);
+pub(crate) const DIFF_BUDGET: Duration = Duration::from_millis(50);
 
 type LineRange = std::ops::Range<usize>;
 
@@ -511,30 +511,13 @@ impl Document {
     // All conversions clamp out-of-range input to the document and round
     // positions inside a surrogate pair / multi-byte char down to its start.
 
-    pub fn offset_to_pos(&self, offset: u32) -> Pos {
-        self.char_to_pos(self.utf16_to_char(offset))
-    }
     pub fn pos_to_offset(&self, pos: Pos) -> u32 {
         self.rope.char_to_utf16_cu(self.pos_to_char(pos)) as u32
     }
-    pub fn byte_to_pos(&self, byte: usize) -> Pos {
-        let byte = byte.min(self.rope.len_bytes());
-        self.char_to_pos(self.rope.byte_to_char(byte))
-    }
-    pub fn pos_to_byte(&self, pos: Pos) -> usize {
-        self.rope.char_to_byte(self.pos_to_char(pos))
-    }
-    /// UTF-16 offset → byte offset.
-    pub fn offset_to_byte(&self, offset: u32) -> usize {
-        self.rope.char_to_byte(self.utf16_to_char(offset))
-    }
     /// Byte offset → UTF-16 offset.
-    pub fn byte_to_offset(&self, byte: usize) -> u32 {
+    pub(crate) fn byte_to_offset(&self, byte: usize) -> u32 {
         let byte = byte.min(self.rope.len_bytes());
         self.rope.char_to_utf16_cu(self.rope.byte_to_char(byte)) as u32
-    }
-    pub fn rope(&self) -> &ropey::Rope {
-        &self.rope
     }
 
     fn utf16_to_char(&self, offset: u32) -> usize {
@@ -615,37 +598,6 @@ mod tests {
         assert_eq!(doc.text_for_save(), "x\ry");
         doc.set_line_ending(LineEnding::Lf);
         assert_eq!(doc.text_for_save(), "x\ny");
-    }
-
-    #[test]
-    fn empty_document() {
-        let doc = Document::new("");
-        assert_eq!(doc.len_utf16(), 0);
-        assert_eq!(doc.line_count(), 1);
-        assert_eq!(doc.line(0).as_deref(), Some(""));
-        assert_eq!(doc.offset_to_pos(5), Pos::new(0, 0));
-        assert_eq!(doc.pos_to_offset(Pos::new(3, 3)), 0);
-        assert_eq!(doc.byte_to_pos(9), Pos::new(0, 0));
-        assert_eq!(doc.pos_to_byte(Pos::new(1, 0)), 0);
-    }
-
-    #[test]
-    fn coordinates_with_surrogates() {
-        // "a😀b\nc" : 😀 is 2 UTF-16 units, 4 bytes.
-        let doc = Document::new("a😀b\nc");
-        assert_eq!(doc.len_utf16(), 6);
-        assert_eq!(doc.offset_to_pos(3), Pos::new(0, 3));
-        assert_eq!(doc.offset_to_pos(4), Pos::new(0, 4));
-        assert_eq!(doc.offset_to_pos(5), Pos::new(1, 0));
-        assert_eq!(doc.offset_to_pos(2), Pos::new(0, 1), "mid-surrogate rounds down");
-        assert_eq!(doc.pos_to_offset(Pos::new(0, 99)), 4, "column clamps to line end");
-        assert_eq!(doc.pos_to_offset(Pos::new(9, 0)), 6, "line clamps to document end");
-        assert_eq!(doc.pos_to_byte(Pos::new(0, 3)), 5);
-        assert_eq!(doc.byte_to_pos(5), Pos::new(0, 3));
-        assert_eq!(doc.byte_to_pos(3), Pos::new(0, 1), "mid-char byte rounds down");
-        assert_eq!(doc.offset_to_byte(3), 5);
-        assert_eq!(doc.byte_to_offset(5), 3);
-        assert_eq!(doc.slice(1, 3), "😀");
     }
 
     #[test]

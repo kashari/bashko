@@ -18,7 +18,6 @@ import type { Diagnostic, MergeSides, MergeVersions } from "@/bindings";
 import { embeddedEditorExtensions, scrollbarMarks, type ScrollbarMark } from "@/editor/api";
 import { usePaneFind } from "@/editor/core/view/paneFind";
 import { diagnosticMarks, diagnosticsExtension, toLintDiagnostics, type ProblemMark } from "@/editor/lsp/diagnostics";
-import { formatAsFile, snapshotImportsCleanup } from "@/editor/lsp/format";
 import { hoverExtension } from "@/editor/lsp/hover";
 import { lspTheme } from "@/editor/lsp/theme";
 import { javaUnresolvedTypeClass } from "@/editor/lsp/unresolvedTypes";
@@ -64,7 +63,7 @@ import {
   type MergeControls,
 } from "./mergeGutters";
 import { COMPARISONS, showCompareMenu, showResultMenu, showSettingsMenu, showSideMenu } from "./mergeMenus";
-import { deduplicateJavaImports, resolveJavaImportConflicts } from "./mergeJavaImports";
+import { resolveJavaImportConflicts } from "./mergeJavaImports";
 import { openDiffOverEditor } from "./diffInput";
 import {
   clearFocusedMergeEditor,
@@ -94,7 +93,7 @@ import { MergeFooter, MergeToolbar } from "./MergeToolbar";
 import { conflictStateInVcs, trackMountedMergeEditor } from "./mergeSync";
 import { baseName } from "./model";
 import { errorMessage, runOp, writeFileText } from "./ops";
-import { markConflictsResolved, repoOf, useVcs, vcsKindOf, type VcsState } from "./store";
+import { markConflictsResolved, useVcs, type VcsState } from "./store";
 import styles from "./MergeEditor.module.css";
 
 import type { MergeData } from "./mergeKind";
@@ -578,9 +577,7 @@ export function MergeEditor({ input }: { input: EditorInput }) {
         mergeField.init(() => start.changes),
         mergeHistory,
         embeddedEditorExtensions(path),
-        formatAsFile.of(path),
         mergeResultDiagnostics(path, supportsImportResolve),
-        supportsImportResolve ? snapshotImportsCleanup.of(deduplicateJavaImports) : [],
         lang,
         resultMarks(words),
         mergeStripe("result"),
@@ -705,7 +702,7 @@ export function MergeEditor({ input }: { input: EditorInput }) {
     showRemainingConflicts(path);
   };
 
-  /** Saves the edited merge result as text and marks the conflict resolved (`git add`, `svn resolve`). */
+  /** Saves the edited merge result as text and marks the conflict resolved (`git add`). */
   const writeResolved = async (text: string) => {
     resolving.current = true;
     try {
@@ -713,8 +710,7 @@ export function MergeEditor({ input }: { input: EditorInput }) {
         tx`Resolve ${baseName(path)}`,
         async () => {
           await writeFileText(path, text, { save: true, exact: true });
-          // Git stages the result; another system marks the file resolved (`svn resolve`).
-          await call(vcsKindOf(repoOf(path)) === "git" ? commands.vcsStage([path]) : commands.vcsMarkResolved([path]));
+          await call(commands.vcsStage([path]));
           markConflictsResolved([path]);
           return true;
         },

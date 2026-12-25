@@ -31,7 +31,6 @@ export default defineConfig({
       testMatch: [
         "backgroundImage.spec.ts",
         "commitMessageGuide.spec.ts",
-        "paneHighlightDrag.spec.ts",
         "selectionDomDuringDrag.spec.ts",
         "findInFilesArrows.spec.ts",
         "gitInlineBlameLayout.spec.ts",

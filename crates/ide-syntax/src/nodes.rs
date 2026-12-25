@@ -5,7 +5,7 @@ use crate::{Ctx, MAX_SYNTAX_ERRORS, StructureResult};
 use ide_core::{Pos, Range};
 use tree_sitter::Node;
 
-pub(crate) fn node_at(cx: &Ctx, range: Range) -> Option<NodeAt> {
+pub fn node_at(cx: &Ctx, range: Range) -> Option<NodeAt> {
     let (a, b) = cx.lines.bytes(range);
     let root = cx.tree.root_node();
     let node = root.named_descendant_for_byte_range(a, b)?;
@@ -85,7 +85,7 @@ fn expression_at_caret<'t>(cx: &Ctx<'t>, byte: usize) -> Option<Node<'t>> {
     }
 }
 
-pub(crate) fn expression_at(cx: &Ctx, range: Range) -> ExpressionAt {
+pub fn expression_at(cx: &Ctx, range: Range) -> ExpressionAt {
     let text = cx.text();
     let (a, b) = cx.lines.bytes(range);
     let (a, b) = trim(text, a, b);
@@ -231,7 +231,7 @@ fn code_probe(text: &str, b: usize) -> usize {
     }
 }
 
-pub(crate) fn structural_ranges(cx: &Ctx, pos: Pos) -> StructuralRanges {
+pub fn structural_ranges(cx: &Ctx, pos: Pos) -> StructuralRanges {
     let text = cx.text();
     let b = code_probe(text, cx.lines.byte(pos));
     let root = cx.tree.root_node();
@@ -264,7 +264,7 @@ fn is_html_text_error(cx: &Ctx, node: Node) -> bool {
         })
 }
 
-pub(crate) fn syntax_errors(cx: &Ctx) -> StructureResult<SyntaxErrors> {
+pub fn syntax_errors(cx: &Ctx) -> StructureResult<SyntaxErrors> {
     let text = cx.text();
     let mut out = SyntaxErrors::default();
     let root = cx.tree.root_node();

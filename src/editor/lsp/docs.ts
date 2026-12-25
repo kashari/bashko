@@ -12,11 +12,7 @@ import { commands, nextRequestId, type Location } from "@/platform/ipc";
 import { hasPrimaryModifier } from "@/platform/keymap";
 import { toolWindowService } from "@/workbench/contributions";
 import { closePopup, updatePopup, useLspPopup, type DocEntry } from "./popupStore";
-import { isEmptyMarkup, languageForPath, openDocLink, sourceLink, type DocLinkHandler } from "./markdown";
-import { resolveGoRef, signatureRef } from "./docLinks/go";
-import { docUrlResolver } from "./docLinks";
-import { signatureNameTarget } from "./docLinks/signature";
-import type { DocTarget } from "./docLinks/symbols";
+import { isEmptyMarkup, languageForPath, sourceLink, type DocLinkHandler } from "./markdown";
 import { languageSemantics } from "./semantic/languages";
 import { lspRequest } from "./lsp";
 import { readFileLines, withDocument } from "./files";
@@ -175,9 +171,9 @@ async function docAt(target: { path: string; line: number; col: number }): Promi
   return withDocument(target.path, async (doc) => {
     for (const col of hoverCandidates(line, target.col)) {
       // oxlint-disable-next-line no-await-in-loop -- returns the first non-empty hover; later candidates must not be requested
-      const hover = await lspRequest(() => commands.lspHover(nextRequestId(), doc, { line: target.line, col })).catch(
-        () => null,
-      );
+      const hover = await lspRequest(() =>
+        commands.lspMouseHover(nextRequestId(), doc, { line: target.line, col }),
+      ).catch(() => null);
       if (hover && !isEmptyMarkup(hover.contents)) {
         const location: Location = {
           path: target.path,
@@ -196,7 +192,7 @@ async function docAt(target: { path: string; line: number; col: number }): Promi
 }
 
 /** Shows `target`'s documentation as the next history step; without any, opens its source. */
-async function followTo(host: DocHost, target: DocTarget) {
+async function followTo(host: DocHost, target: { path: string; line: number; col: number }) {
   const entry = await docAt(target).catch(() => null);
   const h = history(host);
   if (!entry || !h) {
@@ -209,28 +205,19 @@ async function followTo(host: DocHost, target: DocTarget) {
 
 /**
  * Link clicks in a documentation view: a source link shows that symbol's
- * documentation in the same view (⌘-click opens the source instead); so does
- * a web link a language's rule (`docLinks/`) finds the symbol of, others open in the browser.
+ * documentation in the same view (⌘-click opens the source instead); others open in the browser.
  */
 export function docLinkHandler(host: DocHost): DocLinkHandler {
   return (href, e) => {
     const target = sourceLink(href);
-    const web = target ? null : docUrlResolver(href);
-    if ((!target && !web) || hasPrimaryModifier(e)) {
+    if (!target || hasPrimaryModifier(e)) {
       if (target) closeHost(host);
       return false;
     }
-    void (async () => {
-      const found = target ?? (web && (await web().catch(() => null)));
-      if (found) await followTo(host, found);
-      else openDocLink(href);
-    })();
+    void followTo(host, target);
     return true;
   };
 }
-
-// Signature links search the declaration in the source. Display-only breaks must not extend that search.
-const sourceLines = new WeakMap<HTMLElement, number>();
 
 export function prepareDocSignature(code: HTMLElement, language: string | null) {
   const format = languageSemantics(language)?.formatDocSignature;
@@ -238,79 +225,5 @@ export function prepareDocSignature(code: HTMLElement, language: string | null) 
   const text = (code.textContent ?? "").trimEnd();
   const formatted = format(text);
   if (formatted === text) return;
-  sourceLines.set(code.parentElement!, text.split("\n").length);
   code.textContent = formatted;
-}
-
-/** The signature block of gopls documentation, whose type names `linkSignatureTypes` follows. */
-const GO_SIGNATURE = ":scope > pre:first-of-type > code.language-go";
-/** Names in other languages' signatures worth asking about (grammars without type names tag them as variables). */
-const SIGNATURE_NAME = ".tok-typeName, .tok-className, .tok-variableName:not(.tok-definition), .tok-name";
-
-/**
- * The signature code block `el` is in: the code blocks that open the documentation
- * (rust-analyzer's module path and signature, others' signature) or the one closing it
- * after a rule (clangd); not the examples in between.
- */
-function signatureBlock(dom: HTMLElement, el: Element): HTMLElement | null {
-  const pre = el.closest("pre");
-  if (!pre || pre.parentElement !== dom) return null;
-  const blocks = [...dom.children];
-  const i = blocks.indexOf(pre);
-  const leading = blocks.slice(0, i).every((b) => b.tagName === "PRE");
-  const closing = i === blocks.length - 1 && blocks[i - 1]?.tagName === "HR";
-  return leading || closing ? pre : null;
-}
-
-/**
- * A click on a type name in the signature shows that type's documentation in the same view,
- * when the name resolves to exactly one declaration. Go resolves by its imports; other
- * languages ask the server where the name is declared, resolving a name once the pointer is
- * over it so only the names that lead somewhere look like links.
- */
-export function linkSignatureTypes(dom: HTMLElement, host: DocHost, entry: DocEntry) {
-  const refs = new WeakMap<Element, Promise<DocTarget | null>>();
-  const nameAt = (e: Event) => {
-    const name = (e.target as Element | null)?.closest?.(SIGNATURE_NAME);
-    const block = name && signatureBlock(dom, name);
-    return name && block && !block.querySelector("code.language-go") ? { name, block } : null;
-  };
-  const resolve = (name: Element, block: HTMLElement) => {
-    let ref = refs.get(name);
-    if (!ref) {
-      ref = (async () => {
-        const decl = await entry.source?.().catch(() => null);
-        const lines = sourceLines.get(block) ?? (block.textContent ?? "").trimEnd().split("\n").length;
-        return decl ? signatureNameTarget(decl, name.textContent ?? "", lines) : null;
-      })().catch(() => null);
-      refs.set(name, ref);
-      void ref.then((t) => t && name.setAttribute("data-doc-ref", ""));
-    }
-    return ref;
-  };
-  dom.addEventListener("mouseover", (e) => {
-    const at = nameAt(e);
-    if (at) void resolve(at.name, at.block);
-  });
-  dom.addEventListener("click", (e) => {
-    if (!document.getSelection()?.isCollapsed) return;
-    const at = nameAt(e);
-    if (at) {
-      void resolve(at.name, at.block).then((t) => t && followTo(host, t));
-      return;
-    }
-    const name = (e.target as Element | null)?.closest?.(".tok-typeName");
-    const code = dom.querySelector(GO_SIGNATURE);
-    if (!name || !code?.contains(name)) return;
-    const before = document.createRange();
-    before.setStart(code, 0);
-    before.setEndBefore(name);
-    const from = before.toString().length;
-    const ref = signatureRef(code.textContent ?? "", from, from + (name.textContent ?? "").length);
-    void (async () => {
-      const declaring = (await entry.source?.().catch(() => null))?.path ?? null;
-      const target = await resolveGoRef(ref, { declaring, current: entry.file ?? null }).catch(() => null);
-      if (target) await followTo(host, target);
-    })();
-  });
 }

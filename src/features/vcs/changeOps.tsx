@@ -1,18 +1,17 @@
 /** Local change operations: commit, rollback, add, stash. */
 import { Fragment, useEffect, useId, useState } from "react";
-import type { CommitApplyKind, CommitSelection, FileStatus, Stash } from "@/bindings";
+import type { CommitApplyKind, FileStatus, Stash } from "@/bindings";
 import { attachDocument } from "@/editor/api";
 import { executeAction } from "@/platform/actions";
 import { call, commands, IpcError, isCancelled, isTauri, nextRequestId } from "@/platform/ipc";
-import { commandSession } from "@/platform/hostCommands";
 import { Button, Checkbox, Dialog, Input, Radio, T } from "@/ui";
 import { maybeEditorService, notifications } from "@/workbench/contributions";
 import { ask } from "@/workbench/messages";
 import { upsertTaskSoon } from "@/workbench/tasks";
 import { deleteNotice, deleteToTrash } from "@/workbench/trashDelete";
 import { groupOf, remainingOverrides, renamedFromPath } from "./changes";
-import { runCommitChecks, runCommitModifications, syncCommitEdits } from "./commitChecks";
-import { commitTargetsGit, contributedCheckProblems, currentPlan, selectionOf } from "./commitSelection";
+import { runCommitChecks, type CommitCheckRun } from "./commitChecks";
+import { currentPlan, selectionOf, type CommitSelection } from "./commitSelection";
 import {
   captureCommitDraft,
   keepMessageAfterCommit,
@@ -34,16 +33,14 @@ import { confirmDialog, openDialog } from "./dialogs";
 import { validateBranchName } from "./branchOps";
 import { useBranches, useBranchInfo } from "./gitMenuDialogs";
 import { RepoPicker } from "./RepoPicker";
-import { addFilesTitle, baseName, committedRevisions, effectiveKind, stripSlash, vcsNameOf } from "./model";
+import { addFilesTitle, baseName, effectiveKind, stripSlash } from "./model";
 import { completedText, errorMessage, logConsole, notify, runOp, saveAll, stoppedText } from "./ops";
 import { ensureCommitIdentity } from "./commitIdentity";
-import { startPostCommitChecks, startPostCommitTests } from "./postCommitChecks";
-import { commitTestSelection } from "./commitTests";
+import { startPostCommitChecks } from "./postCommitChecks";
 import { commitTodoRules } from "./commitTodo";
 import { confirmLeftOutOfMerge, leftOutOfMerge } from "./mergeCommitLeftOut";
 import { controlLabel, controlOperation } from "./operations";
 import { FileChecklist } from "./shelf";
-import { reloadLog } from "./logStore";
 import { closeCommittedDiffs } from "./committedDiffs";
 import {
   currentRepo,
@@ -52,10 +49,8 @@ import {
   refreshNow,
   repoName,
   repoOf,
-  rootOfKind,
   scheduleRefresh,
   useVcs,
-  vcsKindOf,
 } from "./store";
 import styles from "./common.module.css";
 import rollbackStyles from "./RollbackDialog.module.css";
@@ -63,7 +58,7 @@ import unstashStyles from "./UnstashDialog.module.css";
 import { tx, txPart, txTemplate } from "@/platform/i18n";
 import type { EarlierAmend } from "./amendTargets";
 import { inspectSubmoduleRollback } from "./submoduleRollback";
-import { bulkStagePaths, hasIndex, isIntentToAdd, stashableRoots, stagingAreaOn } from "./staging";
+import { bulkStagePaths, isIntentToAdd, stashableRoots, stagingAreaOn } from "./staging";
 
 export function firstLine(message: string): string {
   return (
@@ -186,11 +181,7 @@ async function runCommitOperation(
   requireSyncChecks = false,
 ): Promise<CommittedRepository[] | undefined> {
   const { amend, amendLoading, amendPreview, operation: active } = useCommit.getState();
-  if (
-    active ||
-    (amend && ((amendLoading && operation === "commit") || amendPreview?.status === "loading" || !commitTargetsGit()))
-  )
-    return;
+  if (active || (amend && ((amendLoading && operation === "commit") || amendPreview?.status === "loading"))) return;
   useCommit.setState({ operation });
   // The checks, hooks and commit show as one background task in the status bar, as in IDEA.
   const task = operation === "commit" ? { id: `vcs.commit:${++commitTaskSeq}`, title: tx("Committing…") } : null;
@@ -305,10 +296,6 @@ async function prepareAndCommit(
     });
     return undefined;
   }
-  if (amend && plan.repositories.length && !plan.repositories.some((repo) => vcsKindOf(repo) === "git")) {
-    warnAmendTargetChanged();
-    return undefined;
-  }
   const apply = onlyChecks ? [] : selectedApplyOperations(plan.repositories);
   if (apply.length) {
     if (plan.repositories.length > 1) {
@@ -377,7 +364,7 @@ async function prepareAndCommit(
     return undefined;
   }
   // Git refuses to commit with any unresolved conflict in the repository, checked or not.
-  const gitRepos = onlyChecks ? [] : plan.repositories.filter((repo) => vcsKindOf(repo) === "git");
+  const gitRepos = onlyChecks ? [] : plan.repositories;
   const unresolved = useVcs
     .getState()
     .status.filter(
@@ -402,7 +389,6 @@ async function prepareAndCommit(
   const previous = useCommit.getState().checkResult;
   const checked = onlyChecks || !previous?.blocked || previous.stale;
   const staticChecks = commitSettings.analyzeCode || commitSettings.checkTodo;
-  const testSelection = commitSettings.nonModal ? commitTestSelection() : null;
   const postpone =
     !!project &&
     isTauri() &&
@@ -410,28 +396,14 @@ async function prepareAndCommit(
     !requireSyncChecks &&
     !draft.amendTarget &&
     commitSettings.nonModal &&
-    (staticChecks || testSelection?.enabled) &&
+    staticChecks &&
     commitSettings.postponeSlowChecks &&
     (checked || previous?.deferredAdvancedChecks === true);
-  let partialModifications = checked ? [] : (previous.partialModifications ?? []);
   let pending: Promise<CommitSelection> | undefined;
-  const prepareSelection = () =>
-    (pending ??= selectionOf(plan).then((selection) => {
-      if (!partialModifications.length) return selection;
-      const modified = new Map(partialModifications.map(({ path, prepared }) => [path, prepared]));
-      for (const { options } of selection.repositories) {
-        options.partial = options.partial?.map((file) => {
-          const prepared = modified.get(stripSlash(file.path));
-          return prepared ? { ...file, prepared } : file;
-        });
-      }
-      return selection;
-    }));
-  let review = null;
+  const prepareSelection = () => (pending ??= selectionOf(plan));
+  let review: CommitCheckRun | null = null;
   if (checked) {
     useCommit.setState({ checkResult: null });
-    partialModifications = await runCommitModifications(plan.included, () => selectionOf(plan));
-    if (!current()) return;
     const result = await runCommitChecks(
       plan.included,
       amend,
@@ -440,7 +412,6 @@ async function prepareAndCommit(
     );
     review = {
       ...result,
-      ...(partialModifications.length ? { partialModifications } : {}),
       ...(postpone ? { deferredAdvancedChecks: true as const } : {}),
     };
     if (!current()) return;
@@ -452,28 +423,20 @@ async function prepareAndCommit(
     const result = await runCommitChecks(plan.included, amend, prepareSelection, { advancedChecks: "only" });
     if (!current()) return;
     if (result.blocked) {
-      useCommit.setState({ checkResult: { ...result, partialModifications } });
+      useCommit.setState({ checkResult: result });
       return;
     }
   }
-  // After the checks: their modifications (reformat…) are part of the commit.
   const selection = await prepareSelection();
   if (review) {
-    const problems = await contributedCheckProblems(selection);
-    if (!current()) return;
-    if (problems.length) {
-      useCommit.setState({ checkResult: { ...review, problems: [...review.problems, ...problems], blocked: true } });
-      return;
-    }
     if (onlyChecks || review.problems.length) useCommit.setState({ checkResult: review });
   }
   if (onlyChecks || !current()) return;
   // The commit identity is Git's (user.name / user.email); other systems have their own login.
-  const gitRoots = selection.repositories.map((r) => r.root || null).filter((root) => vcsKindOf(root) === "git");
+  const gitRoots = selection.repositories.map((r) => r.root || null);
   if (gitRoots.length && !(await ensureCommitIdentity(gitRoots, amend))) return undefined;
   if (!current()) return;
   if (activeCommit?.cancelled) return undefined;
-  const testTargets: { repo: string; id: string; replaced: string | null }[] = [];
   const title = amend ? "Amend commit" : "Commit";
   const commits: CommittedRepository[] = [];
   let committing = false;
@@ -504,22 +467,6 @@ async function prepareAndCommit(
               { analyzeCode: commitSettings.analyzeCode, todo: todoRules },
               replaced,
             );
-          if (testSelection?.enabled) testTargets.push({ repo: checkRoot, id, replaced });
-        }
-        for (const file of repo.options.partial ?? []) {
-          if (!file.prepared || !projectIsOpen()) continue;
-          const modification = partialModifications.find((item) => item.prepared === file.prepared);
-          if (!modification) continue;
-          const { path, workingBefore, workingEdits } = modification;
-          try {
-            // oxlint-disable-next-line no-await-in-loop -- the committed text must be read from this repository's new commit before its edits can be synced; a mismatch skips the file
-            const committedText = await call(commands.vcsFileAt(path, id));
-            if (committedText?.replace(/\r\n?/g, "\n") !== file.prepared.text) continue;
-            // oxlint-disable-next-line no-await-in-loop -- workspace edits are applied one file at a time with a project-change check
-            await syncCommitEdits(path, workingBefore, workingEdits, projectIsOpen);
-          } catch (error) {
-            logConsole("info", `Before-commit edits skipped for ${baseName(path)}: ${errorMessage(error)}`);
-          }
         }
       }
       return commits;
@@ -574,27 +521,14 @@ async function prepareAndCommit(
             : n === 1
               ? tx("1 file committed")
               : tx`${n} files committed`;
-        const fallback = useVcs.getState().root;
-        const revisions = committedRevisions(
-          commits.flatMap(({ repo, id }) => {
-            const root = repo ?? fallback;
-            return root && vcsKindOf(root) === "subversion" ? [{ root, id }] : [];
-          }),
-          project?.root ?? null,
-        );
-        const result = revisions ? `${done} — ${revisions}` : done;
-        return summary ? `${result}: ${summary}` : result;
+        return summary ? `${done}: ${summary}` : done;
       },
     },
   );
-  if (testSelection?.enabled && testTargets.length && projectIsOpen()) startPostCommitTests(testTargets, testSelection);
   if (committed !== undefined) {
     finishCommitDraft(messageDraft, plan.included, clearMessage);
     void closeCommittedDiffs(plan.included.map((file) => file.path));
   }
-  // A Git commit moves HEAD, which reloads the Log; another system's working copy has no HEAD to watch.
-  if (committed?.some(({ repo }) => vcsKindOf(repo ?? useVcs.getState().root) !== "git"))
-    void reloadLog({ preserve: true });
   return committed;
 }
 
@@ -629,17 +563,13 @@ function finishCommitDraft(
 }
 
 async function deleteMany(paths: string[], permanently: boolean) {
-  const session = commandSession();
-  if (session && !session.commands.includes("fs_delete_many")) return null;
   const request = nextRequestId();
-  let cancelled = false;
   const task = {
     id: `vcs-delete-${request}`,
     title: tx("Delete"),
     message: null,
     fraction: null,
     cancel: () => {
-      cancelled = true;
       void commands.cancelRequest(request);
     },
   };
@@ -647,17 +577,6 @@ async function deleteMany(paths: string[], permanently: boolean) {
   try {
     const errors = await call(commands.fsDeleteMany(paths, permanently, request));
     return errors.map((error) => (error ? { error: new IpcError(error) } : { value: null }));
-  } catch (error) {
-    // The desktop advertises its own command list. Only a missing method guarantees nothing ran.
-    if (
-      session &&
-      commandSession() === session &&
-      error instanceof IpcError &&
-      (error.kind === "protocol" || error.kind === "unavailable") &&
-      error.message.includes("command fs_delete_many is not available remotely")
-    )
-      return cancelled ? [] : null;
-    throw error;
   } finally {
     upsertTaskSoon({ ...task, done: true });
   }
@@ -666,10 +585,8 @@ async function deleteMany(paths: string[], permanently: boolean) {
 /** Delete… in the Changes view: moves the files to the Trash (a tracked file then shows as deleted). */
 export async function deleteFiles(paths: readonly string[]) {
   if (!paths.length) return;
-  const session = commandSession();
   const question = paths.length === 1 ? tx`Delete '${baseName(paths[0]!)}'?` : tx`Delete ${paths.length} items?`;
   const trash = await hostTrash();
-  if (commandSession() !== session) return;
   const permanently = trash === "none";
   const ok = await confirmDialog({
     title: "Delete",
@@ -687,7 +604,7 @@ export async function deleteFiles(paths: readonly string[]) {
       </>
     ),
   });
-  if (!ok || commandSession() !== session) return;
+  if (!ok) return;
   await runOp(
     "Delete",
     async () => {
@@ -731,7 +648,7 @@ export function rollbackCandidates(
 
 // Git stores an empty placeholder for intent-to-add. Restoring it would overwrite the working file.
 function rollbackKind(file: FileStatus) {
-  return isIntentToAdd(file) && hasIndex(file.path) ? "added" : effectiveKind(file);
+  return isIntentToAdd(file) ? "added" : effectiveKind(file);
 }
 
 /**
@@ -750,7 +667,7 @@ export function rollbackPlan(
     const from = f.staged === "renamed" ? renamedFromPath(f) : null;
     const added = rollbackKind(f) === "added";
     // Git removes the index entry first. An indexless working copy only needs unstage to keep the file.
-    if (f.staged || (added && (hasIndex(path) || !deleteAdded))) unstage.push(path, ...(from ? [from] : []));
+    if (f.staged || added) unstage.push(path, ...(from ? [from] : []));
     if (from) discard.push(path, from);
     else if (!added || deleteAdded) discard.push(path);
   }
@@ -959,7 +876,7 @@ export function addToVcsTargets(paths: readonly string[], status: readonly FileS
   return [...out];
 }
 
-/** Puts unversioned files under version control (`git add`, `svn add`). */
+/** Puts unversioned files under version control (`git add`). */
 export async function addToVcs(paths: readonly string[]) {
   const targets = addToVcsTargets(paths, useVcs.getState().status);
   if (!targets.length) {
@@ -981,8 +898,8 @@ export async function addToVcs(paths: readonly string[]) {
   // A locked index in one repository must not skip the remaining repositories.
   for (const [repo, files] of byRepo) {
     if (useProject.getState().project !== project) return;
-    const { roots, kinds } = useVcs.getState();
-    const action = addFilesTitle(files.length, vcsNameOf(files, roots, kinds));
+    useVcs.getState();
+    const action = addFilesTitle(files.length, "Git");
     const title = repo && byRepo.size > 1 ? `${repoName(repo)}: ${action}` : action;
     // oxlint-disable-next-line no-await-in-loop -- staging runs per repository with a project-change check so a locked index in one does not skip the others
     await runOp(title, () => call(commands.vcsStage(files)), { refresh: false });
@@ -1044,7 +961,7 @@ export async function stashSilently() {
  */
 /** The repository a stash starts in: the selected one when it is Git's, else the first Git one. */
 function stashRepo(): string | null {
-  return rootOfKind(currentRepo());
+  return currentRepo();
 }
 
 export function stashChanges(paths: readonly string[] = [], repo = stashRepo()): Promise<void> {
@@ -1194,7 +1111,7 @@ export function applyStash(stash: Stash, pop: boolean, repo = currentRepo()) {
 }
 
 /** Unstash Changes dialog: pick a stash; Pop, Reinstate index, or As new branch; view or drop it. */
-export function showUnstashDialog(index = 0, repo = rootOfKind(currentRepo())) {
+export function showUnstashDialog(index = 0, repo = currentRepo()) {
   openDialog((close) => <UnstashDialog initial={index} repo={repo} onClose={close} />);
 }
 

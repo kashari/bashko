@@ -170,7 +170,7 @@ describe("a revision ↔ Your version diff when the revision moves", () => {
     _provideDocumentAttacher(null);
     useDocMeta.setState({}, true);
     useProject.setState({ project: null } as never);
-    useVcs.setState({ roots: before.roots, heads: before.heads, status: before.status, kinds: before.kinds });
+    useVcs.setState({ roots: before.roots, heads: before.heads, status: before.status });
   });
 
   const start = (commit: string, workingText: string) => {

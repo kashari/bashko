@@ -742,8 +742,6 @@ const ICONS = {
   "star-outline": "openidea/vcs/notFavorite",
   tag: "openidea/vcs/tag",
   "current-branch": "openidea/vcs/currentBranch",
-  // A Subversion root: a central repository with two working copies (OpenIDEA's own drawing).
-  subversion: "openidea/vcs/subversion",
   // Code review / GitHub pull requests (collaboration-tools, GitHub plugin, DVCS)
   "branch-label": "vcs/branchLabel",
   "current-branch-label": "vcs/currentBranchLabel",
@@ -892,7 +890,7 @@ function iconPath(name: string): string | undefined {
 
 // ---------------------------------------------------------------------------
 // Icons supplied at runtime (plugin icon themes). The markup was sanitised by
-// the backend (`ide_host::plugins::sanitize_svg`); names are `ext:<source>/<icon>`.
+// the backend; names are `ext:<source>/<icon>`.
 
 const EXTERNAL_PREFIX = "ext:";
 const EXTERNAL = new Map<string, string>();
@@ -902,33 +900,6 @@ function forget(name: string) {
     prepared.delete(`${name}|${size}`);
     prepared.delete(`${name}|${size}|on-fill`);
   }
-}
-
-/** FNV-1a: a short key for an icon's markup. */
-export function markupKey(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16);
-}
-
-const ROOT_ONLY = new Set(["viewBox", "width", "height", "id", "version"]);
-
-/**
- * `Icon` keeps only the root's viewBox and draws on `fill="none"`: move the
- * root's other attributes onto a group, with SVG's default black fill.
- */
-export function standaloneSvg(svg: string): string {
-  const open = svg.indexOf("<svg");
-  const start = svg.indexOf(">", open) + 1;
-  const end = svg.lastIndexOf("</svg>");
-  if (open < 0 || start <= open || end < start) return svg;
-  const tag = svg.slice(open, start);
-  const inherited = [...tag.matchAll(/\s([\w:-]+)="[^"]*"/g)]
-    .filter((m) => !ROOT_ONLY.has(m[1] ?? "") && !m[1]?.startsWith("xmlns"))
-    .map((m) => m[0])
-    .join("");
-  const fill = /\sfill="/.test(inherited) ? "" : ' fill="#000"';
-  return `${tag}<g${fill}${inherited}>${svg.slice(start, end)}</g></svg>`;
 }
 
 /** Registers icons by name (`ext:…`); the returned function removes them. */

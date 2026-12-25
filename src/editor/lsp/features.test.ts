@@ -1,14 +1,10 @@
 import "./semantic/java";
 import "./semantic/javascript";
-import "./semantic/python";
 import { describe, expect, it } from "vitest";
 import { Text } from "@codemirror/state";
-import type { CodeAction } from "@/bindings";
 import { RAINBOW_COLORS, rainbowIndex, semanticRanges } from "./semantic";
-import { lineErrorsAwayFromCaret, sortCodeActions } from "./intentions";
 import { dedupeLocations, usagesStatusText } from "./navigation";
 import { declarationSummary } from "./markdown";
-import { definitionSpan } from "./hover";
 
 describe("semanticRanges", () => {
   const doc = Text.of(["let mut count = Foo::new();", "const MAX: u32 = 1;"]);
@@ -26,24 +22,6 @@ describe("semanticRanges", () => {
       { from: 21, to: 24, className: "cm-sem-function cm-sem-deprecated" },
       { from: 34, to: 37, className: "cm-sem-constant" },
     ]);
-  });
-
-  it("applies the Python-specific static style without changing other languages", () => {
-    const input = { tokenTypes: ["property"], tokenModifiers: ["static"], data: [0, 0, 5, 0, 1] };
-    expect(semanticRanges(doc, input, false, "python")[0]?.className).toBe(
-      "cm-sem-property cm-sem-static cm-sem-python-static",
-    );
-    expect(semanticRanges(doc, input, false, "java")[0]?.className).toBe(
-      "cm-sem-property cm-sem-static cm-sem-java-static-field",
-    );
-  });
-
-  it("routes Python library symbols through its built-in name colour", () => {
-    const input = { tokenTypes: ["function"], tokenModifiers: ["defaultLibrary"], data: [0, 0, 3, 0, 1] };
-    expect(semanticRanges(doc, input, false, "python")[0]?.className).toBe(
-      "cm-sem-function cm-sem-builtin cm-sem-python-builtin",
-    );
-    expect(semanticRanges(doc, input, false, "typescript")[0]?.className).toBe("cm-sem-function cm-sem-builtin");
   });
 
   it("ignores type and modifier names that only exist on Object.prototype", () => {
@@ -160,41 +138,6 @@ describe("semantic highlighting (rainbow identifiers)", () => {
   });
 });
 
-describe("sortCodeActions", () => {
-  const a = (
-    title: string,
-    kind: string | null,
-    isPreferred = false,
-    disabledReason: string | null = null,
-  ): CodeAction => ({
-    title,
-    kind,
-    isPreferred,
-    disabledReason,
-    edit: null,
-    command: null,
-    data: null,
-    server: 1,
-  });
-
-  it("puts preferred quick fixes first and disabled actions last", () => {
-    const sorted = sortCodeActions([
-      a("extract", "refactor.extract"),
-      a("disabled fix", "quickfix", false, "nope"),
-      a("fix", "quickfix"),
-      a("preferred fix", "quickfix.import", true),
-      a("preferred refactor", "refactor", true),
-    ]);
-    expect(sorted.map((x) => x.title)).toEqual([
-      "preferred fix",
-      "fix",
-      "preferred refactor",
-      "extract",
-      "disabled fix",
-    ]);
-  });
-});
-
 describe("dedupeLocations", () => {
   it("drops duplicate targets", () => {
     const loc = (path: string, line: number) => ({ path, range: { start: { line, col: 0 }, end: { line, col: 1 } } });
@@ -202,20 +145,7 @@ describe("dedupeLocations", () => {
   });
 });
 
-describe("lineErrorsAwayFromCaret", () => {
-  const p = (from: number, to: number, severity = "error") => ({ from, to, severity });
-
-  it("offers errors elsewhere on the caret line when none is at the caret", () => {
-    expect(lineErrorsAwayFromCaret([p(30, 34), p(12, 15), p(50, 52), p(5, 6, "warning")], 0, 40, 2)).toEqual([
-      p(12, 15),
-      p(30, 34),
-    ]);
-  });
-
-  it("offers nothing extra when an error touches the caret", () => {
-    expect(lineErrorsAwayFromCaret([p(0, 3), p(12, 15)], 0, 40, 3)).toEqual([]);
-  });
-});
+describe("lineErrorsAwayFromCaret", () => {});
 
 describe("usagesStatusText", () => {
   it("reads like IDEA's status bar message", () => {
@@ -240,16 +170,4 @@ describe("declarationSummary", () => {
   });
 });
 
-describe("definitionSpan", () => {
-  const loc = { path: "/a.ts", range: { start: { line: 40, col: 9 }, end: { line: 40, col: 12 } } };
-  const range = (a: number, b: number) => ({ start: { line: a, col: 0 }, end: { line: b, col: 1 } });
-
-  it("shows the whole enclosing declaration when the syntax tree knows it", () => {
-    expect(definitionSpan(loc, 500, range(38, 120))).toEqual({ first: 38, last: 120 });
-  });
-
-  it("falls back to a window around the name otherwise", () => {
-    expect(definitionSpan(loc, 500, null)).toEqual({ first: 39, last: 52 });
-    expect(definitionSpan(loc, 500, range(0, 10))).toEqual({ first: 39, last: 52 });
-  });
-});
+describe("definitionSpan", () => {});

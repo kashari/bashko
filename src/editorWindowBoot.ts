@@ -1,7 +1,6 @@
 import type { ComponentType } from "react";
 import { activate as editor } from "./editor/core";
 import { activateEditorWindow, EditorWindow } from "./editor/core/EditorWindow";
-import { installLocaleSync } from "./features/app/locale";
 import { installMenuBridge } from "./features/app/menuBridge";
 import { trackRuntimeSettings } from "./features/settings/runtime";
 import { installKeyboardDispatcher } from "./platform/keymap";
@@ -13,7 +12,6 @@ import { activateList } from "./windowBoot";
  */
 export function bootEditorWindow(parent: string): ComponentType {
   activateList("editor window", [
-    ["locale", installLocaleSync],
     ["settings", trackRuntimeSettings],
     ["menu", installMenuBridge],
     ["editor", editor],

@@ -10,20 +10,20 @@ const LAUNCHER: &str = "Contents/Resources/bin/bashko";
 const SYSTEM_DIR: &str = "/usr/local/bin";
 
 /// The launcher script of the bundle whose executable is `exe`; `None` outside a bundle.
-pub fn bundled_launcher(exe: &Path) -> Option<PathBuf> {
+pub(crate) fn bundled_launcher(exe: &Path) -> Option<PathBuf> {
     let launcher = exe.parent()?.parent()?.parent()?.join(LAUNCHER);
     launcher.is_file().then_some(launcher)
 }
 
 /// macOS runs a quarantined app from a random read-only copy until it is moved:
 /// a link there would break on the next launch.
-pub fn translocated(path: &Path) -> bool {
+pub(crate) fn translocated(path: &Path) -> bool {
     path.to_string_lossy().contains("/AppTranslocation/")
 }
 
 /// Where the link goes: `~/.local/bin` when it is on `path_var` (no administrator
 /// rights needed), else `/usr/local/bin`.
-pub fn link_dir(path_var: Option<&OsStr>, home: Option<&Path>) -> PathBuf {
+pub(crate) fn link_dir(path_var: Option<&OsStr>, home: Option<&Path>) -> PathBuf {
     let local = home.map(|h| h.join(".local/bin"));
     match (path_var, local) {
         (Some(var), Some(local)) if std::env::split_paths(var).any(|p| p == local) => local,
@@ -32,7 +32,7 @@ pub fn link_dir(path_var: Option<&OsStr>, home: Option<&Path>) -> PathBuf {
 }
 
 /// Directories an earlier install may have used.
-pub fn link_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+pub(crate) fn link_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     home.map(|h| h.join(".local/bin")).into_iter().chain([PathBuf::from(SYSTEM_DIR)]).collect()
 }
 
@@ -127,7 +127,7 @@ pub fn stable_executable(exe: &Path, appimage: Option<&Path>) -> io::Result<Path
     Ok(path.to_path_buf())
 }
 
-pub fn wrapper_path(dir: &Path, windows: bool) -> PathBuf {
+pub(crate) fn wrapper_path(dir: &Path, windows: bool) -> PathBuf {
     dir.join(if windows { "bashko.cmd" } else { COMMAND })
 }
 
@@ -147,7 +147,7 @@ fn wrapper(exe: &Path, windows: bool) -> io::Result<String> {
     })
 }
 
-pub fn is_wrapper(path: &Path, windows: bool) -> bool {
+pub(crate) fn is_wrapper(path: &Path, windows: bool) -> bool {
     path.symlink_metadata().is_ok_and(|meta| meta.is_file() && !meta.file_type().is_symlink())
         && std::fs::read_to_string(path).is_ok_and(|text| {
             text.lines().nth(1) == Some(&format!("{} {WRAPPER_MARKER}", if windows { "rem" } else { "#" }))
@@ -155,7 +155,7 @@ pub fn is_wrapper(path: &Path, windows: bool) -> bool {
 }
 
 /// Never follows or overwrites a foreign file, even if it has the same command name.
-pub fn install_wrapper(exe: &Path, dir: &Path, windows: bool) -> io::Result<PathBuf> {
+pub(crate) fn install_wrapper(exe: &Path, dir: &Path, windows: bool) -> io::Result<PathBuf> {
     use std::io::Write;
     let text = wrapper(exe, windows)?;
     let path = wrapper_path(dir, windows);
@@ -179,7 +179,7 @@ pub fn install_wrapper(exe: &Path, dir: &Path, windows: bool) -> io::Result<Path
     Ok(path)
 }
 
-pub fn uninstall_wrapper(dir: &Path, windows: bool) -> io::Result<Vec<PathBuf>> {
+pub(crate) fn uninstall_wrapper(dir: &Path, windows: bool) -> io::Result<Vec<PathBuf>> {
     let path = wrapper_path(dir, windows);
     if !is_wrapper(&path, windows) {
         return Ok(vec![]);

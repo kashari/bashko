@@ -14,7 +14,7 @@ pub mod framing {
     use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite};
 
     /// Upper bound for one message body; anything larger is treated as a corrupt stream.
-    pub const MAX_MESSAGE_LEN: usize = 256 * 1024 * 1024;
+    pub(crate) const MAX_MESSAGE_LEN: usize = 256 * 1024 * 1024;
     /// Upper bound for one header line.
     const MAX_HEADER_LINE: u64 = 8 * 1024;
 
@@ -210,20 +210,15 @@ impl From<RpcError> for ide_core::IdeError {
 
 /// Standard JSON-RPC / LSP error codes.
 pub mod codes {
-    pub const PARSE_ERROR: i64 = -32700;
-    pub const INVALID_REQUEST: i64 = -32600;
     pub const METHOD_NOT_FOUND: i64 = -32601;
     pub const INVALID_PARAMS: i64 = -32602;
     pub const INTERNAL_ERROR: i64 = -32603;
-    /// LSP `RequestFailed`: the request was understood and could not be carried out; the
-    /// message says why.
-    pub const REQUEST_FAILED: i64 = -32803;
     /// LSP `ServerCancelled`.
-    pub const SERVER_CANCELLED: i64 = -32802;
+    pub(crate) const SERVER_CANCELLED: i64 = -32802;
     /// LSP `ContentModified`.
     pub const CONTENT_MODIFIED: i64 = -32801;
     /// LSP `RequestCancelled`.
-    pub const REQUEST_CANCELLED: i64 = -32800;
+    pub(crate) const REQUEST_CANCELLED: i64 = -32800;
 }
 
 /// Handles messages initiated by the remote side.
@@ -469,7 +464,7 @@ impl Drop for KillOnDrop {
 /// child's `PATH` (a caller's `env` PATH, else the login shell's, else ours), so
 /// that on Windows `PATHEXT` names (`codex` → `codex.cmd`) start; anything else
 /// is kept as given.
-pub fn resolve_spawn_program(command: &str, env: &[(String, String)]) -> std::path::PathBuf {
+pub(crate) fn resolve_spawn_program(command: &str, env: &[(String, String)]) -> std::path::PathBuf {
     let path = std::path::Path::new(command);
     if path.components().count() > 1 || path.is_absolute() {
         return path.to_path_buf();
@@ -508,7 +503,7 @@ impl Peer {
     }
 
     /// [`spawn`](Self::spawn) with the given wire framing.
-    pub fn spawn_framed(
+    pub(crate) fn spawn_framed(
         command: &str,
         args: &[String],
         cwd: &std::path::Path,
@@ -601,30 +596,6 @@ impl Peer {
             Arc::new(AtomicU32::new(0)),
             Framing::ContentLength,
             None,
-            None,
-        )
-    }
-
-    /// Like [`Peer::connect`], with diagnostics from a launcher sharing the stdout stream.
-    pub fn connect_with_output<R, W>(
-        reader: R,
-        writer: W,
-        handler: Arc<dyn Handler>,
-        on_output: impl Fn(String) + Send + Sync + 'static,
-    ) -> Self
-    where
-        R: AsyncRead + Unpin + Send + 'static,
-        W: AsyncWrite + Unpin + Send + 'static,
-    {
-        Self::start(
-            reader,
-            writer,
-            handler,
-            true,
-            false,
-            Arc::new(AtomicU32::new(0)),
-            Framing::ContentLength,
-            Some(Arc::new(on_output)),
             None,
         )
     }

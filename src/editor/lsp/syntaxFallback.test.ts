@@ -46,12 +46,9 @@ provideEditorService({ openFile } as never);
 
 const fb = await import("./syntaxFallback");
 const { gotoTargets, navigationExtension, highlightUsages } = await import("./navigation");
-const { registerNavigationProvider } = await import("@/editor/navigationProviders");
 const { lspDoc } = await import("./lsp");
-const { usePlatform } = await import("@/platform/platformInfo");
-const { resetNavigationModifier } = await import("@/platform/navigationModifier");
 const { invalidateConfigurationNavigation } = await import("./configurationNavigation");
-const { useLspPopup, closePopup } = await import("./popupStore");
+const { closePopup } = await import("./popupStore");
 
 const r = (line: number, col: number, endCol: number): Range => ({ start: { line, col }, end: { line, col: endCol } });
 const node = (kind: string, range: Range, field: string | null = null): SyntaxNode => ({
@@ -299,78 +296,6 @@ describe("declarationFallback", () => {
 });
 
 describe("rename helpers", () => {
-  it("expands shorthands and refuses stale text", () => {
-    const text = Text.of(["const x = 1;", "f({ x }, x);"]);
-    const plan = {
-      symbol: (local() as Extract<Locals, { status: "local" }>).symbol,
-      occurrences: [
-        { range: r(0, 6, 7), shorthand: false },
-        { range: r(1, 4, 5), shorthand: true },
-        { range: r(1, 9, 10), shorthand: false },
-      ],
-    };
-    const changes = fb.renameChanges(text, plan, "y");
-    expect(EditorState.create({ doc: text }).update({ changes: changes! }).state.doc.toString()).toBe(
-      "const y = 1;\nf({ x: y }, y);",
-    );
-    expect(fb.renameChanges(Text.of(["const z = 1;", "f({ x }, x);"]), plan, "y")).toBeNull();
-  });
-
-  it("detects JS and Rust shorthand nodes", () => {
-    const id = r(0, 0, 1);
-    expect(fb.isShorthand({ node: node("shorthand_property_identifier", id), ancestors: [] })).toBe(true);
-    expect(fb.isShorthand({ node: node("shorthand_property_identifier_pattern", id), ancestors: [] })).toBe(true);
-    expect(fb.isShorthand({ node: node("identifier", id), ancestors: [node("shorthand_field_initializer", id)] })).toBe(
-      true,
-    );
-    expect(fb.isShorthand({ node: node("identifier", id), ancestors: [node("arguments", id)] })).toBe(false);
-  });
-
-  it("refuses non-locals and plans locals with shorthand detection", async () => {
-    cmd.syntaxLocals.mockReturnValueOnce(ok({ status: "notLocal", name: "foo", range: r(0, 0, 3), reason: "member" }));
-    expect(await fb.planLocalRename({ doc: 7, language: "typescript" }, { line: 0, col: 1 })).toMatchObject({
-      kind: "refused",
-    });
-    cmd.syntaxLocals.mockReturnValueOnce(ok(local()));
-    cmd.syntaxNodeAt
-      .mockReturnValueOnce(ok({ node: node("identifier", r(0, 6, 7)), ancestors: [] }))
-      .mockReturnValueOnce(ok({ node: node("shorthand_property_identifier", r(1, 2, 3)), ancestors: [] }));
-    const res = await fb.planLocalRename({ doc: 7, language: "typescript" }, { line: 0, col: 6 });
-    expect(res.kind === "plan" && res.plan.occurrences.map((o) => o.shorthand)).toEqual([false, true]);
-    // No shorthand syntax in Python: no node queries.
-    cmd.syntaxNodeAt.mockClear();
-    cmd.syntaxLocals.mockReturnValueOnce(ok(local()));
-    await fb.planLocalRename({ doc: 7, language: "python" }, { line: 0, col: 6 });
-    expect(cmd.syntaxNodeAt).not.toHaveBeenCalled();
-  });
-
-  it("plans a Vue component's local rename with shorthand detection", async () => {
-    cmd.syntaxLocals.mockReturnValueOnce(ok(local()));
-    const short = ok({ node: node("shorthand_property_identifier", r(1, 2, 3)), ancestors: [] });
-    cmd.syntaxNodeAt.mockReturnValueOnce(short);
-    cmd.syntaxNodeAt.mockReturnValueOnce(short);
-    const plan = await fb.planLocalRename({ doc: 7, language: "vue" }, { line: 1, col: 2 });
-    expect(plan.kind === "plan" && plan.plan.occurrences.map((o) => o.shorthand)).toEqual([true, true]);
-  });
-
-  it("flags ambiguity and name clashes inside the scope", async () => {
-    const plan = {
-      symbol: (local({ certain: false, conflicts: [r(3, 0, 1)] }) as Extract<Locals, { status: "local" }>).symbol,
-      occurrences: [],
-    };
-    cmd.syntaxIdentifiers.mockReturnValueOnce(
-      ok([
-        { range: r(2, 0, 1), kind: "identifier", qualified: false },
-        { range: r(2, 4, 5), kind: "property_identifier", qualified: true },
-        { range: r(20, 0, 1), kind: "identifier", qualified: false },
-      ]),
-    );
-    const risks = await fb.renameRisks(7, plan, "y");
-    expect(risks).toHaveLength(2);
-    expect(risks[0]).toContain("declared 2 times");
-    expect(risks[1]).toContain("1 occurrence");
-  });
-
   it("only highlights certain locals", () => {
     expect(fb.localHighlights(local())).toEqual([
       { range: r(0, 6, 7), kind: "write" },
@@ -420,72 +345,6 @@ describe("navigation wiring", () => {
     return { view, path, range, at, name };
   }
 
-  it.each(["c", "cpp", "objective-c", "objective-cpp"])(
-    "uses the local project index when clangd cannot resolve a nested include in %s",
-    async (language) => {
-      cmd.lspGoto.mockReturnValueOnce(ok([]));
-      const { view, name } = clangCall(language);
-      cmd.findSymbols.mockReturnValueOnce(ok([sym(name, "function", "/p/include/indirect.h")]));
-      await gotoTargets(view, "definition");
-      expect(openFile).toHaveBeenCalledWith("/p/include/indirect.h", { selection: { line: 3, col: 4 }, focus: true });
-      expect(cmd.navIndexDefinitions).not.toHaveBeenCalled();
-    },
-  );
-
-  it("resolves a function name inside a C macro replacement body", async () => {
-    const name = "sys_util_read_content";
-    const text = `#define jy_read_country(buf, len) ${name}(FACTORY_DIR "country_code", buf, len)\n`;
-    const col = text.indexOf(name);
-    cmd.lspGoto.mockReturnValueOnce(ok([]));
-    cmd.syntaxLocals.mockReturnValueOnce(ok({ status: "noIdentifier" }));
-    cmd.syntaxNodeAt.mockReturnValueOnce(
-      ok({
-        node: node("preproc_arg", r(0, col, text.length - 1), "value"),
-        ancestors: [node("preproc_function_def", r(0, 0, text.length - 1))],
-      }),
-    );
-    cmd.findSymbols.mockReturnValueOnce(ok([sym(name, "function", "/p/jtutil/jt_sys_util.h")]));
-    const view = editor(text, "c", col + 2, "/p/jy_lib.h");
-    await gotoTargets(view, "definition");
-    expect(openFile).toHaveBeenCalledWith("/p/jtutil/jt_sys_util.h", {
-      selection: { line: 3, col: 4 },
-      focus: true,
-    });
-    expect(cmd.navIndexDefinitions).not.toHaveBeenCalled();
-  });
-
-  it("underlines a nested-include call when the hover probe uses the same index fallback", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([]));
-    const { view, name } = clangCall("c");
-    cmd.findSymbols.mockReturnValueOnce(ok([sym(name, "function", "/p/include/indirect.h")]));
-    const os = usePlatform.getState().os;
-    usePlatform.setState({ os: "macos" });
-    resetNavigationModifier();
-    const offset = view.state.doc.toString().indexOf(name) + 2;
-    vi.spyOn(view, "posAtCoords").mockReturnValue(offset);
-    try {
-      view.contentDOM.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, metaKey: true }));
-      await vi.waitFor(() => expect(view.dom.querySelector(".cm-lsp-link")).not.toBeNull());
-    } finally {
-      resetNavigationModifier();
-      usePlatform.setState({ os });
-    }
-  });
-
-  it("replaces clangd's implicit-declaration self target with the indexed declaration", async () => {
-    const { view, path, range, at, name } = clangCall("c");
-    cmd.lspGoto.mockReturnValueOnce(ok([{ path, range }]));
-    cmd.syntaxNodeAt.mockReturnValueOnce(ok(at));
-    cmd.findSymbols.mockReturnValueOnce(ok([sym(name, "function", "/p/jtutil/jt_sys_util.h")]));
-    executeAction.mockClear();
-    await gotoTargets(view, "definition");
-    expect(openFile).toHaveBeenCalledWith("/p/jtutil/jt_sys_util.h", {
-      selection: { line: 3, col: 4 },
-      focus: true,
-    });
-    expect(executeAction).not.toHaveBeenCalled();
-  });
-
   it("keeps a legitimate declaration self target instead of replacing it from the index", async () => {
     const name = "indirect_call";
     const range = r(0, 4, 4 + name.length);
@@ -498,9 +357,7 @@ describe("navigation wiring", () => {
       }),
     );
     const view = editor(`int ${name}(void) { return 0; }\n`, "c", 6, path);
-    executeAction.mockClear();
     await gotoTargets(view, "definition");
-    expect(executeAction).toHaveBeenCalledWith("find.showUsages");
     expect(cmd.findSymbols).not.toHaveBeenCalled();
     expect(openFile).not.toHaveBeenCalled();
   });
@@ -509,67 +366,7 @@ describe("navigation wiring", () => {
     const { view, path, range, at } = clangCall("c");
     cmd.lspGoto.mockReturnValueOnce(ok([{ path, range }]));
     cmd.syntaxNodeAt.mockReturnValueOnce(ok(at));
-    executeAction.mockClear();
     await gotoTargets(view, "definition");
-    expect(executeAction).toHaveBeenCalledWith("find.showUsages");
-    expect(openFile).not.toHaveBeenCalled();
-  });
-
-  it("does not guess a C member declaration from unrelated project symbols", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([]));
-    const range = r(0, 3, 10);
-    const at: NodeAt = { node: node("field_identifier", range, "field"), ancestors: [] };
-    cmd.syntaxLocals.mockReturnValueOnce(ok({ status: "notLocal", name: "handler", range, reason: "member" }));
-    cmd.syntaxNodeAt.mockReturnValueOnce(ok(at)).mockReturnValueOnce(ok(at));
-    cmd.navIndexDefinitions.mockReturnValue(ok([sym("handler", "method", "/p/other.c")]));
-    try {
-      const view = editor("s->handler();\n", "c", 5, "/p/main.c");
-      await gotoTargets(view, "definition");
-      expect(cmd.findSymbols).not.toHaveBeenCalled();
-      expect(cmd.navIndexDefinitions).not.toHaveBeenCalled();
-      expect(openFile).not.toHaveBeenCalled();
-    } finally {
-      cmd.navIndexDefinitions.mockReturnValue(ok([]));
-    }
-  });
-
-  it("does not underline a C member from a bare-name dependency candidate", async () => {
-    const range = r(0, 3, 10);
-    const at: NodeAt = { node: node("field_identifier", range, "field"), ancestors: [] };
-    cmd.lspGoto.mockReturnValue(ok([]));
-    cmd.syntaxLocals.mockReturnValue(ok({ status: "notLocal", name: "handler", range, reason: "member" }));
-    cmd.syntaxNodeAt.mockReturnValue(ok(at));
-    cmd.navIndexDefinitions.mockReturnValue(ok([sym("handler", "method", "/p/other.c")]));
-    const view = editor("s->handler();\n", "c", 5, "/p/main.c");
-    const os = usePlatform.getState().os;
-    usePlatform.setState({ os: "macos" });
-    resetNavigationModifier();
-    vi.spyOn(view, "posAtCoords").mockReturnValue(5);
-    try {
-      view.contentDOM.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, metaKey: true }));
-      await vi.waitFor(() => expect(cmd.syntaxNodeAt).toHaveBeenCalled());
-      expect(view.dom.querySelector(".cm-lsp-link")).toBeNull();
-      expect(cmd.navIndexDefinitions).not.toHaveBeenCalled();
-      expect(openFile).not.toHaveBeenCalled();
-    } finally {
-      resetNavigationModifier();
-      usePlatform.setState({ os });
-      cmd.lspGoto.mockReturnValue(unavailable());
-      cmd.syntaxLocals.mockReturnValue(ok({ status: "noIdentifier" }));
-      cmd.syntaxNodeAt.mockReturnValue(ok(null));
-      cmd.navIndexDefinitions.mockReturnValue(ok([]));
-    }
-  });
-
-  it("shows ambiguous nested-include declarations as syntax-based candidates", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([]));
-    const { view, name } = clangCall("c");
-    cmd.findSymbols.mockReturnValueOnce(ok([sym(name, "function", "/p/a.c"), sym(name, "function", "/p/include/a.h")]));
-    await gotoTargets(view, "definition");
-    const popup = useLspPopup.getState().popup;
-    expect(popup?.kind).toBe("list");
-    if (popup?.kind !== "list") return;
-    expect(popup.title).toBe(`Choose Declaration of ${name} (2 found, based on syntax)`);
     expect(openFile).not.toHaveBeenCalled();
   });
 
@@ -584,36 +381,6 @@ describe("navigation wiring", () => {
     });
   });
 
-  it("opens the file a package segment of an import path names", async () => {
-    cmd.navResolveModule.mockReturnValueOnce(ok("/deps/torchtitan/__init__.py"));
-    cmd.navResolveModule.mockReturnValueOnce(ok("/deps/torchtitan/tools/logging.py"));
-    const view = editor("from torchtitan.tools.logging import logger;\n", "python", 6, "/p/a.py");
-    await gotoTargets(view, "definition");
-    expect(cmd.navResolveModule).toHaveBeenCalledWith("torchtitan", "/p/a.py");
-    expect(openFile).toHaveBeenCalledWith("/deps/torchtitan/__init__.py", {
-      selection: { line: 0, col: 0 },
-      focus: true,
-    });
-    openFile.mockClear();
-    const deeper = editor("from torchtitan.tools.logging import logger;\n", "python", 24, "/p/a.py");
-    await gotoTargets(deeper, "definition");
-    expect(cmd.navResolveModule).toHaveBeenLastCalledWith("torchtitan.tools.logging", "/p/a.py");
-    expect(openFile).toHaveBeenCalledWith("/deps/torchtitan/tools/logging.py", {
-      selection: { line: 0, col: 0 },
-      focus: true,
-    });
-  });
-
-  it("never looks a module path segment up as a symbol name", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([]));
-    const view = editor("from torchtitan.tools.logging import logger;\n", "python", 17, "/p/a.py");
-    await gotoTargets(view, "definition");
-    expect(cmd.navResolveModule).toHaveBeenCalledWith("torchtitan.tools", "/p/a.py");
-    expect(cmd.navIndexDefinitions).not.toHaveBeenCalled();
-    expect(openFile).not.toHaveBeenCalled();
-    expect(document.querySelector(".cm-lsp-hint")?.textContent).toBe("Cannot find declaration to go to");
-  });
-
   it("still looks the imported name up, not the module path", async () => {
     cmd.lspGoto.mockReturnValueOnce(ok([]));
     cmd.navIndexDefinitions.mockReturnValueOnce(ok([sym("logger", "variable", "/deps/torchtitan/tools/logging.py")]));
@@ -626,7 +393,7 @@ describe("navigation wiring", () => {
     });
   });
 
-  it("shows usages on a declaration even when a plugin adds another target", async () => {
+  it("stays on a declaration even when the server adds another target", async () => {
     // A MyBatis mapper method: the server answers the method itself, the plugin its XML statement.
     cmd.lspGoto.mockReturnValueOnce(
       ok([
@@ -641,208 +408,6 @@ describe("navigation wiring", () => {
       "/p/UserMapper.java",
     );
     await gotoTargets(view, "definition");
-    expect(executeAction).toHaveBeenCalledWith("find.showUsages");
-    expect(openFile).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["kotlin", "class Library {\n    fun lend(isbn: String) = isbn\n}\n", 24, "/p/Library.kt", "function_declaration"],
-    ["java", "class A {\n  void lend() {}\n}\n", 17, "/p/A.java", "method_declaration"],
-    ["typescript", "class A {}\nfunction lend() {}\n", 20, "/p/a.ts", "function_declaration"],
-  ])(
-    "shows usages on a %s declaration whose server answers no definition there",
-    async (language, text, at, path, declaration) => {
-      // kotlin-language-server answers nothing on a declaration's own name.
-      cmd.lspGoto.mockReturnValueOnce(ok([]));
-      const line = text.slice(0, at).split("\n").length - 1;
-      const col = at - text.lastIndexOf("\n", at - 1) - 1;
-      cmd.syntaxNodeAt.mockReturnValueOnce(
-        ok({
-          node: node("identifier", r(line, col, col + 4), "name"),
-          ancestors: [node(declaration, r(line, 0, col + 20))],
-        }),
-      );
-      const view = editor(text, language, at, path);
-      await gotoTargets(view, "definition");
-      expect(executeAction).toHaveBeenCalledWith("find.showUsages");
-      expect(cmd.navIndexDefinitions).not.toHaveBeenCalled();
-      expect(openFile).not.toHaveBeenCalled();
-    },
-  );
-
-  it("shows usages on a declaration a plugin's index links elsewhere, and follows the link from a call", async () => {
-    // MyBatis Duo indexes the mapper method's name as a link to its XML statement.
-    const xml = { path: "/p/UserMapper.xml", range: r(3, 16, 24) };
-    const off = registerNavigationProvider(async (view) => {
-      const at = view.state.doc.toString().indexOf("findName");
-      return { from: at, to: at + 8, targets: [xml] };
-    });
-    try {
-      // The syntax tree puts the caret on the method's name; the host then answers both.
-      cmd.syntaxNodeAt.mockReturnValueOnce(
-        ok({
-          node: node("identifier", r(3, 11, 19), "name"),
-          ancestors: [node("method_declaration", { start: { line: 3, col: 4 }, end: { line: 3, col: 29 } })],
-        }),
-      );
-      cmd.lspGoto.mockReturnValueOnce(ok([xml, { path: "/p/UserMapper.java", range: r(3, 11, 19) }]));
-      const view = editor(
-        "package demo;\n\npublic interface UserMapper {\n    String findName(Long id);\n}\n",
-        "java",
-        58,
-        "/p/UserMapper.java",
-      );
-      await gotoTargets(view, "definition");
-      expect(executeAction).toHaveBeenCalledWith("find.showUsages");
-      expect(openFile).not.toHaveBeenCalled();
-
-      // A call: the plugin's link is followed without asking the language server.
-      executeAction.mockClear();
-      cmd.lspGoto.mockClear();
-      cmd.syntaxNodeAt.mockReturnValueOnce(
-        ok({ node: node("identifier", r(1, 26, 34), "name"), ancestors: [node("method_invocation", r(1, 24, 38))] }),
-      );
-      const call = editor("class S {\n  void f(UserMapper m) { m.findName(1L); }\n}\n", "java", 37, "/p/S.java");
-      await gotoTargets(call, "definition");
-      expect(openFile).toHaveBeenCalledWith("/p/UserMapper.xml", expect.objectContaining({ focus: true }));
-      expect(executeAction).not.toHaveBeenCalledWith("find.showUsages");
-      expect(cmd.lspGoto).not.toHaveBeenCalled();
-    } finally {
-      off();
-    }
-  });
-
-  it("looks past a server answer that points at the import itself", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([{ path: "/p/a.py", range: r(0, 37, 43) }]));
-    cmd.navIndexDefinitions.mockReturnValueOnce(ok([sym("logger", "variable", "/deps/torchtitan/tools/logging.py")]));
-    const view = editor("from torchtitan.tools.logging import logger;\n", "python", 39, "/p/a.py");
-    await gotoTargets(view, "definition");
-    expect(openFile).toHaveBeenCalledWith("/deps/torchtitan/tools/logging.py", {
-      selection: { line: 3, col: 4 },
-      focus: true,
-    });
-    expect(executeAction).not.toHaveBeenCalledWith("find.showUsages");
-  });
-
-  it("narrows a plain import with a trailing comment the same way", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([{ path: "/p/a.py", range: r(0, 32, 39) }]));
-    cmd.navResolveModule
-      .mockImplementationOnce(() => ok(null)) // the segment click did not resolve: the answer came from the server
-      .mockImplementationOnce(() => ok(null)) // the name is not a submodule of the module
-      .mockImplementationOnce(() => ok("/deps/torchtitan/models/common/decoder.py"));
-    cmd.navIndexDefinitions.mockReturnValueOnce(
-      ok([sym("Decoder", "class", "/deps/torchtitan/models/common/decoder.py")]),
-    );
-    const view = editor("import torchtitan.models.common.decoder  # Decoder\n", "python", 36, "/p/a.py");
-    await gotoTargets(view, "definition");
-    // The plain import's name is the module segment itself: the index has no exact
-    // "decoder" symbol, so the narrowed answer is the module file.
-    expect(openFile).toHaveBeenCalledWith("/deps/torchtitan/models/common/decoder.py", {
-      selection: { line: 0, col: 0 },
-      focus: true,
-    });
-    expect(executeAction).not.toHaveBeenCalledWith("find.showUsages");
-  });
-
-  it("narrows a self-pointed import answer to the module the import names", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([{ path: "/p/a.py", range: r(0, 45, 52) }]));
-    cmd.navResolveModule
-      .mockImplementationOnce(() => ok(null)) // the name is not a submodule of the module
-      .mockImplementationOnce(() => ok("/deps/torchtitan/models/common/decoder.py"));
-    cmd.navIndexDefinitions.mockReturnValueOnce(
-      ok([
-        sym("Decoder", "class", "/deps/torchtitan/models/common/decoder.py"),
-        sym("Decoder", "class", "/deps/torchtitan/models/flux/autoencoder.py"),
-      ]),
-    );
-    const view = editor("from torchtitan.models.common.decoder import Decoder\n", "python", 47, "/p/a.py");
-    await gotoTargets(view, "definition");
-    expect(openFile).toHaveBeenCalledWith("/deps/torchtitan/models/common/decoder.py", {
-      selection: { line: 3, col: 4 },
-      focus: true,
-    });
-    expect(executeAction).not.toHaveBeenCalledWith("find.showUsages");
-  });
-
-  it("jumps to the file when an imported name is a submodule", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([{ path: "/p/a.py", range: r(0, 30, 37) }]));
-    cmd.navResolveModule.mockImplementationOnce(() => ok("/deps/torchtitan/models/decoder/__init__.py"));
-    const view = editor("from torchtitan.models import decoder\n", "python", 35, "/p/a.py");
-    await gotoTargets(view, "definition");
-    expect(openFile).toHaveBeenCalledWith("/deps/torchtitan/models/decoder/__init__.py", {
-      selection: { line: 0, col: 0 },
-      focus: true,
-    });
-    expect(cmd.navIndexDefinitions).not.toHaveBeenCalled();
-  });
-
-  it("narrows a listed name of a parenthesised import to its module", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([{ path: "/p/a.py", range: r(1, 2, 9) }]));
-    cmd.navResolveModule
-      .mockImplementationOnce(() => ok(null))
-      .mockImplementationOnce(() => ok("/deps/torchtitan/models/common/decoder.py"));
-    cmd.navIndexDefinitions.mockReturnValueOnce(
-      ok([
-        sym("Decoder", "class", "/deps/torchtitan/models/common/decoder.py"),
-        sym("Decoder", "class", "/deps/torchtitan/models/flux/autoencoder.py"),
-      ]),
-    );
-    const view = editor("from torchtitan.models.common.decoder import (\n  Decoder,\n)\n", "python", 52, "/p/a.py");
-    await gotoTargets(view, "definition");
-    expect(openFile).toHaveBeenCalledWith("/deps/torchtitan/models/common/decoder.py", {
-      selection: { line: 3, col: 4 },
-      focus: true,
-    });
-  });
-
-  it("says why when the server only checks the file's syntax", async () => {
-    const { setFileDiagnostics } = await import("./diagnostics");
-    setFileDiagnostics("/p/a.ts", "jdtls", [
-      {
-        range: { start: { line: 0, col: 0 }, end: { line: 0, col: 1 } },
-        severity: "warning",
-        message: "a.ts is not on the classpath of project app, only syntax errors are reported",
-        source: "Java",
-        code: "32",
-      },
-    ]);
-    try {
-      cmd.lspGoto.mockReturnValueOnce(ok([]));
-      const view = editor("const x = 1;\nx;", "typescript", 13);
-      await gotoTargets(view, "definition");
-      expect(document.querySelector(".cm-lsp-hint")?.textContent).toBe(
-        "Cannot find declaration to go to. This file is outside the source folders of its Java module: only syntax errors are reported, and navigation and completion don't work.",
-      );
-    } finally {
-      setFileDiagnostics("/p/a.ts", "jdtls", []);
-    }
-  });
-
-  it("falls back to the local definition when the server is not ready", async () => {
-    cmd.syntaxLocals.mockReturnValueOnce(ok(local({ references: [r(1, 0, 1)] })));
-    const view = editor("const x = 1;\nx;", "typescript", 13);
-    await gotoTargets(view, "definition");
-    expect(openFile).toHaveBeenCalledWith("/p/a.ts", { selection: { line: 0, col: 6 }, focus: true });
-  });
-
-  it("opens a chooser for several index candidates", async () => {
-    cmd.syntaxLocals.mockReturnValueOnce(ok({ status: "notLocal", name: "run", range: r(0, 4, 7), reason: "member" }));
-    cmd.syntaxNodeAt.mockReturnValueOnce(ok({ node: node("property_identifier", r(0, 4, 7)), ancestors: [] }));
-    cmd.findSymbols.mockReturnValueOnce(
-      ok([sym("run", "method", "/p/a.ts", "A"), sym("run", "method", "/p/b.ts", "B")]),
-    );
-    const view = editor("obj.run();", "typescript", 5);
-    await gotoTargets(view, "definition");
-    const popup = useLspPopup.getState().popup;
-    expect(popup?.kind).toBe("list");
-    if (popup?.kind !== "list") return;
-    expect(popup.title).toBe("Choose Declaration of run (2 found, based on syntax)");
-    expect(popup.pin?.label).toBe("Open in Find Tool Window");
-    // Same-named candidates read by their containers.
-    expect(popup.items.map((i) => [i.label, i.symbol, i.target])).toEqual([
-      ["A", "method", { container: null, path: "p/a.ts:4" }],
-      ["B", "method", { container: null, path: "p/b.ts:4" }],
-    ]);
     expect(openFile).not.toHaveBeenCalled();
   });
 
@@ -851,14 +416,6 @@ describe("navigation wiring", () => {
     const view = editor("x", "plain-nogrammar", 0);
     await gotoTargets(view, "definition");
     expect(document.querySelector(".cm-lsp-hint")?.textContent).toBe("No language server available");
-  });
-
-  it("highlights a certain local when the server is not ready", async () => {
-    cmd.syntaxLocals.mockReturnValueOnce(ok(local({ references: [r(1, 0, 1)] })));
-    const view = editor("const x = 1;\nx;", "typescript", 13);
-    highlightUsages(view);
-    await vi.waitFor(() => expect(view.dom.querySelectorAll(".cm-lsp-occurrence")).toHaveLength(2));
-    expect(view.dom.querySelectorAll(".cm-lsp-occurrence-write")).toHaveLength(1);
   });
 
   it("does not highlight non-locals from syntax", async () => {
@@ -961,15 +518,6 @@ describe("modifier-hover navigation recovery", () => {
     await gotoTargets(view, "definition", 1);
     expect(cmd.lspGoto).toHaveBeenCalledTimes(2);
     expect(openFile).toHaveBeenCalledOnce();
-  });
-
-  it("shows the link without waiting for documentation", async () => {
-    cmd.lspGoto.mockReturnValueOnce(ok([target]));
-    cmd.lspHover.mockReturnValueOnce(new Promise(() => {}));
-    const view = editor("foo");
-    move(view);
-    await vi.waitFor(() => expect(view.dom.querySelector(".cm-lsp-link")?.textContent).toBe("foo"));
-    expect(cmd.lspHover).toHaveBeenCalled();
   });
 
   it("retries a transient server error instead of caching no target", async () => {

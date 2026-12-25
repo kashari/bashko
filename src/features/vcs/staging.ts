@@ -6,15 +6,7 @@
 import type { ChangelistState, FileStatus } from "@/bindings";
 import { useMemo } from "react";
 import { onWorkflowSettingsChange, useWorkflowSettings, workflowSettings } from "@/platform/workflowSettings";
-import {
-  addedThenDeleted,
-  checkOf,
-  filesOf,
-  groupOf,
-  renamedFromPath,
-  type ChangeNode,
-  type CheckState,
-} from "./changes";
+import { addedThenDeleted, filesOf, groupOf, renamedFromPath, type ChangeNode, type CheckState } from "./changes";
 import { withListDefaults } from "./changelists";
 import { rootOf, stripSlash } from "./model";
 import { useCommit } from "./commitStore";
@@ -30,29 +22,11 @@ const enabled = (vcs: { git: { stagingArea: boolean }; commit: { nonModal: boole
   vcs.git.stagingArea && vcs.commit.nonModal;
 
 /**
- * Whether the Commit tool window works on the index: only with the non-modal commit interface,
- * and for the project's Git repositories. A root of another system (a Subversion working copy,
- * also an external or a checkout nested in a Git project) has no index: its files keep their
- * checkboxes ([`hasIndex`]), and neither changes how the other commits.
+ * Whether the Commit tool window works on the index: only with the non-modal commit interface.
  */
-export const stagingAreaOn = () => enabled(workflowSettings().vcs) && anyGit(useVcs.getState());
+export const stagingAreaOn = () => enabled(workflowSettings().vcs);
 
-export const useStagingArea = () => {
-  const git = useVcs(anyGit);
-  return useWorkflowSettings((s) => enabled(s.vcs)) && git;
-};
-
-type Kinds = { roots: readonly string[]; kinds: Readonly<Record<string, string>> };
-
-function anyGit(s: Kinds): boolean {
-  return !s.roots.length || s.roots.some((root) => (s.kinds[root] ?? "git") === "git");
-}
-
-/** Whether `path` is in a Git repository, whose index the staging area shows. */
-export function hasIndex(path: string, s: Kinds = useVcs.getState()): boolean {
-  const root = rootOf(path, s.roots);
-  return !root || (s.kinds[root] ?? "git") === "git";
-}
+export const useStagingArea = () => useWorkflowSettings((s) => enabled(s.vcs));
 export const onStagingAreaChange = (listener: () => void) => onWorkflowSettingsChange((s) => enabled(s.vcs), listener);
 
 export const isIntentToAdd = (file: FileStatus) => file.staged === null && file.unstaged === "added";
@@ -77,7 +51,7 @@ export function unstagedSelection(nodes: readonly ChangeNode[]): FileStatus[] {
 export function rollbackOfSelection(nodes: readonly ChangeNode[]): { action: string; paths: string[] } {
   const unstaged = unstagedSelection(nodes).map((file) => file.path);
   if (unstaged.length) return { action: ROLLBACK_UNSTAGED, paths: unstaged };
-  const others = filesOf(nodes.filter((node) => node.group === "changes")).filter((file) => !hasIndex(file.path));
+  const others = filesOf(nodes.filter((node) => node.group === "changes")).filter(() => false);
   return { action: "vcs.rollback", paths: others.map((file) => file.path) };
 }
 
@@ -112,7 +86,6 @@ export function stagingDropPlan(
   nodes: readonly ChangeNode[],
   target: StagingDropSide,
   status?: readonly FileStatus[],
-  indexed: (path: string) => boolean = hasIndex,
 ): StagingDropPlan | null {
   const liveByPath = status ? new Map(status.map((file) => [stripSlash(file.path), file])) : null;
   const matchingNodes =
@@ -125,7 +98,7 @@ export function stagingDropPlan(
     const key = stripSlash(raw.path);
     if (seen.has(key)) continue;
     const file = liveByPath ? liveByPath.get(key) : raw;
-    if (!file || !indexed(file.path)) continue;
+    if (!file) continue;
     const side = target === "staged" ? file.unstaged : file.staged;
     if (!side || side === "conflicted" || side === "ignored") continue;
     seen.add(key);
@@ -148,8 +121,6 @@ export function bulkStagePaths(status: readonly FileStatus[], includeUntracked: 
   const paths = new Set<string>();
   for (const file of status) {
     if (!file.unstaged || file.unstaged === "ignored" || groupOf(file) === "conflicts") continue;
-    // Stage All is Git's: a working copy of another system has no index to put files in.
-    if (!hasIndex(file.path)) continue;
     if (!includeUntracked && file.unstaged === "untracked") continue;
     paths.add(stripSlash(file.path));
     const from = file.unstaged === "renamed" ? renamedFromPath(file) : null;
@@ -170,7 +141,7 @@ export function stashableRoots(status: readonly FileStatus[], roots: readonly st
     else if (kinds.some((kind) => kind && kind !== "untracked" && kind !== "ignored")) changed.add(root);
   }
   // `git stash` is Git's: other systems' roots are never stashed.
-  return roots.filter((root) => changed.has(root) && !conflicted.has(root) && hasIndex(root));
+  return roots.filter((root) => changed.has(root) && !conflicted.has(root));
 }
 
 const staged = (f: FileStatus) => !!f.staged && f.staged !== "conflicted";
@@ -212,8 +183,6 @@ export function statusForCommit(
 ): readonly FileStatus[] {
   if (!scope) return status;
   return status.filter((file) => {
-    // Files of another system have no index: their checkboxes decide, not the staged repositories.
-    if (!hasIndex(file.path)) return true;
     const repo = rootOf(file.path, roots);
     return repo !== null && scope.has(repo) && !excluded.has(repo);
   });
@@ -248,25 +217,9 @@ export function inclusionChecks(
   checks: ReadonlyMap<string, CheckState>,
   staging = stagingAreaOn(),
   allowCommitAll = workflowSettings().vcs.commit.commitAllWhenNothingStaged,
-  includeByDefault = workflowSettings().vcs.commit.includeChangesByDefault,
 ): Map<string, CheckState> {
   if (!staging) return withListDefaults(status, root, lists, checks);
-  const vcs = useVcs.getState();
-  const indexed = status.filter((f) => hasIndex(f.path, vcs));
-  if (indexed.length === status.length) return stagingChecks(status, allowCommitAll);
-  // Files of a root without an index commit by their checkboxes (only theirs: a Git file's
-  // checkbox state from before the staging area must not override the index).
-  const others = status.filter((f) => !hasIndex(f.path, vcs));
-  const own = withListDefaults(others, root, lists, checks);
-  const otherPaths = new Set(others.map((f) => f.path));
-  for (const path of own.keys()) if (!otherPaths.has(path)) own.delete(path);
-  // Commit All is Git's when nothing is chosen: a working-copy file the commit takes (checked, or
-  // included by default without a checkbox override) is a choice, so the Git repositories then
-  // commit what is staged in them, nothing else.
-  // An unversioned file checked counts too (the Changes group holds it when unversioned files are
-  // not shown apart).
-  const ownChosen = others.some((f) => groupOf(f) !== null && checkOf(f, own, includeByDefault) !== "none");
-  return new Map([...stagingChecks(indexed, allowCommitAll && !ownChosen), ...own]);
+  return stagingChecks(status, allowCommitAll);
 }
 
 /** Whether the commit is Git's Commit All (nothing staged, nothing else chosen): the button says so. */
@@ -276,9 +229,7 @@ export function commitsAll(
   lists: ChangelistState,
   checks: ReadonlyMap<string, CheckState>,
   allowCommitAll: boolean,
-  includeByDefault = workflowSettings().vcs.commit.includeChangesByDefault,
 ): boolean {
-  const vcs = useVcs.getState();
-  const inclusion = inclusionChecks(status, root, lists, checks, true, allowCommitAll, includeByDefault);
-  return status.some((f) => hasIndex(f.path, vcs) && inclusion.get(f.path) === "all");
+  const inclusion = inclusionChecks(status, root, lists, checks, true, allowCommitAll);
+  return status.some((f) => inclusion.get(f.path) === "all");
 }

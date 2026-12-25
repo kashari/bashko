@@ -33,7 +33,7 @@ import {
 import { EditorView, GutterMarker, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type { LanguageDescription } from "@codemirror/language";
 import type { HunkKind } from "@/bindings";
-import type { CodeAction, LineEnding } from "@/platform/ipc";
+import type { LineEnding } from "@/platform/ipc";
 import { create } from "zustand";
 import { setContext } from "@/platform/context";
 import { maybeEditorService, type EditorInput, type MenuGroupContext } from "@/workbench/contributions";
@@ -52,14 +52,6 @@ export {
   registerNavigationProvider,
   type NavigationMatch,
 } from "@/editor/navigationProviders";
-export { registerRelatedProvider, type RelatedContext, type RelatedItem } from "@/editor/relatedProviders";
-export {
-  contributedUsages,
-  registerRenameProvider,
-  registerUsageProvider,
-  type ContributedRename,
-  type UsageQuery,
-} from "@/editor/refactorProviders";
 export { offsetsToRange, offsetToPos, posToOffset, rangeToOffsets, textEditsToChanges } from "@/editor/lsp/positions";
 
 /** Documents above this size (UTF-16 units) skip per-line decorations. */
@@ -567,21 +559,9 @@ export function editorCorner(view: EditorView): HTMLElement {
 
 // --- language support without a language server ----------------------------------
 
-/**
- * Language-data keys through which a feature answers editor requests for its
- * documents before the language server is asked (the database console's SQL):
- *
- *   EditorState.languageData.of(() => [{ [CONTRIBUTED_HOVER]: sqlHover }])
- */
-export const CONTRIBUTED_FORMAT = "openideaFormat";
 export const CONTRIBUTED_DEFINITION = "openideaDefinition";
 export const CONTRIBUTED_HOVER = "openideaHover";
 
-/** Reformat Code: replacements for `range` (the selection) or the whole document. */
-export type ContributedFormatter = (
-  state: EditorState,
-  range: { from: number; to: number } | null,
-) => Array<{ from: number; to: number; insert: string }>;
 /** Go to Declaration / ⌘-click: `true` when it handled `pos`. May be async when
  * the answer needs a lookup; `false` hands the position back to the language server. */
 export interface ContributedDefinition {
@@ -597,10 +577,6 @@ export type ContributedHover = (
   state: EditorState,
   pos: number,
 ) => { from: number; to: number; markdown: string } | null;
-
-export function contributedAt<T>(state: EditorState, key: string, pos: number): T | undefined {
-  return state.languageDataAt<T>(key, pos)[0];
-}
 
 /**
  * Every provider registered for a contributed language-data key at `pos`. A provider may
@@ -644,8 +620,6 @@ export interface ContributedIntention {
   /** The preferred fix: bold, and first among the fixes. */
   emphasis?: boolean;
   run: () => void | Promise<void>;
-  /** A fallback for what the language server may offer itself: left out of ⌥↵ when one of its actions matches. */
-  supersededBy?: (action: CodeAction) => boolean;
 }
 
 /** A background provider has new context actions for the current document. */
@@ -660,60 +634,6 @@ export const viewShown = StateEffect.define<null>();
 
 export function shownAgain(u: ViewUpdate): boolean {
   return u.transactions.some((tr) => tr.effects.some((e) => e.is(viewShown)));
-}
-
-/** Local fixes of a diagnostic range (hover link and Apply Quick Fix). */
-const quickFixProviders = Facet.define<(view: EditorView, from: number, to: number) => ContributedIntention[]>();
-
-export function contributedQuickFixes(view: EditorView, from: number, to: number): ContributedIntention[] {
-  return view.state.facet(quickFixProviders).flatMap((provider) => provider(view, from, to));
-}
-
-/**
- * Extra rows for the ⌥↵ submenu of inspection `inspectionId` at the caret (after Edit
- * inspection profile setting and Disable inspection), such as Suppress for statement.
- * The producer's suppressed-rule list is part of `intentionControls` itself.
- */
-export const inspectionControlProviders =
-  Facet.define<(view: EditorView, inspectionId: string) => readonly ContributedIntention[]>();
-
-/** Providers of `ContributedIntention`s for the caret of `view` (cheap and synchronous: also drives the light bulb). */
-export const intentionProviders = Facet.define<(view: EditorView) => ContributedIntention[]>();
-
-export function contributedIntentions(view: EditorView): ContributedIntention[] {
-  return view.state.facet(intentionProviders).flatMap((p) => {
-    try {
-      return p(view);
-    } catch (e) {
-      console.error("intention provider failed", e);
-      return [];
-    }
-  });
-}
-
-/**
- * Providers of context actions that need an answer from the language server first. ⌥↵ waits for
- * them along with the server's code actions; the light bulb does too. `signal` aborts when the
- * answer is no longer wanted (the caret moved on).
- */
-const asyncIntentionProviders =
-  Facet.define<(view: EditorView, signal: AbortSignal) => Promise<ContributedIntention[]>>();
-
-export async function contributedIntentionsAsync(
-  view: EditorView,
-  signal: AbortSignal,
-): Promise<ContributedIntention[]> {
-  const found = await Promise.all(
-    view.state.facet(asyncIntentionProviders).map((p) =>
-      Promise.resolve()
-        .then(() => p(view, signal))
-        .catch((e: unknown) => {
-          if (!signal.aborted) console.error("intention provider failed", e);
-          return [];
-        }),
-    ),
-  );
-  return found.flat();
 }
 
 // --- navigation history ------------------------------------------------------
@@ -937,7 +857,7 @@ export function onLibraryRootsChanged(listener: () => void): () => void {
 }
 
 /** Every library root ("External Libraries"), folders and archives (`<archive>!`). */
-export function libraryRootPaths(): string[] {
+function libraryRootPaths(): string[] {
   return [...libraryRoots.values()].flatMap((entry) => entry.roots);
 }
 
@@ -1189,44 +1109,3 @@ export function openCopyPathChooser(...args: Parameters<CopyPathChooser>): void 
 export function _provideCopyPathChooser(open: CopyPathChooser) {
   copyPathChooser = open;
 }
-
-let workspaceHistory: ((id: number, redo: boolean) => Promise<void>) | null = null;
-
-/** @internal editor/core only. */
-export function _provideWorkspaceHistory(run: (id: number, redo: boolean) => Promise<void>): () => void {
-  workspaceHistory = run;
-  return () => {
-    if (workspaceHistory === run) workspaceHistory = null;
-  };
-}
-
-interface WorkspaceEditHistoryState {
-  id: number;
-  undone: boolean;
-}
-const workspaceHistoryListeners = new Set<(state: WorkspaceEditHistoryState) => void>();
-
-/** @internal editor/core only. */
-export function _emitWorkspaceEditHistory(state: WorkspaceEditHistoryState) {
-  for (const listener of workspaceHistoryListeners) listener(state);
-}
-
-/** On the transaction that puts refactoring `id`'s history marker into an editor. */
-export const workspaceEditMarker = Annotation.define<number>();
-
-/**
- * Local edits that finished a refactoring in one editor (its reformatting, the in-place rename
- * of an introduced name), kept out of the undo history. Undoing the refactoring reverts them
- * first, while the text is still `end`; redoing it applies `changes` again.
- */
-export interface WorkspaceEditFollowUp {
-  changes: ChangeSet;
-  revert: ChangeSet;
-  end: Text;
-}
-
-/** Looks up the follow-up edits of refactoring `id` recorded in an editor state. */
-export const workspaceEditFollowUps = Facet.define<(state: EditorState, id: number) => WorkspaceEditFollowUp | null>();
-
-/** Asks an editor to finish an interactive edit (an in-place rename) before refactoring `id` is undone. */
-export const settleWorkspaceEdit = StateEffect.define<number>();

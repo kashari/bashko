@@ -57,60 +57,6 @@ test("a warning's background fill covers the whole row", async ({ workbench: pag
   await page.screenshot({ path: info.outputPath("warning-row-fill.png"), animations: "disabled" });
 });
 
-test("the Usages preview match covers the whole row", async ({ workbench: page }, info) => {
-  await stubDesktop(page);
-  await page.evaluate(async () => {
-    const modulePath = "/src/features/code-insight/usages.ts";
-    const { useUsagesPopup } = await import(modulePath);
-    const path = "/dev/acme-api/src/SettlementService.ts";
-    const lines = ["const current = settlement;", "settlement = next;"];
-    window.__ipc.handlers.fs_read_text = () => lines.join("\n");
-    useUsagesPopup.setState({
-      open: true,
-      anchor: { x: 100, y: 150 },
-      symbol: "settlement",
-      loading: false,
-      scope: "project",
-      groups: [
-        {
-          path,
-          usages: lines.map((text, line) => ({
-            path,
-            line,
-            col: text.indexOf("settlement"),
-            endCol: text.indexOf("settlement") + "settlement".length,
-            text,
-            access: line === 0 ? "read" : "write",
-          })),
-        },
-      ],
-    });
-  });
-  const popup = page.getByRole("dialog", { name: "Usages", exact: true });
-  await expect(popup.getByRole("option")).toHaveCount(2);
-  await popup.getByRole("button", { name: "Open in Find Tool Window" }).click();
-  const view = page.getByRole("region", { name: "Find Usages", exact: true });
-  const mark = view.locator("mark").first();
-  await expect(mark).toHaveText("settlement");
-  const fill = await mark.evaluate((el) => {
-    const row = (el.parentElement as HTMLElement).getBoundingClientRect();
-    const box = el.getBoundingClientRect();
-    const paintHeight = Math.min(box.height, row.height);
-    const paintTop = box.top + (box.height - paintHeight) / 2;
-    return {
-      paintHeight,
-      paintTop,
-      rowHeight: row.height,
-      rowTop: row.top,
-      image: getComputedStyle(el).backgroundImage,
-    };
-  });
-  expect(fill.image, "the fill is a capped gradient, not a flat box colour").toContain("linear-gradient");
-  expect(fill.paintHeight, "the match is as tall as its preview row").toBeCloseTo(fill.rowHeight, 0);
-  expect(fill.paintTop, "the match starts at the row's top").toBeCloseTo(fill.rowTop, 0);
-  await page.screenshot({ path: info.outputPath("usages-match-row-fill.png"), animations: "disabled" });
-});
-
 // The navigation path needs a resolving target, which the configurationNavigation fixture
 // provides (a stubbed `lspGoto` behind a real CodeMirror editor).
 baseTest("the navigation cursor covers the row's gap above and below the font", async ({ page }) => {

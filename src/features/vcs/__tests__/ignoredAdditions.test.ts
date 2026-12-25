@@ -64,7 +64,6 @@ beforeEach(() => {
     root: "/p",
     roots: ["/p"],
     repo: "/p",
-    kinds: { "/p": "git" },
     operations: {},
     statusLoaded: true,
     status: [local, source],
@@ -118,13 +117,6 @@ describe("staged additions after saving .gitignore", () => {
     expect(mocks.matches).toHaveBeenCalledExactlyOnceWith(ignore);
     expect(mocks.notify).not.toHaveBeenCalled();
     expect(mocks.unstage).not.toHaveBeenCalled();
-  });
-
-  it("skips ordinary saves and non-Git roots", async () => {
-    await save(source.path);
-    useVcs.setState({ kinds: { "/p": "subversion" } });
-    await save();
-    expect(mocks.matches).not.toHaveBeenCalled();
   });
 
   it("limits a nested .gitignore to its own directory tree and repository", async () => {

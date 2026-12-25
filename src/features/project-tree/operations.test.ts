@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MEMBER_PREFIX, type ProjectNode } from "./model";
 import {
   canPaste,
-  checkEditingName,
   copySelection,
   importExternal,
   openCopyDialog,
@@ -11,11 +10,8 @@ import {
   revealTargets,
   selectionAfterDelete,
   transfer,
-  topLevelPaths,
 } from "./operations";
-import { IpcError } from "@/platform/ipc";
 import { closeFileRefactorDialog, pendingFileRefactorDialog } from "./FileRefactorDialogs";
-import { useRemote } from "@/platform/remote";
 import { usePlatform } from "@/platform/platformInfo";
 import { provideEditorService, provideNotificationService, type EditorService } from "@/workbench/contributions";
 import { getAction } from "@/platform/actions";
@@ -51,23 +47,8 @@ describe("file names follow the execution host", () => {
   const platform = usePlatform.getState();
   afterEach(() => {
     usePlatform.setState(platform);
-    useRemote.setState({ session: null });
     setProjectFsForTests(null);
     initProjectTree(null);
-  });
-
-  it.each(["linux", "windows", "macos"])("validates names on a %s host from a Windows desktop", async (os) => {
-    usePlatform.setState({ os: "windows" });
-    useRemote.setState({
-      session: { target: { kind: "ssh", config: "host" }, root: "/p", host: "host", os, commands: [] },
-    });
-    fs = new MemoryFs({ "/p/readme.txt": "" }, "/p");
-    setProjectFsForTests(fs, "/p");
-    initProjectTree("/p", "p");
-    await loadDir("/p");
-    useProjectTree.setState({ editing: { kind: "new", parent: "/p", nodeKind: "file" } });
-    expect(checkEditingName("con").error !== null).toBe(os === "windows");
-    expect(checkEditingName("README.txt").error !== null).toBe(os !== "linux");
   });
 });
 
@@ -112,12 +93,7 @@ describe("Unity asset selections", () => {
       "/p",
     );
     setProjectFsForTests(fs, "/p");
-    initProjectTree("/p", "Game", null, {
-      editorVersion: "6000.0.1f1",
-      projects: [],
-      solutions: [],
-      package: "installed",
-    });
+    initProjectTree("/p", "Game", null);
     provideNotificationService({ notify });
     notify.mockClear();
     await loadDir("/p/Assets");
@@ -126,27 +102,6 @@ describe("Unity asset selections", () => {
   afterEach(() => {
     setProjectFsForTests(null);
     initProjectTree(null);
-  });
-
-  it("treats an asset and its selected metadata as one operation", () => {
-    expect(topLevelPaths([node("/p/Assets/Player.cs"), node("/p/Assets/Player.cs.meta")])).toEqual([
-      "/p/Assets/Player.cs",
-    ]);
-    expect(
-      topLevelPaths([
-        node("/p/Assets/Group", true),
-        node("/p/Assets/Group.meta"),
-        node("/p/Assets/Group/Inner.cs.meta"),
-      ]),
-    ).toEqual(["/p/Assets/Group"]);
-    expect(topLevelPaths([node("/p/Assets/Player.cs.meta")])).toEqual(["/p/Assets/Player.cs.meta"]);
-  });
-
-  it("skips orphan metadata names when choosing a duplicate asset name", async () => {
-    const copy = vi.spyOn(fs, "copy");
-    await transfer(["/p/Assets/Player.cs", "/p/Assets/Player.cs.meta"], "/p/Assets", "copy");
-    expect(copy).toHaveBeenCalledTimes(1);
-    expect(copy).toHaveBeenCalledWith("/p/Assets/Player.cs", "/p/Assets/Player copy 2.cs");
   });
 });
 
@@ -157,9 +112,6 @@ describe("OS file imports", () => {
     setProjectFsForTests(fs, "/p");
     initProjectTree("/p", "p");
     await loadDir("/p");
-    useRemote.setState({
-      session: { target: { kind: "ssh", config: "ssh" }, root: "/p", host: "host", os: "linux", commands: ["fs_copy"] },
-    });
     provideNotificationService({ notify });
     notify.mockClear();
     askMock.mockReset();
@@ -167,7 +119,6 @@ describe("OS file imports", () => {
   });
 
   afterEach(() => {
-    useRemote.setState({ session: null });
     setProjectFsForTests(null);
     setOsClipboardForTests(null);
   });
@@ -184,59 +135,6 @@ describe("OS file imports", () => {
     expect(pendingFileRefactorDialog()).toBeNull();
   });
 
-  it.each(["paste", "drop"])(
-    "%s imports a client path under the remote root and keeps conflict names",
-    async (entry) => {
-      setOsClipboardForTests({
-        files: async () => ["/p/local.txt"],
-        hasFiles: async () => true,
-        setFiles: async () => false,
-      });
-      const imported = vi.spyOn(fs, "importLocal");
-      for (let i = 0; i < 2; i++) {
-        // oxlint-disable-next-line no-await-in-loop -- the second attempt must see the conflict state left by the first
-        await (entry === "paste" ? paste("/p/target") : importExternal(["/p/local.txt"], "/p/target"));
-      }
-      expect(imported.mock.calls).toEqual([
-        ["/p/local.txt", "/p/target/local.txt", expect.anything()],
-        ["/p/local.txt", "/p/target/local copy.txt", expect.anything()],
-      ]);
-      expect(notify).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    ["overwrite", "/p/target/local.txt", 1],
-    ["skip", "/p/target/local.txt", 0],
-    ["copy", "/p/target/local copy.txt", 1],
-  ])("asks before importing over an existing file: %s", async (button, to, imports) => {
-    await fs.createFileBytes("/p/target/local.txt", new Uint8Array(3));
-    await loadDir("/p/target");
-    const imported = vi.spyOn(fs, "importLocal");
-    const deleted = vi.spyOn(fs, "delete");
-    askMock.mockResolvedValueOnce({ button, checked: false });
-    await importExternal(["/p/local.txt"], "/p/target");
-    expect(askMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "File Already Exists", checkbox: undefined }),
-    );
-    expect(imported.mock.calls).toEqual(imports ? [["/p/local.txt", to, expect.anything()]] : []);
-    expect(deleted).toHaveBeenCalledTimes(button === "overwrite" ? 1 : 0);
-    expect(fs.nodes.get("/p/target/local.txt")).toEqual({ kind: "file", size: button === "overwrite" ? 6 : 3 });
-  });
-
-  it("applies one answer to the remaining conflicts and never overwrites a folder", async () => {
-    await fs.createFileBytes("/p/target/local.txt", new Uint8Array(3));
-    await fs.createDir("/p/target/dir");
-    await fs.createDir("/p/dir");
-    await loadDir("/p/target");
-    const imported = vi.spyOn(fs, "importLocal");
-    askMock.mockResolvedValueOnce({ button: "overwrite", checked: true });
-    await importExternal(["/p/local.txt", "/p/dir"], "/p/target");
-    expect(askMock).toHaveBeenCalledTimes(1);
-    expect(askMock).toHaveBeenCalledWith(expect.objectContaining({ checkbox: "Do this for the other conflicts" }));
-    expect(imported.mock.calls.map((c) => c[1])).toEqual(["/p/target/local.txt", "/p/target/dir copy"]);
-  });
-
   it("stops the import when the conflict question is cancelled", async () => {
     await fs.createFileBytes("/p/target/local.txt", new Uint8Array(3));
     await loadDir("/p/target");
@@ -245,16 +143,6 @@ describe("OS file imports", () => {
     await importExternal(["/p/local.txt"], "/p/target");
     expect(imported).not.toHaveBeenCalled();
     expect(fs.nodes.get("/p/target/local.txt")).toEqual({ kind: "file", size: 3 });
-  });
-
-  it("reports upload failure and continues with the next file", async () => {
-    const imported = vi.spyOn(fs, "importLocal").mockRejectedValueOnce(new Error("SSH disconnected"));
-    await importExternal(["/missing.txt", "/p/local.txt"], "/p/target");
-    expect(imported).toHaveBeenCalledTimes(2);
-    expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Some items could not be copied", body: "missing.txt: SSH disconnected" }),
-    );
-    expect(fs.nodes.has("/p/target/local.txt")).toBe(true);
   });
 
   it("saves a pasted image as img.png, then img_1.png, and selects it", async () => {
@@ -356,25 +244,6 @@ describe("OS file imports", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("stops a multi-path import quietly on cancellation", async () => {
-    const imported = vi
-      .spyOn(fs, "importLocal")
-      .mockRejectedValueOnce(new IpcError({ kind: "cancelled", message: "Cancelled" }));
-    await importExternal(["/p/local.txt", "/p/another.txt"], "/p/target");
-    expect(imported).toHaveBeenCalledTimes(1);
-    expect(notify).not.toHaveBeenCalled();
-  });
-
-  it("names a file dropped from Windows by its file name, not its whole path", async () => {
-    const imported = vi.spyOn(fs, "importLocal").mockResolvedValueOnce([]);
-    await importExternal(["E:\\Users\\me\\Downloads\\gdb-18.1.tar.gz"], "/p/target");
-    expect(imported).toHaveBeenCalledWith(
-      "E:/Users/me/Downloads/gdb-18.1.tar.gz",
-      "/p/target/gdb-18.1.tar.gz",
-      expect.anything(),
-    );
-  });
-
   it("reports skipped entries while keeping the imported folder", async () => {
     vi.spyOn(fs, "importLocal").mockResolvedValueOnce(["bundle/pipe: skipped special file"]);
     expect(await transfer(["/bundle"], "/p/target", "copy", undefined, "local")).toBe("/p/target/bundle");
@@ -402,7 +271,6 @@ describe("project clipboard ownership", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    useRemote.setState({ session: null });
     setProjectFsForTests(null);
     setOsClipboardForTests(null);
     closeFileRefactorDialog();
@@ -477,106 +345,6 @@ describe("project clipboard ownership", () => {
     await refreshOsClipboard();
     await paste("/p/target");
     expect(pendingFileRefactorDialog()?.kind).toBe(cut ? "move" : "copy");
-  });
-
-  const remoteCases = [false, true].flatMap((handedOff) =>
-    ["same", "other", "empty", "error"].flatMap((osList) =>
-      [false, true].flatMap((cut) => ["focus", "paste"].map((entry) => ({ handedOff, osList, cut, entry }))),
-    ),
-  );
-
-  it.each(remoteCases)(
-    "remote hand-off=$handedOff OS=$osList cut=$cut on $entry",
-    async ({ handedOff, osList, cut, entry }) => {
-      useRemote.setState({
-        session: {
-          target: { kind: "ssh", config: "ssh" },
-          root: "/p",
-          host: "host",
-          os: "linux",
-          commands: ["fs_copy"],
-        },
-      });
-      const writeText = vi.fn(async () => {
-        if (!handedOff) throw new Error("unavailable");
-      });
-      vi.stubGlobal("navigator", { clipboard: { writeText } });
-      const setFiles = vi.fn(async () => true);
-      const files = vi.fn(async () => {
-        if (osList === "error") throw new Error("busy");
-        return osList === "same" ? ["/p/source.txt"] : osList === "other" ? ["/other.txt"] : [];
-      });
-      setOsClipboardForTests({ files, hasFiles: async () => false, setFiles });
-      copySelection(cut);
-      const clipboard = useProjectTree.getState().clipboard;
-      const stale = handedOff && (osList === "same" || osList === "other");
-      const copied = vi.spyOn(fs, "copy");
-      const imported = vi.spyOn(fs, "importLocal").mockResolvedValue([]);
-      if (entry === "focus") await refreshOsClipboard();
-      else await paste("/p/target");
-      expect(writeText).toHaveBeenCalledWith("/p/source.txt");
-      expect(setFiles).not.toHaveBeenCalled();
-      expect(files).toHaveBeenCalledTimes(entry === "paste" || handedOff ? 1 : 0);
-      expect(useProjectTree.getState().clipboard).toBe(stale ? null : clipboard);
-      expect(canPaste()).toBe(true);
-      if (entry === "paste") {
-        if (stale) {
-          expect(imported).toHaveBeenCalledWith(
-            osList === "same" ? "/p/source.txt" : "/other.txt",
-            osList === "same" ? "/p/target/source.txt" : "/p/target/other.txt",
-            expect.anything(),
-          );
-          expect(pendingFileRefactorDialog()).toBeNull();
-          expect(copied).not.toHaveBeenCalled();
-        } else {
-          const dialog = pendingFileRefactorDialog()!;
-          expect(dialog).toEqual(expect.objectContaining({ kind: cut ? "move" : "copy", paths: ["/p/source.txt"] }));
-          if (dialog.kind === "copy") {
-            await dialog.copy("/p/target", null, false);
-            expect(copied).toHaveBeenCalledWith("/p/source.txt", "/p/target/source.txt");
-          }
-          expect(imported).not.toHaveBeenCalled();
-        }
-      }
-    },
-  );
-
-  it("writes multiple remote paths as newline-joined text", async () => {
-    useRemote.setState({
-      session: { target: { kind: "ssh", config: "ssh" }, root: "/p", host: "host", os: "linux", commands: ["fs_copy"] },
-    });
-    await fs.createFile("/p/second.txt");
-    await loadDir("/p", true);
-    setSelection(new Set(["/p/source.txt", "/p/second.txt"]), "/p/source.txt");
-    const writeText = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    copySelection(false);
-    expect(await useProjectTree.getState().clipboard?.osWrite).toBe(true);
-    expect(writeText).toHaveBeenCalledWith("/p/source.txt\n/p/second.txt");
-  });
-
-  it("waits for a pending remote text write before reading file URLs", async () => {
-    useRemote.setState({
-      session: { target: { kind: "ssh", config: "ssh" }, root: "/p", host: "host", os: "linux", commands: ["fs_copy"] },
-    });
-    let finish!: () => void;
-    vi.stubGlobal("navigator", {
-      clipboard: {
-        writeText: () =>
-          new Promise<void>((resolve) => {
-            finish = resolve;
-          }),
-      },
-    });
-    const files = vi.fn(async () => []);
-    setOsClipboardForTests({ files, hasFiles: async () => false, setFiles: async () => true });
-    copySelection(false);
-    const refreshing = refreshOsClipboard();
-    await Promise.resolve();
-    expect(files).not.toHaveBeenCalled();
-    finish();
-    await refreshing;
-    expect(useProjectTree.getState().clipboard?.remote).toBe(true);
   });
 
   it("joins a refresh that is still reading instead of reading again", async () => {

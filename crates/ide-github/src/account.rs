@@ -53,7 +53,7 @@ struct RestRepo {
 }
 
 /// `gh api --paginate --slurp user/repos` output: one array per page.
-pub fn parse_account_repos(slurped: &str, ssh: bool) -> Result<Vec<GhAccountRepo>, serde_json::Error> {
+pub(crate) fn parse_account_repos(slurped: &str, ssh: bool) -> Result<Vec<GhAccountRepo>, serde_json::Error> {
     let pages: Vec<Vec<RestRepo>> = serde_json::from_str(slurped)?;
     Ok(pages
         .into_iter()

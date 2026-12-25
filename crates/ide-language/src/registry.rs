@@ -1,11 +1,10 @@
 use crate::LanguageConfig;
-use crate::plugin_point::PluginLanguages;
 use ide_core::settings::{FileSettings, FileTypeAssociation};
 use ide_core::{IdeError, IdeResult, LanguageId};
 use parking_lot::RwLock;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// Built-in definitions, embedded at compile time. Add new languages here.
 const BUILTIN: &[(&str, &str)] = &[
@@ -18,8 +17,6 @@ const BUILTIN: &[(&str, &str)] = &[
     ("bat", include_str!("../../../languages/bat.toml")),
     ("blade", include_str!("../../../languages/blade.toml")),
     ("c", include_str!("../../../languages/c.toml")),
-    ("cfml", include_str!("../../../languages/cfml.toml")),
-    ("cfscript", include_str!("../../../languages/cfscript.toml")),
     ("clojure", include_str!("../../../languages/clojure.toml")),
     ("cmake", include_str!("../../../languages/cmake.toml")),
     ("cpp", include_str!("../../../languages/cpp.toml")),
@@ -31,21 +28,18 @@ const BUILTIN: &[(&str, &str)] = &[
     ("django-html", include_str!("../../../languages/django-html.toml")),
     ("dockerfile", include_str!("../../../languages/dockerfile.toml")),
     ("dotenv", include_str!("../../../languages/dotenv.toml")),
-    ("elixir", include_str!("../../../languages/elixir.toml")),
     ("erb", include_str!("../../../languages/erb.toml")),
     ("erlang", include_str!("../../../languages/erlang.toml")),
     ("freemarker", include_str!("../../../languages/freemarker.toml")),
     ("fsharp", include_str!("../../../languages/fsharp.toml")),
     ("fsharp-signature", include_str!("../../../languages/fsharp-signature.toml")),
     ("gitattributes", include_str!("../../../languages/gitattributes.toml")),
-    ("gdscript", include_str!("../../../languages/gdscript.toml")),
     ("gdshader", include_str!("../../../languages/gdshader.toml")),
-    ("gleam", include_str!("../../../languages/gleam.toml")),
     ("go", include_str!("../../../languages/go.toml")),
     ("gotmpl", include_str!("../../../languages/gotmpl.toml")),
     ("gherkin", include_str!("../../../languages/gherkin.toml")),
-    ("gomod", include_str!("../../../languages/gomod.toml")),
-    ("gowork", include_str!("../../../languages/gowork.toml")),
+    ("go.mod", include_str!("../../../languages/gomod.toml")),
+    ("go.work", include_str!("../../../languages/gowork.toml")),
     ("godot-resource", include_str!("../../../languages/godot-resource.toml")),
     ("graphql", include_str!("../../../languages/graphql.toml")),
     ("groovy", include_str!("../../../languages/groovy.toml")),
@@ -74,17 +68,14 @@ const BUILTIN: &[(&str, &str)] = &[
     ("makefile", include_str!("../../../languages/makefile.toml")),
     ("markdown", include_str!("../../../languages/markdown.toml")),
     ("mdx", include_str!("../../../languages/mdx.toml")),
-    ("nix", include_str!("../../../languages/nix.toml")),
     ("objective-c", include_str!("../../../languages/objective-c.toml")),
     ("objective-cpp", include_str!("../../../languages/objective-cpp.toml")),
     ("ocaml", include_str!("../../../languages/ocaml.toml")),
     ("ocaml-interface", include_str!("../../../languages/ocaml-interface.toml")),
-    ("odin", include_str!("../../../languages/odin.toml")),
     ("perl", include_str!("../../../languages/perl.toml")),
     ("php", include_str!("../../../languages/php.toml")),
     ("plaintext", include_str!("../../../languages/plaintext.toml")),
     ("powershell", include_str!("../../../languages/powershell.toml")),
-    ("prisma", include_str!("../../../languages/prisma.toml")),
     ("properties", include_str!("../../../languages/properties.toml")),
     ("proto", include_str!("../../../languages/proto.toml")),
     ("python", include_str!("../../../languages/python.toml")),
@@ -120,27 +111,19 @@ const BUILTIN: &[(&str, &str)] = &[
     ("uss", include_str!("../../../languages/uss.toml")),
     ("uxml", include_str!("../../../languages/uxml.toml")),
     ("yaml", include_str!("../../../languages/yaml.toml")),
-    ("zig", include_str!("../../../languages/zig.toml")),
 ];
 
 pub struct LanguageRegistry {
     /// Built-in definitions and the user's `languages/*.toml`.
     base: Vec<LanguageConfig>,
-    /// Languages of enabled plugins, shared by every fork; `base` wins on id clashes.
-    plugins: OnceLock<Arc<PluginLanguages>>,
-    plugin_filter: Option<Arc<PluginFilter>>,
     state: RwLock<Arc<State>>,
     file_types: RwLock<FileTypes>,
 }
-
-type PluginFilter = dyn Fn(&str) -> bool + Send + Sync;
 
 /// The effective definitions and their lookup tables (the user's file types applied).
 struct State {
     languages: Vec<LanguageConfig>,
     tables: Tables,
-    /// [`PluginLanguages::revision`] they were built from.
-    plugins_revision: u64,
 }
 
 /// The user's file type associations (Settings › Editor › File Types) and
@@ -299,103 +282,17 @@ impl LanguageRegistry {
             }
         }
         let tables = Tables::build(&languages, &FileTypes::default());
-        let state = State { languages: languages.clone(), tables, plugins_revision: 0 };
-        Self {
-            base: languages,
-            plugins: OnceLock::new(),
-            plugin_filter: None,
-            state: RwLock::new(Arc::new(state)),
-            file_types: RwLock::default(),
-        }
-    }
-
-    /// Adds the languages of enabled plugins (once, before projects fork the
-    /// registry). They follow the store: installing, disabling or changing a
-    /// grant takes effect on the next lookup in every fork.
-    pub fn attach_plugins(&self, plugins: Arc<PluginLanguages>) {
-        if self.plugins.set(plugins).is_err() {
-            tracing::warn!("plugin languages are already attached");
-        }
+        let state = State { languages: languages.clone(), tables };
+        Self { base: languages, state: RwLock::new(Arc::new(state)), file_types: RwLock::default() }
     }
 
     /// A registry with the same definitions and no user file types (one per project).
     pub fn fork(&self) -> Self {
-        let mut fork = Self::from_configs(self.base.clone());
-        fork.plugin_filter = self.plugin_filter.clone();
-        if let Some(p) = self.plugins.get() {
-            let _ = fork.plugins.set(p.clone());
-        }
-        fork
+        Self::from_configs(self.base.clone())
     }
 
-    /// A project fork that excludes disabled plugins when rebuilding its language tables.
-    pub fn fork_for_plugins(&self, enabled: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
-        let mut fork = self.fork();
-        fork.plugin_filter = Some(Arc::new(enabled));
-        fork
-    }
-
-    /// The current effective state, rebuilt when the plugin languages changed.
     fn state(&self) -> Arc<State> {
-        let Some(plugins) = self.plugins.get() else { return self.state.read().clone() };
-        let revision = plugins.revision();
-        {
-            let state = self.state.read();
-            if state.plugins_revision == revision {
-                return state.clone();
-            }
-        }
-        let file_types = self.file_types.read();
-        let mut state = self.state.write();
-        if state.plugins_revision != revision {
-            *state = Arc::new(self.build(&file_types, Some(revision)));
-        }
-        state.clone()
-    }
-
-    fn build(&self, file_types: &FileTypes, revision: Option<u64>) -> State {
-        let mut languages = self.base.clone();
-        let mut plugins_revision = 0;
-        if let Some(plugins) = self.plugins.get() {
-            plugins_revision = revision.unwrap_or_else(|| plugins.revision());
-            // A plugin adds languages; it can't take over a built-in or user
-            // definition's id, extensions or file names (File Types can).
-            let base_ext: std::collections::HashSet<String> =
-                self.base.iter().flat_map(|l| &l.extensions).map(|e| e.to_ascii_lowercase()).collect();
-            let base_names: std::collections::HashSet<&str> =
-                self.base.iter().flat_map(|l| &l.filenames).map(String::as_str).collect();
-            for mut cfg in plugins.effective_for(|id| self.plugin_filter.as_ref().is_none_or(|enabled| enabled(id))) {
-                if languages.iter().any(|l| l.id == cfg.id) {
-                    continue;
-                }
-                cfg.extensions.retain(|e| !base_ext.contains(&e.to_ascii_lowercase()));
-                cfg.filenames.retain(|n| !base_names.contains(n.as_str()));
-                languages.push(cfg);
-            }
-            // `languageServers` entries append after the definition's own servers,
-            // which win on name clashes; they go through the same settings and
-            // enabled-toggle path (`ide_sdk::apply::language_servers`).
-            let contributed =
-                plugins.effective_servers_for(|id| self.plugin_filter.as_ref().is_none_or(|enabled| enabled(id)));
-            if !contributed.is_empty() {
-                let mut by_language: std::collections::HashMap<String, Vec<crate::LanguageServerConfig>> =
-                    std::collections::HashMap::new();
-                for (server, ids) in contributed {
-                    for id in ids {
-                        by_language.entry(id).or_default().push(server.clone());
-                    }
-                }
-                for cfg in &mut languages {
-                    if let Some(servers) = by_language.get(&cfg.id.to_string()) {
-                        let own: std::collections::HashSet<String> =
-                            cfg.language_servers.iter().map(|s| s.name.clone()).collect();
-                        cfg.language_servers.extend(servers.iter().filter(|s| !own.contains(&s.name)).cloned());
-                    }
-                }
-            }
-        }
-        let tables = Tables::build(&languages, file_types);
-        State { languages, tables, plugins_revision }
+        self.state.read().clone()
     }
 
     /// A copy with the same definitions and file types (to compare detection before / after a change).
@@ -411,13 +308,14 @@ impl LanguageRegistry {
         if *current == file_types {
             return false;
         }
-        let state = self.build(&file_types, None);
-        *self.state.write() = Arc::new(state);
+        let languages = self.base.clone();
+        let tables = Tables::build(&languages, &file_types);
+        *self.state.write() = Arc::new(State { languages, tables });
         *current = file_types;
         true
     }
 
-    /// Built-in, user and plugin definitions.
+    /// Built-in and user definitions.
     pub fn all(&self) -> Vec<LanguageConfig> {
         self.state().languages.clone()
     }
@@ -588,7 +486,7 @@ fn nearest_declares(files: &crate::FrameworkFiles, folder: &Path) -> bool {
 }
 
 /// `*` matches any (possibly empty) run of characters, `?` exactly one; everything else is literal.
-pub fn wildcard_match(pattern: &str, name: &str) -> bool {
+pub(crate) fn wildcard_match(pattern: &str, name: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let n: Vec<char> = name.chars().collect();
     let (mut pi, mut ni) = (0, 0);
@@ -624,6 +522,7 @@ mod tests {
     /// `name`s exported by `@codemirror/language-data` or built into `src/editor/core/cm/languages.ts`
     /// (the UI resolves `ui-mode` against these).
     const UI_MODES: &[&str] = &[
+        "GraphQL",
         "AsciiDoc",
         "Batch",
         "C",
@@ -948,27 +847,6 @@ mod tests {
     }
 
     #[test]
-    fn razor_shares_the_csharp_roslyn_server() {
-        let reg = reg();
-        let razor = reg.get(&LanguageId::new("razor")).unwrap();
-        assert_eq!(razor.ui_mode.as_deref(), Some("Razor"));
-        assert_eq!(razor.block_comment, Some(("@*".to_owned(), "*@".to_owned())));
-        assert!(razor.debugger.is_some(), "breakpoints go into views");
-        // One instance per project serves both: the server keys instances by name and root,
-        // and the first file opened decides its configuration.
-        let csharp = reg.get(&LanguageId::new("csharp")).unwrap();
-        let roslyn = |cfg: &crate::LanguageConfig| {
-            cfg.language_servers.iter().find(|s| s.name == "roslyn-language-server").cloned().unwrap()
-        };
-        let (a, b) = (roslyn(&razor), roslyn(&csharp));
-        assert_eq!(
-            (&a.command, &a.args, &a.root_markers, &a.settings),
-            (&b.command, &b.args, &b.root_markers, &b.settings)
-        );
-        assert!(!razor.language_servers.iter().any(|s| s.name == "csharp-ls"), "csharp-ls has no Razor");
-    }
-
-    #[test]
     fn rainbow_bracket_nodes_reach_the_ui() {
         let reg = reg();
         let tsx = reg.get(&LanguageId::new("typescriptreact")).unwrap();
@@ -982,15 +860,45 @@ mod tests {
         assert_eq!(reg.get(&LanguageId::new("python")).unwrap().rainbow_brackets, Default::default());
     }
 
+    /// Bashko runs language servers for these languages only; the rest are coloured by the editor.
+    #[test]
+    fn only_the_supported_languages_have_servers() {
+        let reg = reg();
+        let mut with_servers: Vec<String> =
+            reg.all().iter().filter(|l| !l.language_servers.is_empty()).map(|l| l.id.as_str().to_owned()).collect();
+        with_servers.sort();
+        assert_eq!(
+            with_servers,
+            [
+                "css",
+                "go",
+                "go.mod",
+                "go.work",
+                "html",
+                "java",
+                "javascript",
+                "javascriptreact",
+                "json",
+                "jsonc",
+                "markdown",
+                "rust",
+                "shellscript",
+                "sql",
+                "toml",
+                "typescript",
+                "typescriptreact",
+                "xml",
+                "yaml",
+            ]
+        );
+    }
+
     #[test]
     fn alternative_servers_are_fallbacks() {
         let reg = reg();
-        for (lang, servers) in [
-            ("python", vec!["basedpyright", "pyright", "ty", "pyrefly"]),
-            ("typescript", vec!["vtsls", "typescript-language-server"]),
-            ("java", vec!["java-analyzer", "jdtls", "kmp-lsp"]),
-            ("kotlin", vec!["kotlin-lsp", "kotlin-language-server", "kmp-lsp"]),
-        ] {
+        for (lang, servers) in
+            [("typescript", vec!["vtsls", "typescript-language-server"]), ("java", vec!["java-analyzer", "jdtls"])]
+        {
             let cfg = reg.get(&LanguageId::new(lang)).unwrap();
             let got: Vec<(&str, bool)> = cfg
                 .language_servers
@@ -1019,105 +927,6 @@ mod tests {
     }
 
     #[test]
-    fn angular_server_joins_typescript_and_html_in_angular_projects() {
-        let reg = reg();
-        let names = |lang: &str| -> Vec<String> {
-            reg.get(&LanguageId::new(lang)).unwrap().language_servers.iter().map(|s| s.name.clone()).collect()
-        };
-        // After the TypeScript fallback (an available server before it would hide
-        // it); before the HTML server (hover, rename and symbols take the first).
-        assert_eq!(
-            names("typescript"),
-            [
-                "vtsls",
-                "typescript-language-server",
-                "angular-language-server",
-                "oxlint",
-                "eslint",
-                "biome",
-                "tailwindcss-language-server"
-            ]
-        );
-        assert_eq!(
-            names("html"),
-            ["angular-language-server", "vscode-html-language-server", "eslint", "tailwindcss-language-server"]
-        );
-        for lang in ["typescript", "html"] {
-            let cfg = reg.get(&LanguageId::new(lang)).unwrap();
-            let angular = cfg.language_servers.iter().find(|s| s.name == "angular-language-server").unwrap();
-            assert!(angular.require_root_marker && !angular.fallback, "{lang}");
-            assert_eq!(angular.root_markers, ["angular.json", "node_modules/@angular/core"], "{lang}");
-        }
-    }
-
-    #[test]
-    fn jsp_uses_the_web_project_root_inside_a_git_repository() {
-        let reg = reg();
-        let jsp = reg.get(&LanguageId::new("jsp")).unwrap();
-        let [server] = jsp.language_servers.as_slice() else { panic!("expected one JSP server") };
-        assert_eq!(server.command, "openidea-jsp-lsp");
-        assert_eq!(server.args, ["--stdio"]);
-        assert!(!server.require_root_marker);
-
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        std::fs::create_dir(root.join(".git")).unwrap();
-        for marker in ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"] {
-            let web = root.join(format!("web-{marker}"));
-            std::fs::create_dir(&web).unwrap();
-            std::fs::write(web.join(marker), "").unwrap();
-            let found = crate::marked_root(Some(root), &web.join("view.jsp"), &server.root_markers);
-            assert_eq!(found, Some(web), "{marker}");
-        }
-    }
-
-    #[test]
-    fn oxlint_serves_js_files_only_below_its_config() {
-        let reg = reg();
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        std::fs::create_dir_all(root.join("apps/web/src")).unwrap();
-        std::fs::write(root.join("apps/web/.oxlintrc.json"), "{}").unwrap();
-        for lang in ["javascript", "javascriptreact", "typescript", "typescriptreact", "vue", "svelte", "astro"] {
-            let cfg = reg.get(&LanguageId::new(lang)).unwrap();
-            let oxlint = cfg.language_servers.iter().find(|s| s.name == "oxlint").unwrap();
-            assert_eq!((oxlint.command.as_str(), oxlint.args.as_slice()), ("oxlint", ["--lsp".to_string()].as_slice()));
-            assert!(oxlint.require_root_marker && !oxlint.fallback, "{lang}");
-            let served = |file: &str| crate::marked_root(Some(root), &root.join(file), &oxlint.root_markers);
-            assert_eq!(served("apps/web/src/main.ts"), Some(root.join("apps/web")), "{lang}");
-            assert_eq!(served("apps/api/main.ts"), None, "{lang}");
-        }
-    }
-
-    #[test]
-    fn biome_lints_files_below_its_config_or_installation() {
-        let reg = reg();
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        for dir in ["apps/web/src", "apps/admin/node_modules/@biomejs/biome", "apps/api"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        std::fs::write(root.join("apps/web/biome.jsonc"), "{}").unwrap();
-        for lang in
-            ["javascript", "javascriptreact", "typescript", "typescriptreact", "json", "jsonc", "css", "graphql"]
-        {
-            let cfg = reg.get(&LanguageId::new(lang)).unwrap();
-            let biome = cfg.language_servers.iter().find(|s| s.name == "biome").unwrap();
-            assert_eq!(
-                (biome.command.as_str(), biome.args.as_slice()),
-                ("biome", ["lsp-proxy".to_string()].as_slice())
-            );
-            assert!(biome.require_root_marker && !biome.fallback, "{lang}");
-            // Reformat Code runs `biome format`: the server's formatting would race the language's own.
-            assert_eq!(biome.features, ["code-action", "diagnostics"], "{lang}");
-            let served = |file: &str| crate::marked_root(Some(root), &root.join(file), &biome.root_markers);
-            assert_eq!(served("apps/web/src/main.ts"), Some(root.join("apps/web")), "{lang}");
-            assert_eq!(served("apps/admin/main.ts"), Some(root.join("apps/admin")), "{lang}");
-            assert_eq!(served("apps/api/main.ts"), None, "{lang}");
-        }
-    }
-
-    #[test]
     fn eslint_serves_js_files_only_below_its_config() {
         let reg = reg();
         let tmp = tempfile::tempdir().unwrap();
@@ -1128,9 +937,7 @@ mod tests {
         std::fs::write(root.join("apps/web/eslint.config.mjs"), "export default [];").unwrap();
         std::fs::write(root.join("apps/admin/package.json"), r#"{"eslintConfig": {"root": true}}"#).unwrap();
         std::fs::write(root.join("apps/api/package.json"), r#"{"name": "api"}"#).unwrap();
-        // HTML too: ESLint with a template parser lints Angular component templates (#10594).
-        for lang in ["html", "javascript", "javascriptreact", "typescript", "typescriptreact", "vue", "svelte", "astro"]
-        {
+        for lang in ["javascript", "javascriptreact", "typescript", "typescriptreact"] {
             let cfg = reg.get(&LanguageId::new(lang)).unwrap();
             let eslint = cfg.language_servers.iter().find(|s| s.name == "eslint").unwrap();
             assert_eq!(eslint.command, "vscode-eslint-language-server", "{lang}");
@@ -1144,112 +951,6 @@ mod tests {
             assert_eq!(served("apps/admin/src/main.ts"), Some(root.join("apps/admin")), "{lang}");
             assert_eq!(served("apps/api/main.ts"), None, "{lang}: package.json without eslintConfig");
         }
-    }
-
-    #[test]
-    fn tailwind_serves_web_files_only_in_tailwind_projects() {
-        let reg = reg();
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        for dir in ["v3/src", "v4/src", "plain/src"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        std::fs::write(root.join("v3/tailwind.config.js"), "module.exports = {};").unwrap();
-        std::fs::write(root.join("v4/package.json"), r#"{"devDependencies": {"tailwindcss": "^4.1.0"}}"#).unwrap();
-        std::fs::write(root.join("plain/package.json"), r#"{"devDependencies": {"vite": "^7.0.0"}}"#).unwrap();
-        for lang in
-            ["html", "css", "javascript", "javascriptreact", "typescript", "typescriptreact", "vue", "svelte", "astro"]
-        {
-            let cfg = reg.get(&LanguageId::new(lang)).unwrap();
-            // Last: the language's own servers answer hover first.
-            let tailwind = cfg.language_servers.last().unwrap();
-            assert_eq!(tailwind.name, "tailwindcss-language-server", "{lang}");
-            assert_eq!(tailwind.args, ["--stdio"], "{lang}");
-            assert!(tailwind.require_root_marker && !tailwind.fallback, "{lang}");
-            let served = |file: &str| crate::marked_root(Some(root), &root.join(file), &tailwind.root_markers);
-            assert_eq!(served("v3/src/app.css"), Some(root.join("v3")), "{lang}");
-            assert_eq!(served("v4/src/app.css"), Some(root.join("v4")), "{lang}");
-            assert_eq!(served("plain/src/app.css"), None, "{lang}: package.json without tailwindcss");
-        }
-    }
-
-    #[test]
-    fn sourcekit_lsp_serves_xcode_projects() {
-        let reg = reg();
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        for dir in ["App/App.xcodeproj", "Suite/Suite.xcworkspace", "Bsp/.bsp", "Plain/Sources"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        let cfg = reg.get(&LanguageId::new("swift")).unwrap();
-        let sourcekit = cfg.language_servers.iter().find(|s| s.name == "sourcekit-lsp").unwrap();
-        let served = |file: &str| crate::marked_root(Some(root), &root.join(file), &sourcekit.root_markers);
-        assert_eq!(served("App/Sources/View.swift"), Some(root.join("App")));
-        assert_eq!(served("Suite/Sources/View.swift"), Some(root.join("Suite")));
-        assert_eq!(served("Bsp/View.swift"), Some(root.join("Bsp")));
-        assert_eq!(served("Plain/Sources/View.swift"), None);
-    }
-
-    #[test]
-    fn stylelint_serves_style_sheets_only_below_its_config() {
-        let reg = reg();
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        for dir in ["apps/web/src", "apps/admin/src", "apps/api"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        std::fs::write(root.join("apps/web/stylelint.config.mjs"), "export default {};").unwrap();
-        std::fs::write(root.join("apps/admin/package.json"), r#"{"stylelint": {"extends": []}}"#).unwrap();
-        std::fs::write(root.join("apps/api/package.json"), r#"{"name": "api"}"#).unwrap();
-        for lang in ["css", "scss", "less"] {
-            let cfg = reg.get(&LanguageId::new(lang)).unwrap();
-            let stylelint = cfg.language_servers.iter().find(|s| s.name == "stylelint").unwrap();
-            assert_eq!(stylelint.command, "stylelint-language-server", "{lang}");
-            assert!(stylelint.require_root_marker && !stylelint.fallback, "{lang}");
-            assert_eq!(stylelint.features, ["code-action", "diagnostics"], "{lang}");
-            // The server lints only the languages in `validate` (CSS alone by default).
-            let validate = stylelint.settings.as_ref().unwrap().get("validate").unwrap();
-            assert_eq!(validate, &serde_json::json!(["css", "scss", "less"]), "{lang}");
-            let served = |file: &str| crate::marked_root(Some(root), &root.join(file), &stylelint.root_markers);
-            assert_eq!(served("apps/web/src/app.css"), Some(root.join("apps/web")), "{lang}");
-            assert_eq!(served("apps/admin/src/app.css"), Some(root.join("apps/admin")), "{lang}");
-            assert_eq!(served("apps/api/app.css"), None, "{lang}: package.json without stylelint");
-        }
-    }
-
-    #[test]
-    fn laravel_lsp_serves_php_files_only_below_artisan() {
-        let reg = reg();
-        let cfg = reg.get(&LanguageId::new("php")).unwrap();
-        let names: Vec<&str> = cfg.language_servers.iter().map(|s| s.name.as_str()).collect();
-        // After the fallback: hover, rename and symbols stay with Intelephense.
-        assert_eq!(names, ["intelephense", "phpantom", "phpactor", "phoxite", "devsense-php-ls", "laravel-lsp"]);
-        let phpantom = &cfg.language_servers[1];
-        assert!(phpantom.fallback && phpantom.args.is_empty());
-        assert_eq!(phpantom.command, "phpantom_lsp");
-        // Phoxite answers the Laravel strings itself.
-        let phoxite = cfg.language_servers.iter().find(|s| s.name == "phoxite").unwrap();
-        assert!(phoxite.fallback && phoxite.replaces == ["laravel-lsp"]);
-        // DEVSENSE runs without Node or PHP of its own (the npm launcher needs Node) and
-        // answers the Laravel strings itself. https://docs.devsense.com/other/lsp/docs/
-        let devsense = cfg.language_servers.iter().find(|s| s.name == "devsense-php-ls").unwrap();
-        assert!(devsense.fallback && devsense.replaces == ["laravel-lsp"]);
-        assert_eq!(devsense.command.as_str(), "devsense-php-ls");
-        assert_eq!(devsense.install_hint.as_deref(), Some("npm i -g devsense-php-ls"));
-        let lsp = cfg.language_servers.iter().find(|s| s.name == "laravel-lsp").unwrap();
-        assert_eq!(lsp.command.as_str(), "laravel-lsp");
-        // Its `lsp` command takes no options and speaks over stdio; `--stdio` stops it at startup.
-        assert!(lsp.args.is_empty(), "{:?}", lsp.args);
-        assert!(lsp.require_root_marker && !lsp.fallback);
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        for dir in ["shop", "lib"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        std::fs::write(root.join("shop/artisan"), "").unwrap();
-        let served = |file: &str| crate::marked_root(Some(root), &root.join(file), &lsp.root_markers);
-        assert_eq!(served("shop/app/Models/Order.php"), Some(root.join("shop")));
-        assert_eq!(served("lib/src/Parser.php"), None);
     }
 
     #[test]
@@ -1277,113 +978,6 @@ mod tests {
             assert_eq!(reg.server_language_id(&php, &server.name), "php", "{}", server.name);
         }
         assert_eq!(reg.server_language_id(&blade, "a-server-of-the-user"), "blade");
-    }
-
-    #[test]
-    fn phoxite_reads_templates_env_and_translation_files_where_it_serves_php() {
-        let reg = reg();
-        let php = reg.get(&LanguageId::new("php")).unwrap();
-        let of_php = php.language_servers.iter().find(|s| s.name == "phoxite").unwrap();
-        for (language, files) in [("twig", &[][..]), ("dotenv", &[][..]), ("json", &["**/lang/**/*.json"][..])] {
-            let cfg = reg.get(&LanguageId::new(language)).unwrap();
-            let phoxite = cfg.language_servers.iter().find(|s| s.name == "phoxite").unwrap();
-            assert_eq!(phoxite.joins.as_deref(), Some("php"), "{language}");
-            assert_eq!(phoxite.files, files, "{language}");
-            // The same program and roots as PHP's, so one process serves them all.
-            assert_eq!(
-                (&phoxite.command, &phoxite.args, &phoxite.root_markers),
-                (&of_php.command, &of_php.args, &of_php.root_markers),
-                "{language}"
-            );
-            assert_eq!(reg.server_language_id(&cfg.id, "phoxite"), language);
-        }
-        // No other language starts a PHP server.
-        for lang in reg.all() {
-            for server in lang.language_servers.iter().filter(|s| s.joins.as_deref() == Some("php")) {
-                assert!(["phoxite", "phpantom"].contains(&server.name.as_str()), "{}: {}", lang.id, server.name);
-            }
-        }
-        assert!(php.language_servers.iter().all(|s| s.joins.is_none() && s.files.is_empty()));
-    }
-
-    #[test]
-    fn java_analyzer_reads_spring_configuration_where_it_serves_java() {
-        let reg = reg();
-        let server = |language: &str| {
-            let cfg = reg.get(&LanguageId::new(language)).unwrap();
-            cfg.language_servers.into_iter().find(|s| s.name == "java-analyzer").unwrap()
-        };
-        let (of_yaml, of_java) = (server("yaml"), server("java"));
-        assert_eq!(of_yaml.joins.as_deref(), Some("java"));
-        // The same program and roots as Java's, so one process serves both.
-        assert_eq!(
-            (&of_yaml.command, &of_yaml.args, &of_yaml.root_markers),
-            (&of_java.command, &of_java.args, &of_java.root_markers)
-        );
-    }
-
-    #[test]
-    fn phpantom_reads_templates_and_configuration_where_it_serves_php() {
-        let reg = reg();
-        let php = reg.get(&LanguageId::new("php")).unwrap();
-        let of_php = php.language_servers.iter().find(|s| s.name == "phpantom").unwrap();
-        // It answers the Laravel strings itself.
-        assert_eq!(of_php.replaces, ["laravel-lsp"]);
-        // Only the XML it reads: an SVG would be parsed as PHP.
-        let xml = &["**/*.xml", "**/*.xlf", "**/*.xliff"][..];
-        for (language, files) in [("twig", &[][..]), ("yaml", &[][..]), ("xml", xml)] {
-            let cfg = reg.get(&LanguageId::new(language)).unwrap();
-            let phpantom = cfg.language_servers.iter().find(|s| s.name == "phpantom").unwrap();
-            assert_eq!(phpantom.joins.as_deref(), Some("php"), "{language}");
-            assert_eq!(phpantom.files, files, "{language}");
-            assert_eq!(
-                (&phpantom.command, &phpantom.args, &phpantom.root_markers),
-                (&of_php.command, &of_php.args, &of_php.root_markers),
-                "{language}"
-            );
-        }
-        let blade = reg.get(&LanguageId::new("blade")).unwrap();
-        let of_blade = blade.language_servers.iter().find(|s| s.name == "phpantom").unwrap();
-        assert_eq!((&of_blade.root_markers, &of_blade.replaces), (&of_php.root_markers, &of_php.replaces));
-    }
-
-    #[test]
-    fn pylsp_adds_only_rope_refactorings_to_python() {
-        let reg = reg();
-        let cfg = reg.get(&LanguageId::new("python")).unwrap();
-        let pylsp = cfg.language_servers.iter().find(|s| s.name == "pylsp").unwrap();
-        assert!(!pylsp.fallback && !pylsp.require_root_marker);
-        assert_eq!(pylsp.features, ["code-action"]);
-        assert_eq!(pylsp.code_action_kinds, ["refactor"]);
-        let plugins = pylsp.initialization_options.as_ref().unwrap()["pylsp"]["plugins"].as_table().unwrap();
-        assert_eq!(plugins["jedi_completion"]["enabled"].as_bool(), Some(false));
-        assert!(plugins.values().all(|p| p["enabled"].as_bool() == Some(false)));
-    }
-
-    #[test]
-    fn ruff_serves_python_files_only_below_its_config() {
-        let reg = reg();
-        let cfg = reg.get(&LanguageId::new("python")).unwrap();
-        let names: Vec<&str> = cfg.language_servers.iter().map(|s| s.name.as_str()).collect();
-        // After the fallbacks: hover, rename and symbols stay with the type checker.
-        assert_eq!(names, ["basedpyright", "pyright", "ty", "pyrefly", "ruff", "pylsp"]);
-        let ruff = cfg.language_servers.iter().find(|s| s.name == "ruff").unwrap();
-        assert_eq!((ruff.command.as_str(), ruff.args.as_slice()), ("ruff", ["server".to_string()].as_slice()));
-        assert!(ruff.require_root_marker && !ruff.fallback);
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        for dir in ["lint", "dot", "pyproject", "plain"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        std::fs::write(root.join("lint/ruff.toml"), "").unwrap();
-        std::fs::write(root.join("dot/.ruff.toml"), "").unwrap();
-        std::fs::write(root.join("pyproject/pyproject.toml"), "[tool.ruff]\nline-length = 100\n").unwrap();
-        std::fs::write(root.join("plain/pyproject.toml"), "[project]\nname = \"plain\"\n").unwrap();
-        let served = |file: &str| crate::marked_root(Some(root), &root.join(file), &ruff.root_markers);
-        for dir in ["lint", "dot", "pyproject"] {
-            assert_eq!(served(&format!("{dir}/pkg/main.py")), Some(root.join(dir)), "{dir}");
-        }
-        assert_eq!(served("plain/main.py"), None);
     }
 
     #[test]
@@ -1511,9 +1105,6 @@ mod tests {
         assert_eq!(detect("templates/page.html.jinja2"), "jinja-html");
         assert_eq!(detect("templates/page.HTML.j2"), "jinja-html");
         assert_eq!(detect("templates/mail.htm.jinja"), "jinja-html");
-        // The HTML and Tailwind servers only serve the HTML ones.
-        let servers = |id: &str| reg.get(&LanguageId::new(id)).unwrap().language_servers.len();
-        assert_eq!((servers("jinja"), servers("jinja-html")), (0, 2));
     }
 
     #[test]
@@ -1580,7 +1171,6 @@ mod tests {
         assert_eq!(detect("shop/templates/shop/email/order.txt"), "django-html");
         assert_eq!(detect("pages/promo.html"), "html");
         // No `[debugger]` of its own: `find_config` would take it for debugpy instead of Python's.
-        assert!(reg.get(&LanguageId::new("django-html")).unwrap().debugger.is_none());
     }
 
     /// #4061: the project root is canonical; a template reached under another
@@ -1636,6 +1226,7 @@ mod tests {
             .unwrap()
             .flatten()
             .filter_map(|e| e.file_name().to_str()?.strip_suffix(".toml").map(str::to_owned))
+            .map(|n| if let "gomod" | "gowork" = &*n { n.replacen("go", "go.", 1) } else { n })
             .collect();
         let registered: HashSet<String> = BUILTIN.iter().map(|(n, _)| (*n).to_owned()).collect();
         assert_eq!(on_disk, registered, "languages/*.toml and BUILTIN differ");
@@ -1648,14 +1239,6 @@ mod tests {
             for ls in &cfg.language_servers {
                 assert!(!ls.command.is_empty() && ls.install_hint.is_some(), "{name}: {} incomplete", ls.name);
                 if let Some(addr) = &ls.connect {
-                    assert!(addr.parse::<std::net::SocketAddr>().is_ok(), "{name}: bad connect address {addr}");
-                }
-            }
-            if let Some(d) = &cfg.debugger {
-                assert!(matches!(d.transport.as_str(), "stdio" | "tcp"), "{name}: bad transport");
-                assert!(d.install_hint.is_some(), "{name}: debugger without install hint");
-                if let Some(addr) = &d.connect {
-                    assert_eq!(d.transport, "tcp", "{name}: `connect` needs the tcp transport");
                     assert!(addr.parse::<std::net::SocketAddr>().is_ok(), "{name}: bad connect address {addr}");
                 }
             }
@@ -1767,13 +1350,6 @@ mod tests {
             ("templates/base.html.twig", "twig"),
             ("init.lua", "lua"),
             ("main.dart", "dart"),
-            ("build.zig", "zig"),
-            ("main.odin", "odin"),
-            ("main.gleam", "gleam"),
-            ("Application.cfc", "cfml"),
-            ("index.cfm", "cfml"),
-            ("tasks.cfs", "cfscript"),
-            ("mix.exs", "elixir"),
             ("Main.hs", "haskell"),
             ("a.ml", "ocaml"),
             ("a.mli", "ocaml.interface"),
@@ -1820,11 +1396,9 @@ mod tests {
             ("api.proto", "proto"),
             ("schema.graphql", "graphql"),
             ("checkout.feature", "gherkin"),
-            ("schema.prisma", "prisma"),
             ("main.tf", "terraform"),
             ("prod.tfvars", "terraform-vars"),
             ("job.nomad", "hcl"),
-            ("flake.nix", "nix"),
             ("setup.cfg", "ini"),
             ("app.properties", "properties"),
             (".env", "dotenv"),
@@ -1833,7 +1407,6 @@ mod tests {
             (".worktreeinclude", "ignore"),
             (".gitattributes", "gitattributes"),
             ("server.log", "log"),
-            ("player.gd", "gdscript"),
             ("main.tscn", "godot-resource"),
             ("theme.tres", "godot-resource"),
             ("project.godot", "godot-resource"),
@@ -1860,70 +1433,6 @@ mod tests {
     }
 
     #[test]
-    fn avalonia_xaml_is_xml_with_its_own_server() {
-        let reg = reg();
-        let axaml = reg.get(&LanguageId::new("axaml")).unwrap();
-        assert_eq!(axaml.tree_sitter.as_deref(), Some("xml"));
-        assert_eq!(axaml.ui_mode.as_deref(), Some("XML"));
-        let servers: Vec<_> = axaml.language_servers.iter().map(|s| (s.name.as_str(), s.fallback)).collect();
-        assert_eq!(servers, [("axsg-lsp", false), ("lemminx", true)]);
-    }
-
-    #[test]
-    fn gdscript_definition() {
-        let reg = reg();
-        let gd = reg.get(&LanguageId::new("gdscript")).unwrap();
-        assert_eq!(gd.line_comment.as_deref(), Some("#"));
-        let indent = gd.indent.unwrap();
-        assert!(!indent.insert_spaces, "Godot indents with tabs");
-        assert_eq!(gd.tree_sitter.as_deref(), Some("gdscript"));
-        let ls = &gd.language_servers[0];
-        assert_eq!((ls.name.as_str(), ls.command.as_str()), ("godot", "godot"));
-        assert_eq!(ls.connect.as_deref(), Some("127.0.0.1:6005"));
-        assert_eq!(ls.root_markers, ["project.godot"]);
-        assert!(ls.args.iter().any(|a| a == "${port}") && ls.args.iter().any(|a| a == "${root}"));
-        let dbg = gd.debugger.as_ref().unwrap();
-        assert_eq!((dbg.adapter.as_str(), dbg.transport.as_str()), ("godot", "tcp"));
-        assert_eq!(dbg.connect.as_deref(), Some("127.0.0.1:6006"));
-        assert!(dbg.args.iter().any(|a| a == "--dap-port"));
-        let res = reg.get(&LanguageId::new("godot-resource")).unwrap();
-        assert_eq!(res.line_comment.as_deref(), Some(";"));
-    }
-
-    #[test]
-    fn powershell_starts_from_bundle_or_module_directory() {
-        let reg = reg();
-        let server = &reg.get(&LanguageId::new("powershell")).unwrap().language_servers[0];
-        assert_eq!(server.requires_env, ["PSES_BUNDLE_PATH"]);
-        let (script, flags) = server.args.split_last().unwrap();
-        assert_eq!(flags, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]);
-        // Keep the script a single argument without embedded Windows command-line quotes.
-        assert!(!script.contains('"'));
-
-        let tmp = tempfile::tempdir().unwrap();
-        let bundle = tmp.path().join("PSES [test] & tools");
-        let module = bundle.join("PowerShellEditorServices");
-        std::fs::create_dir_all(&module).unwrap();
-        std::fs::write(
-            module.join("Start-EditorServices.ps1"),
-            "param($BundledModulesPath, [switch]$Stdio)\nif ($Stdio) { $BundledModulesPath }",
-        )
-        .unwrap();
-        for path in [&bundle, &module] {
-            let result =
-                std::process::Command::new(&server.command).args(&server.args).env("PSES_BUNDLE_PATH", path).output();
-            let output = match result {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return, // PowerShell is optional.
-                other => other.unwrap(),
-            };
-            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-            // PowerShell may expand a short Windows temp path (e.g. RUNNER~1).
-            let reported = String::from_utf8_lossy(&output.stdout);
-            assert_eq!(std::fs::canonicalize(reported.trim()).unwrap(), bundle.canonicalize().unwrap());
-        }
-    }
-
-    #[test]
     fn go_enables_semantic_tokens_when_the_server_initializes() {
         let reg = reg();
         let go = reg.get(&LanguageId::new("go")).unwrap();
@@ -1935,30 +1444,6 @@ mod tests {
                 .and_then(toml::Value::as_bool),
             Some(true)
         );
-    }
-
-    #[test]
-    fn indented_sass_has_its_own_server() {
-        let reg = reg();
-        let names = |lang: &str| -> Vec<String> {
-            reg.get(&LanguageId::new(lang)).unwrap().language_servers.iter().map(|s| s.name.clone()).collect()
-        };
-        assert_eq!(names("sass"), ["some-sass-language-server"]);
-        let sass = &reg.get(&LanguageId::new("sass")).unwrap().language_servers[0];
-        assert_eq!(sass.settings.as_ref().and_then(|s| s.get("somesass")), Some(&serde_json::json!({})));
-        for lang in ["scss", "css", "less"] {
-            let names = names(lang);
-            assert_eq!(names[0], "vscode-css-language-server", "{lang}");
-            assert!(!names.iter().any(|n| n == "some-sass-language-server"), "{lang}");
-        }
-    }
-
-    #[test]
-    fn astro_server_leaves_typescript_sdk_resolution_to_the_launcher() {
-        let reg = reg();
-        let ls = &reg.get(&LanguageId::new("astro")).unwrap().language_servers[0];
-        let tsdk = ls.initialization_options.as_ref().and_then(|o| o.get("typescript")?.get("tsdk")?.as_str());
-        assert_eq!(tsdk, None);
     }
 
     #[test]

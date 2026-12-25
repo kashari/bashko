@@ -1,4 +1,4 @@
-//! IPC commands of `ide_host::ops::vcs` (the shared implementation).
+//! IPC commands of `bashko_host::ops::vcs` (the shared implementation).
 
 use crate::state::AppState;
 use ide_command::desktop_command;

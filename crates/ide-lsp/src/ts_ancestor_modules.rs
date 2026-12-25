@@ -5,7 +5,7 @@
 //! polluting auto-imports.
 
 use crate::{LspManager, Server};
-use ide_core::IdeEvent;
+use ide_core::{IdeEvent, event::NotifyLevel};
 use std::path::{Path, PathBuf};
 
 const SERVERS: &[&str] = &["vtsls", "typescript-language-server"];
@@ -81,11 +81,7 @@ impl LspManager {
             let message = format_message(&stray);
             if !me.shutting_down.load(std::sync::atomic::Ordering::Acquire) && me.first_message(&server_name, &message)
             {
-                me.sink.emit(IdeEvent::LanguageServerWarning {
-                    name: server_name,
-                    message,
-                    install_tool: String::new(),
-                });
+                me.sink.emit(IdeEvent::Notify { level: NotifyLevel::Warning, title: server_name, body: Some(message) });
             }
         })
         .await;

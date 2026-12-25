@@ -150,25 +150,24 @@ describe("editor actions in a focused notebook cell", () => {
     }
   });
 
-  it("give the keyboard to the cell: ⌥⌘L reaches an editor action there", () => {
+  it("give the keyboard to the cell: ⌘/ reaches an editor action there", () => {
     const cell = focusedCell();
     ctrl.publishContext();
-    const reformat = vi.fn();
+    const comment = vi.fn();
     const disposeStub = registerActions([
-      { id: "code.reformat", title: "Reformat Code", category: "Code", when: TEXT_WHEN, run: reformat },
+      { id: "code.commentLine", title: "Comment with Line Comment", category: "Code", when: TEXT_WHEN, run: comment },
     ]);
     const uninstall = installKeyboardDispatcher(window);
     try {
       const event = new KeyboardEvent("keydown", {
-        key: "l",
-        code: "KeyL",
-        altKey: true,
+        key: "/",
+        code: "Slash",
         metaKey: true,
         bubbles: true,
         cancelable: true,
       });
       cell.view.contentDOM.dispatchEvent(event);
-      expect(reformat).toHaveBeenCalledOnce();
+      expect(comment).toHaveBeenCalledOnce();
       expect(event.defaultPrevented).toBe(true);
     } finally {
       uninstall();

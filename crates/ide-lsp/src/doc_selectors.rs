@@ -37,7 +37,7 @@ fn slashed(path: &Path) -> String {
 
 /// Registrations by id, each with its method.
 #[derive(Default)]
-pub struct DocumentSelectors(BTreeMap<String, (String, Vec<Filter>)>);
+pub(crate) struct DocumentSelectors(BTreeMap<String, (String, Vec<Filter>)>);
 
 impl DocumentSelectors {
     /// Keeps the registration when it has a document selector; `false` when it has none
@@ -52,12 +52,12 @@ impl DocumentSelectors {
     }
 
     /// Whether `id` was one of these registrations.
-    pub fn unregister(&mut self, id: &str) -> bool {
+    pub(crate) fn unregister(&mut self, id: &str) -> bool {
         self.0.remove(id).is_some()
     }
 
     /// Whether the server asked to be sent the `language` document at `path`.
-    pub fn opens(&self, language: &str, path: &Path) -> bool {
+    pub(crate) fn opens(&self, language: &str, path: &Path) -> bool {
         self.0.values().filter(|(method, _)| method == DID_OPEN).flat_map(|(_, filters)| filters).any(|filter| {
             filter.language.as_deref().is_none_or(|l| l == language)
                 && filter.pattern.as_ref().is_none_or(|p| p.matches(path))

@@ -10,7 +10,6 @@ vi.mock("../DiffEditor", () => ({ DiffEditor: () => <div /> }));
 
 import type { FileStatus } from "@/bindings";
 import { useProject } from "@/platform/project";
-import { useRemote } from "@/platform/remote";
 import { ChangesTree } from "../CommitView";
 import { useChangelists, initialChangelists, DEFAULT_LIST_ID } from "../changelists";
 import { installCommitMessages, useCommit } from "../commitStore";
@@ -52,7 +51,6 @@ describe("Commit inclusion across restarts", () => {
 
   beforeEach(() => {
     localStorage.clear();
-    useRemote.setState({ session: null });
     useProject.setState({
       project: { name: "p", root: "/p", trusted: true, isGit: true, settings: {} } as never,
       settings: {} as never,
@@ -129,6 +127,6 @@ describe("Commit inclusion across restarts", () => {
 
     act(() => useVcs.setState({ status: files.slice(0, 4), statusLoaded: true }));
     expect(useCommit.getState().checks).toEqual(new Map([[files[3]!.path, "none"]]));
-    expect(loadCommitInclusion("/p", null).checks).toEqual(new Map([[files[3]!.path, "none"]]));
+    expect(loadCommitInclusion("/p").checks).toEqual(new Map([[files[3]!.path, "none"]]));
   });
 });

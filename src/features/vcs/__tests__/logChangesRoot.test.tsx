@@ -48,7 +48,7 @@ const files: ChangedFile[] = [
 ];
 
 beforeEach(() => {
-  useVcs.setState({ root: "/repo", repo: "/repo", roots: ["/repo"], kinds: {}, available: true, branchesLoaded: true });
+  useVcs.setState({ root: "/repo", repo: "/repo", roots: ["/repo"], available: true, branchesLoaded: true });
   useGitLog.setState({ commits: [commit], selected: commit.id, selection: [commit.id], filters: emptyFilters() });
   useLogOptions.setState({ ...DEFAULT_LOG_OPTIONS });
   vcsCommitFiles.mockReset().mockResolvedValue({ status: "ok", data: files });

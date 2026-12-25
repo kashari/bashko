@@ -39,7 +39,7 @@ describe("native page swipes", () => {
 
   it("only starts native tracking for the requesting window and a non-scrolling target", () => {
     vi.stubGlobal("__TAURI_INTERNALS__", {});
-    document.body.innerHTML = '<div class="xterm"><span>x</span></div><button>Navigate</button>';
+    document.body.innerHTML = "<div data-wheel-scroll><span>x</span></div><button>Navigate</button>";
     const hitTest = vi.fn(() => document.querySelector("span"));
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hitTest });
     const stop = installPageSwipeTracking(window);
@@ -122,10 +122,6 @@ describe("native page swipes", () => {
   it("preserves custom wheel handlers such as image panning and diff dividers", () => {
     document.body.innerHTML = "<div data-wheel-scroll><span>canvas</span></div>";
     expect(ownsHorizontalScroll(document.querySelector("span"))).toBe(true);
-  });
-  it("leaves terminal wheel handling to the terminal application", () => {
-    document.body.innerHTML = '<div class="xterm"><textarea></textarea></div>';
-    expect(ownsHorizontalScroll(document.querySelector("textarea"))).toBe(true);
   });
   it("leaves horizontal wheel handling to embedded iframes", () => {
     vi.stubGlobal("__TAURI_INTERNALS__", {});

@@ -24,7 +24,6 @@ import {
 } from "./CommitView";
 import { commitLegend } from "./commitLegend";
 import { openDialog } from "./dialogs";
-import { useCommitTargetsGit } from "./commitSelection";
 import viewStyles from "./CommitView.module.css";
 import styles from "./CommitDialog.module.css";
 
@@ -106,7 +105,7 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
   const legend = commitLegend(includedFiles);
   const amend = useCommit((s) => s.amend);
   const blocked = useCommit((s) => !!s.checkResult?.blocked && !s.checkResult.stale);
-  const git = useCommitTargetsGit();
+  const git = true;
   const runner = useCommitRunner(included, onClose);
   const diff = useCommit((s) => s.dialogDiffPreview);
   const [initialSize] = useState(loadCommitDialogSize);
@@ -130,7 +129,6 @@ function CommitDialog({ onClose }: { onClose: () => void }) {
           title: formatBinding(hostBinding("Meta+Enter")),
           onClick: () => void runner.run(false),
         },
-        // A Subversion commit already is on the server: there is nothing to push.
         ...(git
           ? [
               {

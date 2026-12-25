@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 /// Bumped when [`Request`] changes incompatibly; an app still running an older
 /// version answers with an error instead of misreading it.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub(crate) const PROTOCOL_VERSION: u32 = 1;
 
 /// A file or folder to open, with an optional 1-based position in a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

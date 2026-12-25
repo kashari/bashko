@@ -209,7 +209,6 @@ describe("vcs.rollback targets", () => {
         byPath: new Map([[partial.path, partial]]),
         root: "/r",
         roots: ["/r"],
-        kinds: { "/r": "git" },
       });
       useCommit.setState({
         groupByStaging: true,
@@ -246,7 +245,6 @@ describe("vcs.rollback targets", () => {
         byPath: new Map([[stagedOnly.path, stagedOnly]]),
         root: "/r",
         roots: ["/r"],
-        kinds: { "/r": "git" },
       });
       useCommit.setState({ groupByStaging: true, selection: [stagedOnly.path], unstagedSelection: [] });
       toolWindow = "commit";

@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import clsx from "clsx";
 import { create } from "zustand";
 import type { Branch } from "@/bindings";
-import { executeAction, useActions } from "@/platform/actions";
-import { useContextKeys } from "@/platform/context";
+import { executeAction } from "@/platform/actions";
 import { useFormFactor } from "@/platform/formFactor";
 import { useProject } from "@/platform/project";
 import { bindingsFor, normalizeBinding, registerKeyClaim, shortcutLabel, strokeOf } from "@/platform/keymap";
@@ -25,7 +24,6 @@ import {
   T,
 } from "@/ui";
 import { useRowHeight } from "@/ui/density";
-import { isGitActionArgument, useGitBranchActions } from "@/workbench/gitActions";
 import type { PopupAnchor } from "@/ui/Popup";
 import { isSubmenuAim, type MenuPointer } from "@/ui/menuAim";
 import { useActiveRepository, useWidgetBranch } from "./activeRepository";
@@ -41,7 +39,6 @@ import {
 import { branchPresentation, extensionPopupActions, useBranchWidgetExtensions } from "./branchWidgetExtensions";
 import { branchMenu, commonBranchMenu, inRepo, tagMenu } from "./branchMenu";
 import { recentBranches, configuredRemoteNames, toggleFavoriteBranch, useFavoriteBranchesOf } from "./branchOps";
-import { gitBranchPopupActions } from "./gitPluginActions";
 import { inProgress, operationTitle, type InProgress } from "./operations";
 import {
   branchRepositoryRoots,
@@ -62,10 +59,7 @@ import {
   tagLines,
   unfetchedBranch,
   useVcs,
-  useVcsKind,
-  vcsKindOf,
 } from "./store";
-import { vcsIcon } from "./vcsKind";
 import { useBranchWorktrees } from "./worktrees";
 import { BranchSync } from "./BranchSync";
 import { summarizeBranchSync, type BranchSyncSummary } from "./branchSyncState";
@@ -118,7 +112,6 @@ export function BranchWidget({ place = "toolbar" }: { place?: BranchWidgetPlace 
   const roots = useBranchRepositories(current);
   const count = roots.length;
   const branch = useWidgetBranch(current);
-  const kind = useVcsKind(current);
   const heads = useVcs((s) => s.heads);
   const branchRoot = useVcs((s) => (current ? (s.branchRoots[current] ?? current) : null));
   const selected = useVcs((s) => s.repo ?? s.roots[0] ?? null);
@@ -147,7 +140,7 @@ export function BranchWidget({ place = "toolbar" }: { place?: BranchWidgetPlace 
   const tooltip = [
     presented?.tooltip ?? "",
     repo ? tx`Repository: ${repo}` : "",
-    kind === "subversion" ? tx`Subversion: ${head}` : tx`Git branch: ${head}`,
+    tx`Git branch: ${head}`,
     branch.upstream ? tx`Tracking ${branch.upstream}` : "",
     destination && destination !== branch.upstream ? tx`Push destination: ${destination}` : "",
     count > 1 && !repo ? tx`In all ${count} repositories` : "",
@@ -173,11 +166,7 @@ export function BranchWidget({ place = "toolbar" }: { place?: BranchWidgetPlace 
         aria-expanded={open}
         onClick={() => useBranchesPopup.setState({ open: !open, from: place })}
       >
-        <Icon
-          name={presented?.icon ?? vcsIcon(kind) ?? (branch.head ? "branch" : "commit")}
-          size={16}
-          className={styles.icon}
-        />
+        <Icon name={presented?.icon ?? (branch.head ? "branch" : "commit")} size={16} className={styles.icon} />
         <span className={styles.name} data-toolbar-label={toolbar ? "" : undefined}>
           {inProgress(branch.operation)
             ? operationTitle(inProgress(branch.operation)!, branch.head)
@@ -439,23 +428,7 @@ function BranchesPopup({ anchor, onClose }: { anchor: PopupAnchor; onClose: () =
   const multi = roots.length > 1;
   const worktreeFor = useBranchWorktrees();
   const extensions = useBranchWidgetExtensions((s) => s.extensions);
-  const kinds = useVcs((s) => s.kinds);
-  const menu = useGitBranchActions((s) => s["git.branches.popup"]);
-  const registered = useActions((s) => s.actions);
-  const context = useContextKeys();
-  const actions = useMemo(
-    () => [
-      ...POPUP_ACTIONS,
-      ...extensionPopupActions(extensions),
-      ...gitBranchPopupActions(
-        roots.filter((root) => (kinds[root] ?? "git") === "git"),
-        menu,
-        registered,
-        context,
-      ),
-    ],
-    [extensions, roots, kinds, menu, registered, context],
-  );
+  const actions = useMemo(() => [...POPUP_ACTIONS, ...extensionPopupActions(extensions)], [extensions]);
   // ⌥⌘N is also Inline (enabled while a popup is open over an editor): the search field handles it here.
   useEffect(() => registerKeyClaim((_e, stroke) => isNewBranchStroke(stroke)), []);
   const [initialSize] = useState(loadPopupSize);
@@ -620,7 +593,7 @@ function BranchesPanel({ onClose, actions: baseActions, worktreeFor, root, fallb
       void executeAction(id, { repo: root });
       return;
     }
-    void (root && !isGitActionArgument(arg) ? focusRepo(root) : Promise.resolve()).then(() => executeAction(id, arg));
+    void (root ? focusRepo(root) : Promise.resolve()).then(() => executeAction(id, arg));
   };
   const activate = (i: number) => {
     const row = rows[i];
@@ -784,9 +757,7 @@ function MultiRepoPanel({
   const [expanded, setOpen] = useExpanded("multi");
   const options = usePopupOptions();
   const sync = useWorkflowSettings((s) => s.vcs.git.syncBranchOperations);
-  const kinds = useVcs((s) => s.kinds);
-  // Branch operations on all repositories are Git's (a working copy switches lines its own way).
-  const gitRoots = useMemo(() => roots.filter((root) => (kinds[root] ?? "git") === "git"), [roots, kinds]);
+  const gitRoots = roots;
   const [all, setAll] = useState<Record<string, Branch[]>>({});
   const unfetched = useVcs((s) => s.unfetched);
   const { menuFor, setMenuFor, openTagMenu } = useBranchSubmenu();
@@ -842,11 +813,8 @@ function MultiRepoPanel({
         name: repoName(branchRoots[root] ?? root),
         head: heads[root]?.head ?? null,
         headCommit: heads[root]?.headCommit ?? null,
-        git: vcsKindOf(root) === "git",
       })),
-    // `kinds`: a root's system is known once the roots are read.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- vcsKindOf reads the kinds from the store
-    [roots, heads, branchRoots, kinds],
+    [roots, heads, branchRoots],
   );
   const op = useVcs((s) => inProgress(s.branch?.operation));
   const conflicts = useVcs((s) => s.status.filter((f) => f.unstaged === "conflicted").length);
@@ -906,7 +874,7 @@ function MultiRepoPanel({
     setRepoMenu(null);
     if (row.type === "common") {
       const checkedOutInWorktree = !row.branch.remote && roots.some((root) => worktreeFor(root, row.branch.name));
-      const gitRepos = repos.filter((r) => r.git !== false);
+      const gitRepos = repos;
       const shared = widgetShowsRepo(gitRepos) ? null : (gitRepos[0]?.head ?? null);
       setMenuFor({
         items: commonBranchMenu(row.branch, gitRoots, shared, closeAll, checkedOutInWorktree),
@@ -1192,9 +1160,6 @@ function RepoRowView({
       return (
         <span className={styles.row} data-row-key={row.key}>
           <RepoSwatch slot={row.color} className={styles.repoColor} />
-          {vcsIcon(vcsKindOf(row.repo.root)) && (
-            <Icon name="subversion" size={14} className={styles.rowIcon} label={tx("Subversion")} />
-          )}
           <HighlightedText className={styles.label} text={row.repo.name} indices={row.matches} tone="accent" />
           {operation && <span className={styles.operation}>{operation}</span>}
           <span className={styles.repoHead}>{repoHeadLabel(row.repo)}</span>

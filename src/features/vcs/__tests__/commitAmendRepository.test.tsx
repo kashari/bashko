@@ -107,7 +107,6 @@ beforeEach(() => {
     root: "/p",
     repo: "/p/api",
     roots: ["/p/api", "/p/web"],
-    kinds: { "/p/api": "git", "/p/web": "git" },
     status: [file(API), file(API2), file(WEB)],
     branch: null,
     operations: {},
@@ -136,7 +135,7 @@ afterEach(() => {
     excludedStagedRepos: new Set(),
     groupByRepo: useCommit.getInitialState().groupByRepo,
   });
-  useVcs.setState({ roots: [], root: null, repo: null, status: [], kinds: {} });
+  useVcs.setState({ roots: [], root: null, repo: null, status: [] });
   useProject.setState({ settings: null });
 });
 
@@ -367,17 +366,6 @@ describe("the Commit tool window", () => {
       await toggleAmend();
       await act(() => checkCommitChanges());
       expect(mocks.saveAll).toHaveBeenCalledTimes(1);
-    });
-
-    it("adds a Subversion working copy, whose last commit is not amended", async () => {
-      act(() => useVcs.setState({ kinds: { "/p/api": "git", "/p/web": "subversion" } }));
-      await toggleAmend();
-      await include(API, WEB);
-      await amendCommit();
-      expect(commits()).toEqual([
-        ["/p/web", "HEAD of /p/api", false],
-        ["/p/api", "HEAD of /p/api", true],
-      ]);
     });
   });
 });

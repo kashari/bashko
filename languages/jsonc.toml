@@ -1,6 +1,5 @@
 id = "jsonc"
 name = "JSON with Comments"
-formatter = { tool = "prettier", parser = "jsonc", range = true }
 extensions = ["jsonc", "code-workspace", "code-snippets", "asmdef", "asmref"]
 filenames = ["tsconfig.json", "jsconfig.json", "tsconfig.*.json", "jsconfig.*.json", ".eslintrc", ".eslintrc.json", ".jshintrc", ".babelrc", ".swcrc", "devcontainer.json", ".devcontainer.json", "launch.json", "tasks.json", "settings.json", "extensions.json", "keybindings.json", "tslint.json", "api-extractor.json", "typedoc.json", "deno.json", "biome.json", "turbo.json", "language-configuration.json"]
 line-comment = "//"
@@ -68,14 +67,3 @@ schema = { type = "object", description = "Unity assembly definition", propertie
 [[language-servers.settings.json.schemas]]
 fileMatch = ["*.asmref"]
 schema = { type = "object", description = "Unity assembly reference", properties = { reference = { type = "string", description = "Assembly name or GUID:<guid> of the referenced assembly definition" } }, required = ["reference"], additionalProperties = true }
-
-# Biome: lint diagnostics, quick fixes and fix-all below a Biome configuration or installation,
-# from the project's own biome. Formatting is Reformat Code's (Settings › Biome).
-[[language-servers]]
-name = "biome"
-command = "biome"
-args = ["lsp-proxy"]
-root-markers = ["biome.json", "biome.jsonc", "node_modules/@biomejs/biome"]
-require-root-marker = true
-features = ["code-action", "diagnostics"]
-install-hint = "npm i -D @biomejs/biome"

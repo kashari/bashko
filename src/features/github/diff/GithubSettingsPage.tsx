@@ -4,12 +4,10 @@
  * like the Log page.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import { GH_MANUAL_INSTALL_URL, installGhTool } from "@/platform/ghTool";
 import { tx } from "@/platform/i18n";
-import { isCancelled } from "@/platform/ipc";
 import { openExternalUrl } from "@/platform/openUrl";
-import { Button, Checkbox, Select, Spinner, T } from "@/ui";
-import { CliSignInDialog } from "@/workbench/CliSignInDialog";
+import { Button, Checkbox, Select, T } from "@/ui";
+import { GithubSignInDialog } from "../signIn/GithubSignInDialog";
 import {
   loadProjectGithubAccount,
   projectAccountOptions,
@@ -25,8 +23,6 @@ export function GithubSettingsPage() {
   const status = useGhProjectAccount((s) => s.status);
   const saving = useGhProjectAccount((s) => s.saving);
   const [signingIn, setSigningIn] = useState(false);
-  const [installingGh, setInstallingGh] = useState(false);
-  const [installError, setInstallError] = useState<string | null>(null);
   const prevLoginsRef = useRef<Set<string>>(new Set());
   const accountHeading = useId();
   const prHeading = useId();
@@ -45,20 +41,6 @@ export function GithubSettingsPage() {
   const startSignIn = () => {
     prevLoginsRef.current = new Set((status?.accounts ?? []).map((entry) => entry.login));
     setSigningIn(true);
-  };
-
-  const installGh = () => {
-    if (installingGh) return;
-    setInstallingGh(true);
-    setInstallError(null);
-    void installGhTool()
-      .promise.then((installed) => {
-        if (installed) void loadProjectGithubAccount();
-      })
-      .catch((e: unknown) => {
-        if (!isCancelled(e)) setInstallError(e instanceof Error ? e.message : String(e));
-      })
-      .finally(() => setInstallingGh(false));
   };
 
   return (
@@ -95,17 +77,8 @@ export function GithubSettingsPage() {
               )}
               {ghMissing && (
                 <>
-                  <Button size="small" variant="primary" disabled={installingGh} onClick={installGh}>
-                    {installingGh ? (
-                      <>
-                        <Spinner size={12} /> <T>Installing…</T>
-                      </>
-                    ) : (
-                      <T>Install GitHub CLI</T>
-                    )}
-                  </Button>
-                  <Button size="small" onClick={() => void openExternalUrl(GH_MANUAL_INSTALL_URL)}>
-                    <T>Download manually…</T>
+                  <Button size="small" variant="primary" onClick={() => void openExternalUrl("https://cli.github.com")}>
+                    <T>Install GitHub CLI…</T>
                   </Button>
                 </>
               )}
@@ -127,11 +100,6 @@ export function GithubSettingsPage() {
                 <T>Uses GitHub CLI&apos;s active account without setting GH_TOKEN in the project environment.</T>
               )}
             </p>
-            {installError && (
-              <p className={styles.accountHint} role="alert">
-                {installError}
-              </p>
-            )}
           </div>
         </div>
       </section>
@@ -146,8 +114,7 @@ export function GithubSettingsPage() {
         />
       </section>
       {signingIn && (
-        <CliSignInDialog
-          target={{ kind: "gh" }}
+        <GithubSignInDialog
           onClose={() => setSigningIn(false)}
           onCompleted={() => void refreshAfterGithubSignIn(prevLoginsRef.current)}
         />

@@ -29,7 +29,6 @@ import {
 import { registerActions } from "@/platform/actions";
 import { IpcError, type ErrorKind } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
-import { useRemote } from "@/platform/remote";
 import { hideContextMenu, resolveMenuItems, useContextMenuStore } from "@/ui";
 import { evaluateWhen, getContext, setContext } from "@/platform/context";
 import { installKeyboardDispatcher } from "@/platform/keymap";
@@ -1096,81 +1095,6 @@ describe("EditorController", () => {
   });
 
   // Go to Source Definition is vtsls': only in JavaScript and TypeScript files.
-  it.each([
-    ["/p/a.ts", ["navigate.sourceDefinition"]],
-    ["/p/a.py", []],
-  ])("offers Find Usages immediately before Go To in the editor context menu (%s)", async (path, typescript) => {
-    ctrl = new EditorController(createMemoryBackend({ [path]: "one\n" }));
-    ctrl.start();
-    await ctrl.openFile(path, { focus: false });
-    const slot = ctrl.activeSlot!;
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const view = slot.mount(host);
-    vi.spyOn(view, "posAtCoords").mockReturnValue(null);
-    try {
-      ctrl.onContextMenu(slot, new MouseEvent("contextmenu"));
-      const items = useContextMenuStore.getState().menu!.items;
-      const goTo = items.findIndex((item) => "label" in item && item.label === "Go To");
-      expect(items[goTo - 1]).toEqual({ kind: "action", action: "find.usages", label: "Find Usages" });
-      const submenu = resolveMenuItems(items).find((item) => item.label === "Go To")!.submenu!;
-      expect(submenu.map((item) => (item.kind === "action" ? item.action : "-"))).toEqual([
-        "navigate.declaration",
-        "navigate.implementation",
-        "navigate.typeDeclaration",
-        ...typescript,
-        "navigate.superMethod",
-        "navigate.relatedSymbol",
-        "navigate.gotoTest",
-        "-",
-        "navigate.callHierarchy",
-        "navigate.typeHierarchy",
-        "navigate.methodHierarchy",
-      ]);
-    } finally {
-      hideContextMenu();
-      slot.unmount();
-      host.remove();
-    }
-  });
-
-  it("passes the selected line range, and no line for a caret, to Copy Agent Reference", async () => {
-    const path = "/p/a.ts";
-    ctrl = new EditorController(createMemoryBackend({ [path]: "first\nsecond\nthird\n" }));
-    ctrl.start();
-    await ctrl.openFile(path, { focus: false });
-    const slot = ctrl.activeSlot!;
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const view = slot.mount(host);
-    vi.spyOn(view, "posAtCoords").mockReturnValue(null);
-    try {
-      for (const [selection, lines] of [
-        // A caret alone gives a plain path (#11195).
-        [{ anchor: 7 }, undefined],
-        [
-          { anchor: 0, head: 13 },
-          { from: 1, to: 2 },
-        ],
-      ] as const) {
-        view.dispatch({ selection });
-        ctrl.onContextMenu(slot, new MouseEvent("contextmenu"));
-        const copy = useContextMenuStore
-          .getState()
-          .menu!.items.find((item) => "label" in item && item.label === "Copy / Paste Special");
-        expect(copy).toMatchObject({
-          submenu: expect.arrayContaining([
-            expect.objectContaining({ action: "agents.copyAgentReference", arg: [{ path, lines }] }),
-          ]),
-        });
-      }
-    } finally {
-      hideContextMenu();
-      slot.unmount();
-      host.remove();
-    }
-  });
-
   it("offers the copy format Rich-Text Copy doesn't give in Copy / Paste Special", async () => {
     const path = "/p/a.ts";
     ctrl = new EditorController(createMemoryBackend({ [path]: "first\nsecond\nthird\n" }));
@@ -1240,43 +1164,6 @@ describe("EditorController", () => {
       slot.unmount();
       host.remove();
     }
-  });
-
-  it("builds IDEA's editor tab menu", async () => {
-    useProject.setState({
-      project: { name: "p", root: "/p", trusted: true, isGit: true, settings: {} } as never,
-      settings: {} as never,
-    });
-    const ids = [
-      "navigate.selectIn",
-      "project.revealInFinder",
-      "vcs.localHistory",
-      "vcs.commit",
-      "project.copyAbsolutePath",
-      "project.rename",
-      "file.settings",
-    ];
-    const dispose = registerActions(ids.map((id) => ({ id, title: id, run: () => undefined })));
-    ctrl = new EditorController(createMemoryBackend({ "/p/a.ts": "", "/p/b.ts": "" }));
-    ctrl.start();
-    await ctrl.openFile("/p/a.ts", { focus: false });
-    await ctrl.openFile("/p/b.ts", { focus: false });
-    const s = useTabs.getState();
-    const pane = s.panes[s.activePane]!;
-    const items = resolveMenuItems(ctrl.tabMenu(pane.id, pane.tabs[0]!));
-    expect(items.find((i) => i.label === "Close Tabs to the Left")?.disabled).toBe(true);
-    expect(items.find((i) => i.label === "Close Tabs to the Right")?.disabled).toBe(false);
-    const tabMenu = () => ctrl!.tabMenu(pane.id, pane.tabs[0]!);
-    const openIn = () => resolveMenuItems(resolveMenuItems(tabMenu()).find((i) => i.label === "Open In")!.submenu!);
-    const reveal = "project.revealInFinder|/p/a.ts";
-    expect(openIn().map((i) => i.key)).toContain(reveal);
-    useRemote.setState({
-      session: { target: { kind: "ssh", config: "box" }, root: "/p", host: "box", os: "linux", commands: [] },
-    });
-    expect(openIn().map((i) => i.key)).not.toContain(reveal);
-    useRemote.setState({ session: null });
-    dispose();
-    useProject.setState({ project: null, settings: null });
   });
 
   it("lists contributed Copy Path links in the tab menu's chooser like the other copy menus", async () => {

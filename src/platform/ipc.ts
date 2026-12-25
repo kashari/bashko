@@ -9,7 +9,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands, type IdeError, type IdeEvent, type RequestId } from "@/bindings";
 import { notifyEach } from "./listeners";
-import { invokeLocal } from "./tauriCore";
+import { invoke } from "./tauriCore";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 
 export { commands };
@@ -48,7 +48,7 @@ export async function call<T>(result: Promise<Result<T>>): Promise<T> {
 /** Run a command in the desktop process when its path came from that machine. */
 export async function callDesktop<T>(command: string, args: InvokeArgs): Promise<T> {
   try {
-    return await invokeLocal<T>(command, args);
+    return await invoke<T>(command, args);
   } catch (e) {
     if (e && typeof e === "object" && "kind" in e && "message" in e) throw new IpcError(e as IdeError);
     throw e;

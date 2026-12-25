@@ -25,7 +25,7 @@ import { useChangelists, withListDefaults } from "./changelists";
 import { stagingAreaOn } from "./staging";
 import { useCommit, type ExcludedHunkLines } from "./commitStore";
 import { hunkKeys } from "./hunks";
-import { repoOf, statusOf, useVcs, vcsKindOf } from "./store";
+import { statusOf, useVcs } from "./store";
 
 interface Block extends LineHunk {
   /** 0-based line of the right side the checkbox sits on. */
@@ -78,7 +78,7 @@ function inclusionOf(path: string) {
   const fs = statusOf(path);
   // With the staging area, blocks go into the commit by staging them, not by checkboxes. A
   // working copy of another system commits whole files only.
-  if (!fs || stagingAreaOn() || vcsKindOf(repoOf(path)) !== "git") return null;
+  if (!fs || stagingAreaOn()) return null;
   const { status, root } = useVcs.getState();
   const { checks, excludedHunks, excludedHunkLines } = useCommit.getState();
   const effective = withListDefaults(status, root ?? "", useChangelists.getState().state, checks);
@@ -139,7 +139,7 @@ function editInclusion(
 }
 
 /** Includes / excludes one changed block of `path`; `all` are the keys of every block. */
-export function toggleBlock(path: string, all: readonly string[], key: string) {
+function toggleBlock(path: string, all: readonly string[], key: string) {
   editInclusion(path, all, (excluded, lines) => {
     if (!excluded.delete(key)) excluded.add(key);
     lines.delete(key);

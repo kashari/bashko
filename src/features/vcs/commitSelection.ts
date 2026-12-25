@@ -1,27 +1,31 @@
 /**
  * What Commit would commit, as one value per repository (`CommitSelection`): what
- * `commitChanges` commits, what plugins read through `commit.pending-commit` and what
- * contributed before-commit checks run on. Its `revision` changes with the message,
- * Amend and the inclusion, so a plugin's message never replaces newer typing.
+ * `commitChanges` commits. Its `revision` changes with the message, Amend and the inclusion.
  */
-import type { CommitOptions, CommitSelection, FileStatus, PartialCommitFile, PartialCommitHunk } from "@/bindings";
+import type { CommitOptions, FileStatus, PartialCommitFile, PartialCommitHunk } from "@/bindings";
 import { EditorView } from "@codemirror/view";
-import { useMemo } from "react";
 import { registerEditorContribution } from "@/editor/api";
 import { call, commands, onIdeEvent } from "@/platform/ipc";
 import { tx } from "@/platform/i18n";
-import { onWorkflowSettingsChange, useWorkflowSettings, workflowSettings } from "@/platform/workflowSettings";
-import { maybeEditorService, useCommitCheckProviders } from "@/workbench/contributions";
+import { onWorkflowSettingsChange, workflowSettings } from "@/platform/workflowSettings";
 import { commitRepos, planCommit, type CommitPlan } from "./changes";
-import type { CommitProblem } from "./commitChecks";
 import { dialogListChecks, useChangelists } from "./changelists";
 import { protectedAmendBranches } from "./amendTargets";
 import { inclusionChecks, stagedRepositories, stagedRepositoryScope, stagingAreaOn, statusForCommit } from "./staging";
-import { sameCommitDraft, setAmend, useCommit } from "./commitStore";
+import { sameCommitDraft, useCommit } from "./commitStore";
 import { currentHunkText, hunkKeys, lineStarts } from "./hunks";
-import { baseName, rootOf, stripSlash } from "./model";
-import { currentRepo, useVcs, vcsKindOf, type VcsState } from "./store";
+import { rootOf, stripSlash } from "./model";
+import { currentRepo, useVcs, type VcsState } from "./store";
 import { staleDiff } from "./stagingDiffEdits";
+
+/** What the Commit view would commit: per repository, the options `vcs_commit` gets. */
+export interface CommitSelection {
+  /** Changes whenever the message, the included changes or Amend do. */
+  revision: number;
+  message: string;
+  amend: boolean;
+  repositories: { root: string; options: CommitOptions }[];
+}
 
 let revision = 1;
 
@@ -70,9 +74,6 @@ export function installDraftRevision(): () => void {
       useCommit.setState({ checkResult: review.problems.length ? { ...review, stale: true } : null });
   };
   const offCommit = useCommit.subscribe((s, p) => {
-    // Amend is Git's: once only another system's files are checked, it goes, with the message
-    // it loaded (the checkbox is hidden then; the commit would be a plain Subversion one).
-    if (s.amend && s.checks !== p.checks && !commitTargetsGit()) void setAmend(false);
     if (!sameCommitDraft(s, p)) {
       revision++;
       invalidateReview();
@@ -148,42 +149,6 @@ export function mergeInProgress(repo: string | null): boolean {
   return repo !== null && useVcs.getState().operations[repo] === "merge";
 }
 
-/**
- * Whether the commit goes to a Git repository: some checked file is in one (or, with none
- * checked, the selected root is one). Git's options (Amend, Commit and Push, author, sign-off,
- * hooks) follow it, not the selected root, in a project with Git and Subversion roots.
- */
-export function useCommitTargetsGit(): boolean {
-  const checks = useCommit((s) => s.checks);
-  const dialogList = useCommit((s) => s.dialogList);
-  const groupByRepo = useCommit((s) => s.groupByRepo);
-  const excludedStagedRepos = useCommit((s) => s.excludedStagedRepos);
-  const lists = useChangelists((s) => s.state);
-  const status = useVcs((s) => s.status);
-  const kinds = useVcs((s) => s.kinds);
-  const root = useVcs((s) => s.root);
-  const roots = useVcs((s) => s.roots);
-  const repo = useVcs((s) => s.repo);
-  // The staging area and what is included by default decide the commit's files too.
-  const settings = useWorkflowSettings((s) => s.vcs);
-  // Read when something the plan's repositories depend on changes, not on every render (typing the message).
-  return useMemo(
-    () => commitTargetsGit(),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- commitTargetsGit reads these from the stores
-    [checks, dialogList, groupByRepo, excludedStagedRepos, lists, status, kinds, root, roots, repo, settings],
-  );
-}
-
-/** [`useCommitTargetsGit`] now. Only a project with Git and other roots needs the plan. */
-export function commitTargetsGit(): boolean {
-  const { roots, kinds } = useVcs.getState();
-  const git = roots.filter((root) => (kinds[root] ?? "git") === "git").length;
-  if (!roots.length || git === roots.length) return true;
-  if (!git) return false;
-  const repositories = currentPlan().repositories;
-  return repositories.length ? repositories.some((r) => vcsKindOf(r) === "git") : vcsKindOf() === "git";
-}
-
 /** The included changes and their target repositories from a single status snapshot. */
 export function currentPlan(): PlannedCommit {
   const { status, root, roots, unavailableRoots } = useVcs.getState();
@@ -205,11 +170,7 @@ export function currentPlan(): PlannedCommit {
     ...plan,
     // Excluded files are committed as HEAD has them: the merge would be recorded without its changes.
     exclude: concludesMerge ? [] : plan.exclude,
-    // A root of another system commits only the files checked in it: with none, it is no target
-    // (Subversion has no staging area or Amend to commit without files).
-    repositories: repositories.filter(
-      (repo) => vcsKindOf(repo) === "git" || plan.included.some((f) => rootOf(f.path, roots) === repo),
-    ),
+    repositories,
     stagedRepositorySelection: scope !== null,
     concludesMerge,
   };
@@ -295,14 +256,12 @@ export async function selectionOf(plan: PlannedCommit): Promise<CommitSelection>
       const root = rootOf(path, roots);
       return root === null ? repos.length === 1 : root === repo;
     };
-    // Amend, sign-off and another author are Git's: a Subversion commit is the user's own, now.
-    const git = vcsKindOf(repo ?? fallback) === "git";
     const options: CommitOptions = {
-      amend: git && amend,
-      ...(git && target && { amendTarget: target }),
-      signOff: git && signOff,
-      author: git ? author.trim() || null : null,
-      ...(git && authorDate && { authorDate }),
+      amend: amend,
+      ...(target && { amendTarget: target }),
+      signOff: signOff,
+      author: author.trim() || null,
+      ...(authorDate && { authorDate }),
       runHooks,
       partial: partial.files.filter((f) => inRepo(f.path)),
       stage: stage.filter(inRepo),
@@ -311,37 +270,4 @@ export async function selectionOf(plan: PlannedCommit): Promise<CommitSelection>
     return { root: repo ?? fallback, options };
   });
   return { revision: rev, message: message.trim(), amend, repositories };
-}
-
-/** Problems of the contributed before-commit checks that are turned on. */
-export async function contributedCheckProblems(selection: CommitSelection): Promise<CommitProblem[]> {
-  const off = new Set(workflowSettings().vcs.commit.disabledPluginChecks);
-  const problems: CommitProblem[] = [];
-  for (const provider of useCommitCheckProviders.getState().providers) {
-    const keys = provider
-      .checks()
-      .map((c) => c.key)
-      .filter((k) => !off.has(k));
-    if (!keys.length) continue;
-    // oxlint-disable-next-line no-await-in-loop -- contributed checks are plugin code; providers run in registration order and their problems are collected in that order
-    for (const p of await provider.run(selection, keys)) {
-      const at = p.path ? `${baseName(p.path)}${p.line === undefined ? "" : `:${p.line + 1}`}` : null;
-      const path = p.path;
-      problems.push({
-        title: p.title,
-        text: p.message,
-        details: path
-          ? {
-              label: at ?? "Show",
-              run: () =>
-                void maybeEditorService()?.openFile(path, {
-                  selection: p.line === undefined ? undefined : { line: p.line, col: 0 },
-                  focus: true,
-                }),
-            }
-          : undefined,
-      });
-    }
-  }
-  return problems;
 }
