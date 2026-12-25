@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { executeAction, useActions } from "@/platform/actions";
 import { shortcutLabel } from "@/platform/keymap";
 import { useFormFactor } from "@/platform/formFactor";
@@ -19,6 +20,11 @@ const HINTS: Hint[] = [
   { label: "Drop files here to open them", pointer: true },
 ];
 
+/** Below a start screen, which already leads to the commits and the changes. */
+const START_SCREEN_HINTS: Hint[] = HINTS.filter(
+  (h) => h.action !== "toolwindow.commit" && h.action !== "toolwindow.git",
+);
+
 /** LightEdit has no project to navigate: only opening and creating files works there. */
 const LIGHT_EDIT_HINTS: Hint[] = [
   { label: "New File", action: "file.newUntitled" },
@@ -29,15 +35,18 @@ const LIGHT_EDIT_HINTS: Hint[] = [
 /** The empty editor's actions and their current shortcuts. */
 export function EmptyEditor() {
   const actions = useActions((s) => s.actions);
+  const StartScreen = useWorkbenchSlots((s) => s.startScreen);
   const lightEdit = useProject((s) => s.lightEdit);
   const hasProject = useProject((s) => !!s.project);
   const visible = useEffectiveVisible(useToolWindows());
   const touch = useFormFactor((s) => s.touch);
+  const showStart = !!StartScreen && hasProject && !lightEdit;
   const showProject = hasProject && actions.has("toolwindow.project") && !Object.values(visible).includes("project");
   return (
     <div className={styles.empty}>
-      <dl className={styles.hints}>
-        {(lightEdit ? LIGHT_EDIT_HINTS : HINTS).map((h) => {
+      {showStart && <Slot component={StartScreen} />}
+      <dl className={clsx(styles.hints, showStart && styles.hintsBelow)}>
+        {(lightEdit ? LIGHT_EDIT_HINTS : showStart ? START_SCREEN_HINTS : HINTS).map((h) => {
           if (h.action === "toolwindow.project" && !showProject) return null;
           if (touch && h.pointer) return null;
           const keys = h.action ? (shortcutLabel(h.action) ?? h.fallback) : undefined;

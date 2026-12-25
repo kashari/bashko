@@ -15,6 +15,7 @@ import { editorsFor, registerEditorContribution } from "@/editor/api";
 import {
   notifications,
   provideChangesViewSelection,
+  provideStartScreen,
   registerEditorKind,
   registerMenuGroup,
   registerOverlay,
@@ -38,6 +39,7 @@ import {
 import {
   controlLabel,
   controlOperation,
+  expireConflictNotices,
   inProgress,
   installOperationNoticeExpiry,
   openGitRevisionComparison,
@@ -69,6 +71,7 @@ import { MERGE_KIND } from "./mergeKind";
 import { registerUpkeepActions } from "./upkeepActions";
 import { installMergeTabSync, mergeTabVisible } from "./mergeSync";
 import { installBisect } from "./bisect";
+import { StartScreen } from "./StartScreen";
 import { registerMergeActions } from "./mergeActions";
 import { baseName, stripSlash } from "./model";
 import { installCommitChecks } from "./commitChecks";
@@ -231,6 +234,7 @@ function registerGitContributions(): () => void {
     registerOverlay({ id: "vcs.syncCommits", component: SyncCommitsPopupHost }),
     activateConflictBanner(),
     trackCommitWindow(),
+    provideStartScreen(StartScreen),
     registerVcsToolWindow(),
     installVcsArgContext(),
     provideRevisionComparisonService(openGitRevisionComparison),
@@ -385,7 +389,7 @@ export function activate(): () => void {
   });
 
   onConflictsCleared((files) => {
-    notifications().expire?.("vcs.conflicts");
+    expireConflictNotices();
     resolvedNoticeRepo = null;
     if (mergeTabVisible()) return;
     const { operations, resolvedConflicts } = useVcs.getState();

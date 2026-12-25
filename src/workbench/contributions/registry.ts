@@ -173,6 +173,8 @@ interface WorkbenchSlots {
   editorArea?: ComponentType;
   /** A Markdown editor for a form-owned draft, with the form's actions in its header. */
   markdownDraftEditor?: ComponentType<MarkdownDraftEditorProps>;
+  /** Shown above the hints of an empty editor. */
+  startScreen?: ComponentType;
   /** Shown instead of the workbench when no project is open (recent projects…). */
   welcome?: ComponentType;
   /** The title bar project widget's popup (open / recent projects). */
@@ -201,6 +203,7 @@ function provideSlot<K extends keyof WorkbenchSlots>(slot: K, component: NonNull
 }
 
 export const provideEditorArea = (component: ComponentType) => provideSlot("editorArea", component);
+export const provideStartScreen = (component: ComponentType) => provideSlot("startScreen", component);
 export const provideWelcomeView = (component: ComponentType) => provideSlot("welcome", component);
 export const provideProjectPopup = (component: ComponentType<ProjectPopupProps>) =>
   provideSlot("projectPopup", component);

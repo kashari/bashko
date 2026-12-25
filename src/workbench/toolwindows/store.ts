@@ -5,6 +5,7 @@
  * sizes, split ratios, placements) is persisted per project root in localStorage.
  */
 import { create } from "zustand";
+import { DEFAULT_PANELS } from "@/bashko";
 import { setContext } from "@/platform/context";
 import { useProject } from "@/platform/project";
 import { featuresReady, featuresReadyNow } from "@/platform/startupReadiness";
@@ -30,7 +31,7 @@ export const SLOTS: readonly ToolWindowSlot[] = [
 ];
 export type SlotRecord = Record<ToolWindowSlot, string | null>;
 
-const DEFAULT_SIZES: Record<ToolWindowAnchor, number> = { left: 240, right: 300, bottom: 280 };
+const DEFAULT_SIZES: Record<ToolWindowAnchor, number> = { left: 300, right: 300, bottom: 280 };
 /** Share of a side taken by its primary area when both areas show (IDEA's sideWeight). */
 const DEFAULT_SPLIT = 0.5;
 const DEFAULT_SPLITS: Record<ToolWindowAnchor, number> = {
@@ -46,7 +47,7 @@ const NONE: SlotRecord = {
   right: null,
   "right-split": null,
 };
-const DEFAULT_VISIBLE: SlotRecord = { ...NONE, left: "project" };
+const DEFAULT_VISIBLE: SlotRecord = { ...NONE, ...DEFAULT_PANELS };
 const STORAGE_PREFIX = "openidea.layout.v1:";
 /** Stored layout format: 1 = one area per side (no `v` field), 2 = primary + split areas. */
 const LAYOUT_VERSION = 2;

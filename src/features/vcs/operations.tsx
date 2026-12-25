@@ -107,6 +107,14 @@ function expireRebasePause(repo: string) {
   if (pausedRebases.delete(repo)) notifications().expire?.(rebasePauseKey(repo));
 }
 
+/** Which repositories a multi-repository cherry-pick or revert finished; stays while its conflicts are resolved. */
+const PARTIAL_PICK_KEY = "vcs.conflicts.partial";
+
+export function expireConflictNotices() {
+  notifications().expire?.("vcs.conflicts");
+  notifications().expire?.(PARTIAL_PICK_KEY);
+}
+
 /**
  * Expires the conflict notices (key `vcs.conflicts`: Merge conflicts, All conflicts resolved) once
  * the merge / rebase / cherry-pick they offer to continue or abort is over, however it ended.
@@ -116,7 +124,7 @@ export function installOperationNoticeExpiry(resolvedRepo: () => string | null):
     const repo = resolvedRepo();
     const before = inProgress((repo ? prev.operations[repo] : prev.branch?.operation) ?? null);
     const now = inProgress((repo ? s.operations[repo] : s.branch?.operation) ?? null);
-    if (before && (repo ? before !== now : !now)) notifications().expire?.("vcs.conflicts");
+    if (before && (repo ? before !== now : !now)) expireConflictNotices();
     if (pausedRebases.size) {
       const conflicts = s.status === prev.status ? [] : conflictedFiles(s.status);
       for (const root of pausedRebases.keys()) {
@@ -617,7 +625,7 @@ async function applyCommitSelection(commits: Commit[], kind: "cherryPick" | "rev
         if (conflicts && multiple && repo) {
           notifications().notify({
             group: "vcs",
-            key: "vcs.conflicts",
+            key: PARTIAL_PICK_KEY,
             userInitiated: true,
             level: "warning",
             sticky: true,
