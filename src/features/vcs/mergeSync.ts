@@ -1,24 +1,27 @@
 /**
- * Keeps open three-way merge editor tabs in step with VCS status: closes unmounted
- * (background) merge tabs when their file is no longer conflicted, and lets mounted
- * `MergeEditor` instances detect external resolution while preserving unsaved edits.
+ * Keeps merge tabs in step with VCS status: closes those in the background when their
+ * repository has nothing left to merge, and lets the merge editor notice a file that was
+ * resolved elsewhere while it holds unsaved decisions.
  */
 import { maybeEditorService } from "@/workbench/contributions";
 import { MERGE_KIND, type MergeData } from "./mergeKind";
 import { effectiveKind, stripSlash } from "./model";
 import { repoOf, useVcs, type VcsState } from "./store";
 
-const mountedMergeCounts = new Map<string, number>();
+const mounted = new Map<string, number>();
 
-/** Tracks a mounted `MergeEditor` tab so background cleanup defers to it. */
-export function trackMountedMergeEditor(key: string): () => void {
-  mountedMergeCounts.set(key, (mountedMergeCounts.get(key) ?? 0) + 1);
+/** Tracks a merge tab on screen, which closes by itself once the user has seen the result. */
+export function trackMountedMergeTab(key: string): () => void {
+  mounted.set(key, (mounted.get(key) ?? 0) + 1);
   return () => {
-    const next = (mountedMergeCounts.get(key) ?? 1) - 1;
-    if (next > 0) mountedMergeCounts.set(key, next);
-    else mountedMergeCounts.delete(key);
+    const next = (mounted.get(key) ?? 1) - 1;
+    if (next > 0) mounted.set(key, next);
+    else mounted.delete(key);
   };
 }
+
+/** Whether the user is looking at a merge tab, which says all a conflict notice would. */
+export const mergeTabVisible = () => mounted.size > 0;
 
 type VcsConflictState = "conflicted" | "resolved" | "unknown";
 
@@ -38,15 +41,7 @@ export function conflictStateInVcs(
   return file && effectiveKind(file) === "conflicted" ? "conflicted" : "resolved";
 }
 
-/** Whether VCS status is loaded for `path`'s active repository and no longer reports a conflict. */
-export function isConflictResolvedInVcs(
-  state: Pick<VcsState, "available" | "statusLoaded" | "roots" | "byPath">,
-  path: string,
-): boolean {
-  return conflictStateInVcs(state, path) === "resolved";
-}
-
-/** Closes background (unmounted) merge tabs once VCS reports their conflict is gone. */
+/** Closes merge tabs in the background once their repository has no conflict and no operation left. */
 export function installMergeTabSync(): () => void {
   const closing = new Set<string>();
   const sync = (state: VcsState) => {
@@ -55,10 +50,14 @@ export function installMergeTabSync(): () => void {
     if (!editor?.openTabs || !editor.closeInput) return;
     for (const tab of editor.openTabs()) {
       if (tab.input.kind !== MERGE_KIND) continue;
-      const key = tab.input.key;
-      if (mountedMergeCounts.has(key) || closing.has(key)) continue;
-      const path = tab.input.path ?? (tab.input.data as MergeData | undefined)?.path;
-      if (!path || !isConflictResolvedInVcs(state, path)) continue;
+      const { key } = tab.input;
+      if (mounted.has(key) || closing.has(key)) continue;
+      const { repo } = tab.input.data as MergeData;
+      const busy =
+        !state.roots.includes(repo) ||
+        !!state.operations[repo] ||
+        state.status.some((file) => effectiveKind(file) === "conflicted" && repoOf(file.path, state.roots) === repo);
+      if (busy) continue;
       closing.add(key);
       void Promise.resolve(editor.closeInput(key)).finally(() => closing.delete(key));
     }
@@ -68,6 +67,7 @@ export function installMergeTabSync(): () => void {
     if (
       next.byPath !== prev.byPath ||
       next.roots !== prev.roots ||
+      next.operations !== prev.operations ||
       next.statusLoaded !== prev.statusLoaded ||
       next.available !== prev.available
     ) {

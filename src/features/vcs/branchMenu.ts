@@ -268,6 +268,10 @@ export function branchMenu(
       label: tx`Merge '${b.name}' into '${cur}'`,
       run: run(() => mergeIntoCurrent(b.name, undefined, branchRef(b.name, b.remote))),
     },
+    {
+      label: "Preview Merge…",
+      run: run(() => executeAction("vcs.merge", { repo: currentRepoRoot(), ref: branchRef(b.name, b.remote) })),
+    },
   ];
   if (b.remote) items.push(...pullBranchItems(b.name, rebaseBase ?? null, run));
   if (!b.remote) items.push({ kind: "separator" }, update, pushBranchItem(b.name, run), ...trackedActions);

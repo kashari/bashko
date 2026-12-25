@@ -41,6 +41,19 @@
   flex: 3 1 208px;
 }
 
+.forecast {
+  color: var(--fg-secondary);
+  font-size: var(--fs-small);
+}
+.forecast ul {
+  max-height: 132px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  overflow: auto;
+  color: var(--vcs-conflict);
+  list-style: none;
+}
+
 .message {
   display: flex;
   flex-direction: column;

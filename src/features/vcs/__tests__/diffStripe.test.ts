@@ -77,7 +77,7 @@ describe("merge overview stripe (#1505)", () => {
   const left = "a\nB-left\nc\nD\ne\nf\ng";
   const right = "a\nB-right\nc\nd\ne\ng";
   const start = startMerge(left, base, right);
-  const noop: MergeControls = { accept: () => {}, ignore: () => {}, resolveAutomatically: () => {} };
+  const noop: MergeControls = { accept: () => {}, ignore: () => {}, resolveAutomatically: () => {}, reopen: () => {} };
   const result = () =>
     EditorState.create({ doc: start.text, extensions: [mergeField.init(() => start.changes), mergeStripe("result")] });
   const sidePane = (side: "left" | "right", changes: readonly MergeChange[] = start.changes) =>

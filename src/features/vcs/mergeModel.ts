@@ -4,18 +4,25 @@
  * ignored or resolved. A change is settled once both sides are; a conflict can take one
  * side, then the other (which is appended), as in IntelliJ.
  */
-import { invertedEffects } from "@codemirror/commands";
+import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import {
   ChangeSet,
   StateEffect,
   StateField,
   type EditorState,
   type Text,
+  type Transaction,
   type TransactionSpec,
 } from "@codemirror/state";
+import { diff } from "@codemirror/merge";
 import { mergeChanges, type ChangeKind } from "./mergeDiff3";
 
 export type MergeSide = "left" | "right";
+
+/** What the user can take for a change; `bothReversed` puts the right side first. */
+export type MergeChoice = "left" | "right" | "both" | "bothReversed" | "base";
+/** Where the text of a settled change comes from. */
+export type MergeOrigin = MergeChoice | "words" | "earlier" | "edited";
 
 export interface MergeChange {
   /** Where the change sits in the result; follows the document as it is edited. */
@@ -34,6 +41,12 @@ export interface MergeChange {
   done: { readonly left: boolean; readonly right: boolean };
   /** One side of a conflict was accepted and the other is still to be decided. */
   oneside: boolean;
+  /** Where the text now in the result comes from; null while nothing was taken. */
+  origin: MergeOrigin | null;
+  /** The text that was put there. The user edited it when the result says something else. */
+  taken: string | null;
+  /** Settled without the user: only one side changed it, or both the same way. */
+  automatic: boolean;
 }
 
 export const isResolved = (c: MergeChange) => c.done.left && c.done.right;
@@ -44,7 +57,42 @@ export const changesSide = (c: MergeChange, side: MergeSide) =>
 
 const textOf = (c: MergeChange, side: MergeSide) => (side === "left" ? c.left : c.right);
 const opposite = (side: MergeSide): MergeSide => (side === "left" ? "right" : "left");
-const settled = (c: MergeChange): MergeChange => ({ ...c, done: { left: true, right: true } });
+const settled = (c: MergeChange, origin: MergeOrigin, taken: string): MergeChange => ({
+  ...c,
+  done: { left: true, right: true },
+  oneside: false,
+  origin,
+  taken,
+  automatic: false,
+});
+const reopened = (c: MergeChange): MergeChange => ({
+  ...c,
+  done: { left: false, right: false },
+  oneside: false,
+  origin: null,
+  taken: null,
+  automatic: false,
+});
+const NEW = { done: { left: false, right: false }, oneside: false, origin: null, taken: null, automatic: false };
+
+/** Both texts, the second starting on a line of its own. */
+const joined = (first: string, second: string) =>
+  first + (first !== "" && second !== "" && !first.endsWith("\n") ? "\n" : "") + second;
+
+/** The text `choice` puts in the result. */
+export function choiceText(c: MergeChange, choice: MergeChoice): string {
+  switch (choice) {
+    case "left":
+    case "right":
+      return textOf(c, choice);
+    case "both":
+      return joined(c.left, c.right);
+    case "bothReversed":
+      return joined(c.right, c.left);
+    case "base":
+      return c.base;
+  }
+}
 
 interface Placed {
   index: number;
@@ -59,21 +107,46 @@ const setChange = StateEffect.define<Placed>({
   }),
 });
 
+/** Whether typing in `tr` changed the text of `c`: then the user has decided it by hand. */
+function typedIn(tr: Transaction, c: MergeChange): boolean {
+  if (!(tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("move"))) return false;
+  if (tr.isUserEvent(RESOLVE)) return false;
+  let hit = false;
+  tr.changes.iterChangedRanges((from, to) => {
+    if (c.from === c.to ? from <= c.from && to >= c.from : from < c.to && (to > c.from || from >= c.from)) hit = true;
+  });
+  return hit;
+}
+
+const RESOLVE = "input.resolve";
+
+function advance(value: readonly MergeChange[], tr: Transaction): readonly MergeChange[] {
+  let next = tr.docChanged
+    ? value.map((c) => {
+        const moved = { ...c, from: tr.changes.mapPos(c.from, -1), to: tr.changes.mapPos(c.to, 1) };
+        return !isResolved(c) && typedIn(tr, c) ? settled(moved, "edited", "") : moved;
+      })
+    : value;
+  for (const e of tr.effects) {
+    if (!e.is(setChange)) continue;
+    if (next === value) next = [...value];
+    (next as MergeChange[])[e.value.index] = e.value.change;
+  }
+  return next;
+}
+
 /** The changes of the merge, in document order. Typing at the edge of a change stays inside it. */
 export const mergeField = StateField.define<readonly MergeChange[]>({
   create: () => [],
-  update(value, tr) {
-    let next = tr.docChanged
-      ? value.map((c) => ({ ...c, from: tr.changes.mapPos(c.from, -1), to: tr.changes.mapPos(c.to, 1) }))
-      : value;
-    for (const e of tr.effects) {
-      if (!e.is(setChange)) continue;
-      if (next === value) next = [...value];
-      (next as MergeChange[])[e.value.index] = e.value.change;
-    }
-    return next;
-  },
+  update: advance,
 });
+
+const sameDecision = (a: MergeChange, b: MergeChange) =>
+  a.done.left === b.done.left &&
+  a.done.right === b.done.right &&
+  a.oneside === b.oneside &&
+  a.origin === b.origin &&
+  a.taken === b.taken;
 
 /**
  * Undo and redo of the editor's history bring back the text only; this brings back the
@@ -81,9 +154,11 @@ export const mergeField = StateField.define<readonly MergeChange[]>({
  */
 export const mergeHistory = invertedEffects.of((tr) => {
   const before = tr.startState.field(mergeField);
-  return tr.effects
-    .filter((e) => e.is(setChange))
-    .map((e) => setChange.of({ index: e.value.index, change: before[e.value.index]! }));
+  if (!tr.docChanged && !tr.effects.some((e) => e.is(setChange))) return [];
+  const after = advance(before, tr);
+  return before.flatMap((change, index) =>
+    sameDecision(change, after[index]!) ? [] : [setChange.of({ index, change })],
+  );
 });
 
 /** The result's starting text, the base, and the changes waiting in it. */
@@ -108,8 +183,7 @@ export function startMerge(left: string, base: string, right: string): { text: s
         auto: null,
         leftRange: [0, left.length],
         rightRange: [0, right.length],
-        done: { left: false, right: false },
-        oneside: false,
+        ...NEW,
       },
     ];
   };
@@ -124,8 +198,7 @@ export function startMerge(left: string, base: string, right: string): { text: s
       leftRange: [c.leftFrom, c.leftTo],
       rightRange: [c.rightFrom, c.rightTo],
       auto: c.auto,
-      done: { left: false, right: false },
-      oneside: false,
+      ...NEW,
     })) ?? whole();
   return { text: base, changes };
 }
@@ -146,6 +219,8 @@ function commit(state: EditorState, plans: readonly Plan[], userEvent: string): 
   );
   return {
     changes,
+    // A decision made without an edit is undone on its own, not with the typing before it.
+    annotations: isolateHistory.of("full"),
     effects: plans.map((p) =>
       setChange.of({
         index: p.index,
@@ -164,34 +239,42 @@ const replace = (c: MergeChange, insert: string) => ({ from: c.from, to: c.to, i
  */
 function accept(doc: Text, c: MergeChange, index: number, side: MergeSide, resolve: boolean): Plan | null {
   if (c.done[side]) return null;
-  if (!changesSide(c, side)) return { index, next: settled(c) };
+  if (!changesSide(c, side)) return { index, next: settled(c, "base", c.base) };
   const text = textOf(c, side);
-  if (!isConflict(c)) return { index, next: settled(c), edit: replace(c, text) };
+  if (!isConflict(c)) return { index, next: settled(c, side, text), edit: replace(c, text) };
   if (!c.oneside) {
     const partial = !resolve && textOf(c, opposite(side)) !== "";
     return {
       index,
       edit: replace(c, text),
-      next: partial ? { ...c, oneside: true, done: { ...c.done, [side]: true } } : settled(c),
+      next: partial
+        ? { ...c, oneside: true, done: { ...c.done, [side]: true }, origin: side, taken: text }
+        : settled(c, side, text),
     };
   }
   // The other side's text is already there; this one follows it, on a line of its own.
   const there = doc.sliceString(c.from, c.to);
-  const insert = (there !== "" && !there.endsWith("\n") ? "\n" : "") + text;
+  const both = joined(there, text);
   return {
     index,
-    edit: { from: c.to, to: c.to, insert },
-    next: resolve ? settled(c) : { ...c, done: { ...c.done, [side]: true } },
+    edit: { from: c.to, to: c.to, insert: both.slice(there.length) },
+    next: settled(c, there === c.taken ? (side === "right" ? "both" : "bothReversed") : "edited", both),
   };
 }
 
 /** Ignores the change of `side` (IntelliJ's `ignoreChange`): the result keeps what it has. */
 function ignore(c: MergeChange, index: number, side: MergeSide | null): Plan {
-  return { index, next: isConflict(c) && side ? { ...c, done: { ...c.done, [side]: true } } : settled(c) };
+  const done = { ...c.done, ...(isConflict(c) && side ? { [side]: true } : { left: true, right: true }) };
+  if (!done.left || !done.right) return { index, next: { ...c, done } };
+  return { index, next: settled(c, c.origin ?? "base", c.taken ?? c.base) };
 }
 
 /** Whether the user edited the change's text in the result: it is then left alone by automatic resolving. */
-const edited = (doc: Text, c: MergeChange) => doc.sliceString(c.from, c.to) !== c.base;
+export const edited = (doc: Text, c: MergeChange) => doc.sliceString(c.from, c.to) !== (c.taken ?? c.base);
+
+/** Where the text of a settled change comes from, as the result reads now. */
+export const originNow = (doc: Text, c: MergeChange): MergeOrigin | null =>
+  !isResolved(c) ? null : edited(doc, c) ? "edited" : c.origin;
 
 /** IntelliJ's `canResolveChangeAutomatically`: `base` stands for "whatever fits". */
 export function canResolveAutomatically(doc: Text, c: MergeChange, side: MergeSide | "base"): boolean {
@@ -202,16 +285,21 @@ export function canResolveAutomatically(doc: Text, c: MergeChange, side: MergeSi
 
 function resolveAutomatically(doc: Text, c: MergeChange, index: number, side: MergeSide | "base"): Plan | null {
   if (!canResolveAutomatically(doc, c, side)) return null;
-  if (isConflict(c)) return { index, next: settled(c), edit: replace(c, c.auto!) };
+  if (isConflict(c)) return { index, next: settled(c, "words", c.auto!), edit: replace(c, c.auto!) };
   const from = side === "base" ? (changesSide(c, "left") ? "left" : "right") : side;
-  return { index, next: settled(c), edit: replace(c, textOf(c, from)) };
+  const text = textOf(c, from);
+  return { index, next: { ...settled(c, from, text), automatic: true }, edit: replace(c, text) };
 }
 
 /** What the user can do with the changes in the merge editor. */
 export type MergeAction =
   | { type: "accept"; side: MergeSide; resolve: boolean }
   | { type: "ignore"; side: MergeSide | null }
-  | { type: "auto"; side: MergeSide | "base" };
+  | { type: "auto"; side: MergeSide | "base" }
+  /** Settles the change with one text, whatever was decided before. */
+  | { type: "choose"; choice: MergeChoice }
+  /** Back to undecided, with the original text. */
+  | { type: "reopen" };
 
 /** Whether `action` applies to the change now (the enabled state of IntelliJ's actions). */
 export function canApply(doc: Text, c: MergeChange, action: MergeAction): boolean {
@@ -222,6 +310,10 @@ export function canApply(doc: Text, c: MergeChange, action: MergeAction): boolea
       return action.side ? !c.done[action.side] : !isResolved(c);
     case "auto":
       return canResolveAutomatically(doc, c, action.side);
+    case "choose":
+      return !(isResolved(c) && c.origin === action.choice && !edited(doc, c));
+    case "reopen":
+      return isResolved(c) || c.done.left || c.done.right;
   }
 }
 
@@ -233,6 +325,12 @@ function plan(doc: Text, c: MergeChange, index: number, action: MergeAction): Pl
       return ignore(c, index, action.side);
     case "auto":
       return resolveAutomatically(doc, c, index, action.side);
+    case "choose": {
+      const text = choiceText(c, action.choice);
+      return { index, next: settled(c, action.choice, text), edit: replace(c, text) };
+    }
+    case "reopen":
+      return { index, next: reopened(c), edit: replace(c, c.base) };
   }
 }
 
@@ -245,7 +343,7 @@ export function applyTo(state: EditorState, indexes: readonly number[], action: 
     const p = c && canApply(state.doc, c, action) ? plan(state.doc, c, i, action) : null;
     if (p) plans.push(p);
   }
-  return commit(state, plans, "input.resolve");
+  return commit(state, plans, RESOLVE);
 }
 
 /**
@@ -309,9 +407,9 @@ export function resolveConflictsWith(
   changes.forEach((c, index) => {
     const text = replacements.get(c);
     if (text === undefined) return;
-    plans.push({ index, edit: replace(c, text), next: settled(c) });
+    plans.push({ index, edit: replace(c, text), next: settled(c, "words", text) });
   });
-  return commit(state, plans, "input.resolve");
+  return commit(state, plans, RESOLVE);
 }
 
 export const hasSimple = (state: EditorState) =>
@@ -325,10 +423,73 @@ export function revertResolved(state: EditorState): TransactionSpec | null {
     plans.push({
       index,
       edit: replace(c, c.base),
-      next: { ...c, oneside: false, done: { left: false, right: false } },
+      next: reopened(c),
     });
   });
-  return commit(state, plans, "input.resolve");
+  return commit(state, plans, RESOLVE);
+}
+
+/**
+ * Puts a whole text in the result that decides everything at once: a resolution Git remembered.
+ * The user sees it first, change by change, and saves it like any other.
+ */
+export function takeEarlier(state: EditorState, text: string): TransactionSpec | null {
+  const insert = text.replace(/\r\n?/g, "\n");
+  const doc = state.doc.toString();
+  const hunks = diff(doc, insert).map((d) => ({ from: d.fromA, to: d.toA, insert: insert.slice(d.fromB, d.toB) }));
+  const changes = ChangeSet.of(hunks, doc.length);
+  return {
+    changes,
+    annotations: isolateHistory.of("full"),
+    effects: state.field(mergeField).map((c, index) => {
+      const from = changes.mapPos(c.from, -1);
+      const to = changes.mapPos(c.to, 1);
+      return setChange.of({ index, change: { ...settled(c, "earlier", insert.slice(from, to)), from, to } });
+    }),
+    userEvent: RESOLVE,
+  };
+}
+
+/** Unfinished decisions, as they are kept inside `.git`. */
+interface SavedMerge {
+  version: 1;
+  text: string;
+  changes: Pick<MergeChange, "from" | "to" | "done" | "oneside" | "origin" | "taken" | "automatic">[];
+}
+
+export function saveMerge(state: EditorState): string {
+  const saved: SavedMerge = {
+    version: 1,
+    text: state.doc.toString(),
+    changes: state.field(mergeField).map(({ from, to, done, oneside, origin, taken, automatic }) => ({
+      from,
+      to,
+      done,
+      oneside,
+      origin,
+      taken,
+      automatic,
+    })),
+  };
+  return JSON.stringify(saved);
+}
+
+/** `start` with the decisions of `saved`, or null when they don't fit it. */
+export function restoreMerge(
+  start: { text: string; changes: MergeChange[] },
+  saved: string,
+): { text: string; changes: MergeChange[] } | null {
+  let parsed: SavedMerge;
+  try {
+    parsed = JSON.parse(saved) as SavedMerge;
+  } catch {
+    return null;
+  }
+  if (parsed?.version !== 1 || typeof parsed.text !== "string" || !Array.isArray(parsed.changes)) return null;
+  if (parsed.changes.length !== start.changes.length) return null;
+  const inside = parsed.changes.every((c) => 0 <= c.from && c.from <= c.to && c.to <= parsed.text.length);
+  if (!inside) return null;
+  return { text: parsed.text, changes: start.changes.map((c, i) => ({ ...c, ...parsed.changes[i]! })) };
 }
 
 /** The changes still to be settled. */

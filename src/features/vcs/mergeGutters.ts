@@ -43,7 +43,9 @@ import {
   isConflict,
   isResolved,
   mergeField,
+  originNow,
   type MergeChange,
+  type MergeOrigin,
   type MergeSide,
 } from "./mergeModel";
 
@@ -52,6 +54,39 @@ export interface MergeControls {
   accept(index: number, side: MergeSide, resolve: boolean): void;
   ignore(index: number, side: MergeSide, resolve: boolean): void;
   resolveAutomatically(index: number): void;
+  reopen(index: number): void;
+}
+
+/** What the result shows besides the text: the change being decided, and versions beside it. */
+export interface MergeView {
+  /** The change the decision bar is about. */
+  active: number;
+  /** One column: each open conflict shows both versions under it. */
+  inline: boolean;
+  /** The original text of the active change is shown under it. */
+  original: boolean;
+}
+export const setMergeView = StateEffect.define<MergeView>();
+const mergeView = StateField.define<MergeView>({
+  create: () => ({ active: -1, inline: false, original: false }),
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setMergeView)) return e.value;
+    return value;
+  },
+});
+
+/** What a decision is called, on its label and in the decision bar. */
+export function originLabel(origin: MergeOrigin): string {
+  return {
+    left: tx("Yours"),
+    right: tx("Theirs"),
+    both: tx("Both, yours first"),
+    bothReversed: tx("Both, theirs first"),
+    base: tx("Original"),
+    words: tx("Merged by words"),
+    earlier: tx("Reused from before"),
+    edited: tx("Edited"),
+  }[origin];
 }
 
 /** Tells a side pane how the changes stand, whenever the result moves them on. */
@@ -325,29 +360,157 @@ const paintField = (paint: (state: EditorState) => Paint, changed: (tr: Transact
     ],
   });
 
+/** Says in words how a change stands, after its first line; a settled one can be reopened. */
+class StateLabel extends WidgetType {
+  constructor(
+    readonly index: number,
+    readonly origin: MergeOrigin | null,
+    readonly automatic: boolean,
+    readonly controls: MergeControls | undefined,
+  ) {
+    super();
+  }
+  eq(other: StateLabel) {
+    return other.index === this.index && other.origin === this.origin && other.automatic === this.automatic;
+  }
+  ignoreEvent() {
+    return true;
+  }
+  toDOM() {
+    const label = document.createElement("span");
+    label.className = "cm-merge-state";
+    label.dataset.origin = this.origin ?? "undecided";
+    const name = this.origin ? originLabel(this.origin) : tx("Undecided");
+    const text = document.createElement("span");
+    text.setAttribute("role", "img");
+    const said = this.automatic ? tx`${name} (merged automatically)` : name;
+    text.setAttribute("aria-label", said);
+    // Drawn by CSS: copying the result must not pick the label up.
+    text.dataset.label = `${this.origin ? "✓" : "?"} ${said}`;
+    label.append(text);
+    if (this.origin && this.controls)
+      label.append(
+        button("cm-merge-op cm-merge-reopen", tx("Reopen this conflict"), "undo", () =>
+          this.controls?.reopen(this.index),
+        ),
+      );
+    return label;
+  }
+}
+
+/** A settled change that left no lines: its label stands in a thin row of its own. */
+class EmptyResult extends WidgetType {
+  constructor(readonly label: StateLabel) {
+    super();
+  }
+  eq(other: EmptyResult) {
+    return other.label.eq(this.label);
+  }
+  ignoreEvent() {
+    return true;
+  }
+  toDOM() {
+    const row = document.createElement("div");
+    row.className = "cm-merge-empty";
+    row.append(this.label.toDOM());
+    return row;
+  }
+}
+
+/** Versions of a change under its text in the result. */
+class Versions extends WidgetType {
+  constructor(readonly parts: readonly { name: string; kind: "left" | "base" | "right"; text: string }[]) {
+    super();
+  }
+  eq(other: Versions) {
+    return JSON.stringify(other.parts) === JSON.stringify(this.parts);
+  }
+  ignoreEvent() {
+    return true;
+  }
+  toDOM() {
+    const box = document.createElement("div");
+    box.className = "cm-merge-versions";
+    for (const { name, kind, text } of this.parts) {
+      const part = document.createElement("section");
+      part.dataset.kind = kind;
+      part.setAttribute("aria-label", name);
+      const title = document.createElement("div");
+      title.className = "cm-merge-versionName";
+      title.textContent = name;
+      const body = document.createElement("pre");
+      body.textContent = text === "" ? tx("(nothing here)") : text.replace(/\n$/, "");
+      if (text === "") body.dataset.empty = "";
+      part.append(title, body);
+      box.append(part);
+    }
+    return box;
+  }
+}
+
+function versionsOf(c: MergeChange, view: MergeView, active: boolean): Versions | null {
+  const sides = view.inline && (active || (!isResolved(c) && isConflict(c)));
+  const parts = [
+    ...(sides ? [{ name: tx("Yours"), kind: "left" as const, text: c.left }] : []),
+    ...(sides ? [{ name: tx("Theirs"), kind: "right" as const, text: c.right }] : []),
+    ...(active && view.original ? [{ name: tx("Original"), kind: "base" as const, text: c.base }] : []),
+  ];
+  return parts.length ? new Versions(parts) : null;
+}
+
 /**
- * The changes in the result, each in the colour of its type until it is resolved; a resolved one
- * keeps its lines dimmed.
+ * The changes in the result: an open one is hatched, faded and labelled "Undecided", since its
+ * text is only the original; a settled one says what was taken.
  */
-export function resultMarks(words: MergeWords | null): Extension {
+export function resultMarks(words: MergeWords | null, controls?: MergeControls): Extension {
   const paint = (state: EditorState): Paint => {
     const lines: Range<Decoration>[] = [];
     const gutters: Range<GutterMarker>[] = [];
     const doc = state.doc;
-    for (const c of state.field(mergeField)) {
-      if (!isResolved(c)) {
-        paintChange(doc, c.from, c.to, mergeChangeType(c), hasWords(words, c), lines, gutters);
-      } else if (c.to > c.from) {
-        const last = doc.lineAt(c.to - 1).number;
-        for (let n = doc.lineAt(c.from).number; n <= last; n++) lines.push(resolvedLine.range(doc.line(n).from));
+    const view = state.field(mergeView);
+    state.field(mergeField).forEach((c, index) => {
+      const active = index === view.active;
+      const open = !isResolved(c);
+      const label = new StateLabel(index, originNow(doc, c), c.automatic, controls);
+      const at = Math.min(c.from, doc.length);
+      if (open) paintChange(doc, c.from, c.to, mergeChangeType(c), hasWords(words, c), lines, gutters);
+      if (c.to > c.from) {
+        const first = doc.lineAt(at);
+        const last = doc.lineAt(Math.min(c.to - 1, doc.length)).number;
+        const deco = open ? undecidedLine : resolvedLine;
+        for (let n = first.number; n <= last; n++) {
+          lines.push(deco.range(doc.line(n).from));
+          if (active) lines.push(activeLine.range(doc.line(n).from));
+        }
+        lines.push(Decoration.widget({ widget: label, side: 1 }).range(first.to));
+      } else {
+        lines.push(Decoration.widget({ widget: new EmptyResult(label), block: true, side: -1 }).range(at));
       }
-    }
+      const versions = versionsOf(c, view, active);
+      if (versions) {
+        // Under the change: before the line that follows it, or after the last line.
+        const end = Math.min(c.to, doc.length);
+        const below = c.to > c.from && doc.lineAt(end).from !== end;
+        const widget = Decoration.widget({ widget: versions, block: true, side: below ? 1 : -1 });
+        lines.push(widget.range(below ? doc.lineAt(end).to : end));
+      }
+    });
     return painted(lines, gutters);
   };
-  return paintField(paint, (tr) => tr.startState.field(mergeField) !== tr.state.field(mergeField));
+  return [
+    mergeView,
+    paintField(
+      paint,
+      (tr) =>
+        tr.startState.field(mergeField) !== tr.state.field(mergeField) ||
+        tr.startState.field(mergeView) !== tr.state.field(mergeView),
+    ),
+  ];
 }
 
 const resolvedLine = Decoration.line({ class: "cm-merge-resolved" });
+const undecidedLine = Decoration.line({ class: "cm-merge-undecided" });
+const activeLine = Decoration.line({ class: "cm-merge-active" });
 
 /**
  * The words of `side` inside its open changes (`open`, in document order like the chunks), in the
@@ -500,7 +663,72 @@ export const mergeTheme = EditorView.baseTheme({
     background: "transparent",
   },
   ".cm-merge-op:hover": { color: "var(--fg-strong)", background: "var(--bg-control-hover)" },
-  ".cm-merge-resolved": { color: "var(--fg-subtle)" },
+  // Shape as well as colour: hatching and a dashed edge for what is undecided, a solid edge once settled.
+  ".cm-line.cm-merge-undecided": {
+    backgroundImage:
+      "repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--vcs-conflict) 22%, transparent) 6px 8px)",
+    color: "var(--fg-subtle)",
+    fontStyle: "italic",
+  },
+  ".cm-line.cm-merge-undecided > span:not(.cm-merge-state)": { opacity: "0.6" },
+  ".cm-line.cm-merge-resolved": { boxShadow: "inset 2px 0 var(--vcs-added)" },
+  ".cm-line.cm-merge-active": { boxShadow: "inset 4px 0 var(--focus-ring)" },
+  ".cm-merge-state": {
+    // Stays in view at the edge of a pane narrower than its line.
+    position: "sticky",
+    right: "4px",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+    // No taller than the text: the lines of the three panes stay level.
+    marginBlock: "-4px",
+    marginInlineStart: "16px",
+    padding: "0 6px",
+    border: "1px solid var(--border-strong)",
+    borderRadius: "var(--radius-small)",
+    background: "var(--bg-elev)",
+    color: "var(--fg-strong)",
+    fontFamily: "var(--font-ui)",
+    fontSize: "var(--fs-small)",
+    fontStyle: "normal",
+    lineHeight: "1.4",
+    whiteSpace: "nowrap",
+    verticalAlign: "middle",
+    userSelect: "none",
+  },
+  ".cm-merge-state > [data-label]::before": { content: "attr(data-label)" },
+  ".cm-merge-state[data-origin=undecided]": { borderStyle: "dashed", borderColor: "var(--vcs-conflict)" },
+  ".cm-merge-empty": { padding: "1px 0" },
+  ".cm-merge-versions": {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    padding: "4px 8px 6px",
+    whiteSpace: "normal",
+  },
+  ".cm-merge-versions > section": {
+    border: "1px solid var(--border)",
+    borderRadius: "var(--radius-small)",
+    background: "var(--bg-elev)",
+    overflow: "hidden",
+  },
+  ".cm-merge-versions > section[data-kind=base]": { borderStyle: "dashed" },
+  ".cm-merge-versionName": {
+    padding: "1px 8px",
+    borderBottom: "1px solid var(--border)",
+    color: "var(--fg-secondary)",
+    fontFamily: "var(--font-ui)",
+    fontSize: "var(--fs-small)",
+  },
+  ".cm-merge-versions pre": {
+    margin: "0",
+    padding: "2px 8px",
+    font: "inherit",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    userSelect: "text",
+  },
+  ".cm-merge-versions pre[data-empty]": { color: "var(--fg-subtle)", fontStyle: "italic" },
   ".cm-merge-point": { height: "2px", margin: "0", pointerEvents: "none" },
   ".cm-mergeWordEmpty": {
     display: "inline-block",

@@ -21,25 +21,28 @@
   padding: var(--space-0-5) var(--space-1-5);
   border-bottom: 1px solid var(--border);
 }
-.sep {
-  flex: none;
-  width: 1px;
-  height: 14px;
-  margin: 0 4px;
-  background: var(--border-strong);
+.fileName {
+  min-width: 0;
+  padding-inline: var(--space-1) var(--space-2);
+  overflow: hidden;
+  color: var(--fg-strong);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spring {
+  flex: 1;
 }
 .status {
-  margin-left: auto;
-  padding: 0 var(--space-2);
-  max-width: 100%;
+  min-width: 0;
   color: var(--vcs-conflict);
-  font-size: var(--fs-small);
-  text-align: end;
+  font-size: var(--fs-ui);
 }
 .statusDone {
   color: var(--fg-muted);
 }
-/* All changes have been processed: a notice under the toolbar with the way to finish. */
+/* Good news under the toolbar. */
 .processed {
   flex: none;
   display: flex;
@@ -109,16 +112,10 @@
 .sideColumn {
   container: merge-side / inline-size;
 }
-.sideTitle {
-  display: none;
-}
-@container merge-side (max-width: 180px) {
-  .branchTitle {
-    display: none;
-  }
-  .sideTitle {
-    display: inline;
-  }
+.sideName {
+  margin-inline-end: var(--space-1-5);
+  color: var(--fg-strong);
+  font-weight: 600;
 }
 .panes {
   flex: 1;
@@ -130,6 +127,12 @@
 }
 .paneGroup {
   flex: 1;
+}
+/* One column: the result, with the versions of each open conflict under it. */
+.root[data-inline] [data-panel]:has(.sideColumn),
+.root[data-inline] .divider[data-separator] {
+  /* The panel sets its display inline. */
+  display: none !important;
 }
 .pane {
   flex: 1;
@@ -202,15 +205,76 @@
   padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--border);
 }
-.footerGroup {
+.decision {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.decisionRow {
   display: flex;
   flex-wrap: wrap;
-  min-width: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+.decisionRow button {
+  gap: var(--space-1-5);
+}
+.decisionRow kbd {
+  font-family: inherit;
+}
+.decisionRow button[data-chosen] {
+  border-color: var(--focus-ring);
+  font-weight: 600;
+}
+.decisionTitle {
+  margin-inline-end: var(--space-2);
+  color: var(--fg-secondary);
+  font-size: var(--fs-ui);
+}
+.decisionTitle[data-open] {
+  color: var(--vcs-conflict);
+  font-weight: 500;
+}
+.decisionUndo {
+  margin-inline-start: auto;
+}
+.reasons {
+  display: grid;
+  gap: var(--space-0-5);
+  /* Room for both sides from the start, so the panes above keep their height. */
+  align-content: start;
+  min-height: 34px;
+  max-height: 160px;
+  overflow: auto;
+  font-size: var(--fs-small);
+}
+.reasons[data-stale] {
+  opacity: 0.6;
+}
+.reasons > button {
+  justify-self: start;
+}
+.reasonSide {
+  display: flex;
   gap: var(--space-2);
 }
-.footerGroup:last-child {
-  margin-inline-start: auto;
-  justify-content: flex-end;
+.reasonSide ul {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reasonLabel {
+  flex: none;
+  width: 4em;
+  color: var(--fg-secondary);
+}
+.reasonBy {
+  color: var(--fg-subtle);
 }
 @container merge-editor (max-width: 680px) {
   .divider[data-separator] {
@@ -220,15 +284,6 @@
 @container merge-editor (max-width: 440px) {
   .divider[data-separator] {
     width: 14px;
-  }
-  .toolbar > .sep {
-    display: none;
-  }
-  .status {
-    flex-basis: 100%;
-    order: 1;
-    padding: 0;
-    text-align: start;
   }
 }
 .message {

@@ -13,8 +13,7 @@ let dispose: () => void;
 const host = (): MergeActionHost => ({
   enabled: () => true,
   run: vi.fn(),
-  autoApply: () => false,
-  resolveImportConflicts: () => false,
+  toggled: () => false,
 });
 beforeEach(() => {
   setFocusedMergeEditor(null);
@@ -27,7 +26,7 @@ afterEach(() => {
 
 it("keeps merge commands registered and disabled outside a merge editor", async () => {
   const commands = allActions().filter((a) => a.id.startsWith("merge."));
-  expect(commands.length).toBe(31);
+  expect(commands.length).toBe(41);
   expect(commands.filter((a) => !a.hidden).every((a) => a.keywords?.includes("merge"))).toBe(true);
   expect(commands.every((a) => !isActionEnabled(a))).toBe(true);
   expect(await executeAction("merge.acceptYours")).toBe(false);
@@ -52,7 +51,7 @@ it("shares changing enablement and toggle state with action menus", async () => 
   let checked = false;
   const editor = host();
   editor.enabled = () => enabled;
-  editor.autoApply = () => checked;
+  editor.toggled = () => checked;
   setFocusedMergeEditor(editor);
   const menu = () => resolveMenuItems([{ kind: "action", action: "merge.autoApply" }])[0]!;
   expect(menu()).toMatchObject({ disabled: false, checked: false });
@@ -71,7 +70,7 @@ it("hides Resolve Conflicts in Import Statements from menus when unsupported and
   let checked = false;
   const editor = host();
   editor.enabled = (id) => (id === "resolveImportConflicts" ? supported : true);
-  editor.resolveImportConflicts = () => checked;
+  editor.toggled = () => checked;
   setFocusedMergeEditor(editor);
 
   const settingsItems = () =>

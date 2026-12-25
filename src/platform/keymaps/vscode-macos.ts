@@ -374,6 +374,11 @@ export const vscodeMacos: Record<string, string[]> = {
   "image.copyImage": [],
   "image.showColorPicker": [],
   // Diff editor (VS Code: workbench.action.compareEditor.nextChange / previousChange)
+  "merge.takeYours": ["Alt+1"],
+  "merge.takeTheirs": ["Alt+2"],
+  "merge.takeBoth": ["Alt+3"],
+  "merge.takeBothReversed": ["Alt+4"],
+  "merge.takeOriginal": ["Alt+0"],
   "diff.nextDifference": ["F7"],
   "diff.applyLeftSide": [],
   "diff.applyRightSide": [],

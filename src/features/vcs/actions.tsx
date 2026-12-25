@@ -61,7 +61,7 @@ import { amendPreviewNode } from "./amendPreview";
 import { SELECT_AMEND_TARGET, type EarlierAmend } from "./amendTargets";
 import { TOGGLE_IGNORED_FILES } from "./ignoredFiles";
 import { currentPlan } from "./commitSelection";
-import { canRevertResolved, gotoConflict, resolveAtCaret, revertResolved, showConflictsDialog } from "./conflictsUi";
+import { canRevertResolved, gotoConflict, resolveAtCaret, revertResolved, showConflicts } from "./conflictsUi";
 import { focusedDiffNavigator } from "./diffNavigator";
 import { diffBlamePane, toggleDiffBlame } from "./diffBlame";
 import { showDiffWindow } from "./DiffWindow";
@@ -630,7 +630,7 @@ export function registerVcsActions(): () => void {
       icon: "git-merge",
       when: VCS,
       keywords: ["merge branch"],
-      run: ({ arg }) => showMergeDialog(operationRepo(arg)),
+      run: ({ arg }) => showMergeDialog(operationRepo(arg), (arg as { ref?: string } | undefined)?.ref),
     },
     {
       id: "vcs.rebase",
@@ -1493,7 +1493,7 @@ export function registerVcsActions(): () => void {
       category: "Git",
       when: VCS,
       keywords: ["merge"],
-      run: ({ arg }) => showConflictsDialog(arg),
+      run: ({ arg }) => showConflicts(arg),
     },
     {
       id: "vcs.revertResolved",

@@ -1,8 +1,8 @@
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
-import { mergeChangeType, mergeWords, resultMarks, sideMarks, syncSide } from "../mergeGutters";
-import { applyTo, mergeField, startMerge } from "../mergeModel";
+import { mergeChangeType, mergeWords, resultMarks, setMergeView, sideMarks, syncSide } from "../mergeGutters";
+import { applyNonConflicting, applyTo, mergeField, startMerge } from "../mergeModel";
 
 const lines = (...l: string[]) => l.map((x) => `${x}\n`).join("");
 const views: EditorView[] = [];
@@ -19,7 +19,8 @@ function view(doc: string, extensions: Extension) {
 
 /** Each line of the pane with the type it is painted in (`fine`: the lighter colour), and its points. */
 const painted = (v: EditorView) =>
-  [...v.contentDOM.children].map((el) => {
+  [...v.contentDOM.children].flatMap((el) => {
+    if (el.classList.contains("cm-merge-empty")) return [];
     if (el.classList.contains("cm-merge-point"))
       return `— ${[...el.classList].find((c) => c.startsWith("cm-merge-point-"))!.slice("cm-merge-point-".length)}`;
     const type = [...el.classList].find((c) => /^cm-mergeLine-(?!fine)/.test(c))?.slice("cm-mergeLine-".length);
@@ -137,5 +138,38 @@ describe("merge change colours", () => {
     const start = startMerge(OURS, "", THEIRS);
     const result = view(start.text, [mergeField.init(() => start.changes), resultMarks(null)]);
     expect(painted(result).some((l) => l.includes("fine"))).toBe(false);
+  });
+
+  it("says in words what is undecided, what was taken and what the user wrote", () => {
+    const { result } = setup();
+    const labels = () =>
+      [...result.dom.querySelectorAll(".cm-merge-state [role=img]")].map((el) => el.getAttribute("aria-label"));
+    expect(labels()).toEqual(["Undecided", "Undecided", "Undecided", "Undecided"]);
+    expect(result.dom.querySelectorAll(".cm-line.cm-merge-undecided")).toHaveLength(3);
+    result.dispatch(applyNonConflicting(result.state, "right")!);
+    result.dispatch(applyTo(result.state, [2], { type: "choose", choice: "both" })!);
+    expect(labels()).toEqual([
+      "Undecided",
+      "Theirs (merged automatically)",
+      "Both, yours first",
+      "Theirs (merged automatically)",
+    ]);
+    const { from } = result.state.field(mergeField)[2]!;
+    result.dispatch({ changes: { from, insert: "x" }, userEvent: "input.type" });
+    expect(labels()[2]).toBe("Edited");
+    // Copying the text of the result does not copy the labels.
+    expect(result.contentDOM.textContent).not.toContain("Undecided");
+  });
+
+  it("shows the versions of open conflicts in one column, and the original on demand", () => {
+    const { result } = setup();
+    const shown = () => [...result.dom.querySelectorAll(".cm-merge-versions pre")].map((el) => el.textContent);
+    expect(shown()).toEqual([]);
+    result.dispatch({ effects: setMergeView.of({ active: -1, inline: true, original: false }) });
+    expect(shown()).toEqual(["mine", "theirs"]);
+    result.dispatch({ effects: setMergeView.of({ active: 2, inline: false, original: true }) });
+    expect(shown()).toEqual(["e"]);
+    result.dispatch({ effects: setMergeView.of({ active: 0, inline: true, original: true }) });
+    expect(shown()).toEqual(["new", "(nothing here)", "(nothing here)", "mine", "theirs"]);
   });
 });

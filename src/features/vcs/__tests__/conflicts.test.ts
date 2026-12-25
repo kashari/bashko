@@ -63,12 +63,18 @@ describe("mergeTitles", () => {
     otherBranch: "main",
     ...extra,
   });
-  it("names the sides like IDEA for each operation", () => {
+  it("names the sides of each operation", () => {
     expect(mergeTitles(sides("rebase"))).toEqual({
-      yours: "Rebasing abc12345 from feature",
-      theirs: "Already rebased commits and commits from main",
+      yours: "Your commit abc12345 from feature",
+      theirs: "main, with your commits already moved there",
     });
-    expect(mergeTitles(sides("rebase", { otherBranch: null })).theirs).toBe("Already rebased commits");
+    expect(mergeTitles(sides("rebase", { subject: "Fix it" })).yours).toBe(
+      "Your commit abc12345 “Fix it” from feature",
+    );
+    expect(mergeTitles(sides("rebase", { otherBranch: null })).theirs).toBe(
+      "The new base, with your commits already moved there",
+    );
+    expect(mergeTitles(sides("revert")).theirs).toBe("Without the changes of abc12345");
     expect(mergeTitles(sides("merge"))).toEqual({ yours: "Changes from feature", theirs: "Changes from main" });
     expect(mergeTitles(sides("apply-patch"))).toEqual({ yours: "Local Version", theirs: "Patched Version" });
     expect(mergeTitles(sides("cherry-pick"))).toEqual({

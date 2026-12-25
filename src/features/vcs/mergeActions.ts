@@ -8,13 +8,23 @@ const COMMANDS = [
   ["applyRight", "Apply Non-Conflicting Changes from the Right Side", "diff-apply-right"],
   ["resolveSimple", "Resolve Simple Conflicts", "diff-magic-toolbar"],
   ["revert", "Revert Conflict Resolution", "diff-revert"],
-  ["acceptYours", "Accept Yours"],
-  ["acceptTheirs", "Accept Theirs"],
-  ["apply", "Apply Merge Result"],
-  ["cancel", "Cancel Merge"],
+  ["takeYours", "Take Yours"],
+  ["takeTheirs", "Take Theirs"],
+  ["takeBoth", "Take Both, Yours First"],
+  ["takeBothReversed", "Take Both, Theirs First"],
+  ["takeOriginal", "Take the Original"],
+  ["editResult", "Edit the Result"],
+  ["reopen", "Reopen Conflict", "undo"],
+  ["undo", "Undo Decision", "undo"],
+  ["acceptYours", "Accept Yours for the Whole File"],
+  ["acceptTheirs", "Accept Theirs for the Whole File"],
+  ["apply", "Save and Next File"],
+  ["applyUndecided", "Save with Undecided Changes…"],
+  ["original", "Show the Original Text"],
+  ["inline", "Single Column View"],
+  ["remember", "Remember Resolutions"],
   ["reload", "Reload from Disk", "refresh"],
-  ["compare", "Compare Contents", "diff"],
-  ["settings", "Merge Settings", "settings"],
+  ["more", "More Merge Actions", "more"],
   ["autoApply", "Automatically Apply Non-Conflicting Changes"],
   ["resolveImportConflicts", "Resolve Conflicts in Import Statements"],
   ["compareYoursResult", "Yours and Result"],
@@ -41,9 +51,13 @@ export type MergeCommand = (typeof COMMANDS)[number][0];
 export interface MergeActionHost {
   enabled(command: MergeCommand): boolean;
   run(command: MergeCommand, arg?: unknown): void | Promise<void>;
-  autoApply(): boolean;
-  resolveImportConflicts(): boolean;
+  /** The state of the commands that switch something on and off. */
+  toggled(command: MergeCommand): boolean;
 }
+
+const TOGGLES: readonly MergeCommand[] = ["autoApply", "resolveImportConflicts", "original", "inline", "remember"];
+/** Their shortcuts would otherwise reach a tool window (Alt+1 is the Project view). */
+const OWN_KEYS: readonly MergeCommand[] = ["takeYours", "takeTheirs", "takeBoth", "takeBothReversed", "takeOriginal"];
 
 let focused: MergeActionHost | null = null;
 
@@ -73,12 +87,8 @@ export function registerMergeActions(): () => void {
         command === "resolveImportConflicts" ? "mergeEditorFocus && merge.resolveImportConflicts" : undefined,
       keywords: ["merge", "conflict"],
       hidden: command === "change",
-      toggled:
-        command === "autoApply"
-          ? () => focused?.autoApply() ?? false
-          : command === "resolveImportConflicts"
-            ? () => focused?.resolveImportConflicts() ?? false
-            : undefined,
+      keyWhen: OWN_KEYS.includes(command) ? "mergeEditorFocus" : undefined,
+      toggled: TOGGLES.includes(command) ? () => focused?.toggled(command) ?? false : undefined,
       run: ({ arg }) => focused?.run(command, arg),
     })),
   );

@@ -14,7 +14,6 @@ import { useTodoSettings } from "@/platform/todo";
 import { editorsFor, registerEditorContribution } from "@/editor/api";
 import {
   notifications,
-  onMergeResolved,
   provideChangesViewSelection,
   registerEditorKind,
   registerMenuGroup,
@@ -54,7 +53,7 @@ import {
   useBranchesPopup,
 } from "./BranchWidget";
 import { SyncCommitsPopupHost } from "./SyncCommitsPopup";
-import { clearUnstashConflictNotices, mergeResolved, showConflictsDialog } from "./conflictsUi";
+import { showConflicts } from "./conflictsUi";
 import { registerCompareActions } from "./compare";
 import { activateDiffViewer } from "./diffViewer";
 import { installDiffEditorHost } from "./DiffWindow";
@@ -66,8 +65,8 @@ import { LOCAL_HISTORY_KIND, LOCAL_SELECTION_HISTORY_KIND } from "./localHistory
 import { DIRECTORY_COMPARE_KIND, directoryCompareTitle, type DirectoryCompareData } from "./directoryCompareKind";
 import { SELECTION_HISTORY_KIND, type SelectionHistoryData } from "./selectionHistoryKind";
 import { registerLocalHistoryActions } from "./localHistoryActions";
-import { MERGE_KIND, type MergeData } from "./mergeKind";
-import { installMergeTabSync } from "./mergeSync";
+import { MERGE_KIND } from "./mergeKind";
+import { installMergeTabSync, mergeTabVisible } from "./mergeSync";
 import { registerMergeActions } from "./mergeActions";
 import { baseName, stripSlash } from "./model";
 import { installCommitChecks } from "./commitChecks";
@@ -371,6 +370,7 @@ export function activate(): () => void {
   let resolvedNoticeRepo: string | null = null;
   onConflictsChanged((files) => {
     resolvedNoticeRepo = null;
+    if (mergeTabVisible()) return;
     notifications().notify({
       group: "vcs",
       level: "warning",
@@ -378,12 +378,14 @@ export function activate(): () => void {
       title: "Merge conflicts",
       body: conflictsBody(files.map((f) => baseName(f.path))),
       sticky: true,
-      actions: [{ label: "Resolve…", run: showConflictsDialog }],
+      actions: [{ label: "Resolve…", run: () => showConflicts() }],
     });
   });
 
   onConflictsCleared((files) => {
     notifications().expire?.("vcs.conflicts");
+    resolvedNoticeRepo = null;
+    if (mergeTabVisible()) return;
     const { operations, resolvedConflicts } = useVcs.getState();
     const roots = files.map((file) => repoOf(file.path)).filter((root) => root && inProgress(operations[root] ?? null));
     const selected = currentRepoRoot();
@@ -398,7 +400,7 @@ export function activate(): () => void {
         title: "All conflicts resolved",
         sticky: true,
         actions: [
-          ...(resolvedConflicts.size ? [{ label: "Review Resolved Conflicts…", run: showConflictsDialog }] : []),
+          ...(resolvedConflicts.size ? [{ label: "Review Resolved Conflicts…", run: () => showConflicts() }] : []),
           op === "merge"
             ? { label: "Commit…", run: () => void selectRepo(repo).then(() => executeAction("vcs.commit")) }
             : { label: controlLabel(op, "continue"), run: () => void controlOperation("continue", op, repo) },
@@ -414,8 +416,6 @@ export function activate(): () => void {
     installLfsNotice(),
     installSubmoduleNotice(),
     installUnavailableReposNotice(),
-    clearUnstashConflictNotices,
-    onMergeResolved((path) => void mergeResolved(path)),
     installOperationNoticeExpiry(() => resolvedNoticeRepo),
     installMergeTabSync(),
     installRootSync(),
@@ -504,8 +504,8 @@ export function activate(): () => void {
     activateRevisionAnnotations(),
     registerEditorKind({
       kind: MERGE_KIND,
-      component: lazyComponent(() => import("./MergeEditor").then((m) => m.MergeEditor)),
-      title: (input) => `Merge: ${baseName((input.data as MergeData).path)}`,
+      component: lazyComponent(() => import("./MergeWorkspace").then((m) => m.MergeWorkspace)),
+      title: () => "Conflicts",
       icon: () => "branch",
     }),
     registerEditorKind({

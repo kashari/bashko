@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FileStatus } from "@/bindings";
 
@@ -20,8 +20,7 @@ vi.mock("@/platform/ipc", async (importOriginal) => {
   };
 });
 
-import { showConflictsDialog } from "../conflictsUi";
-import { VcsDialogHost } from "../dialogs";
+import { acceptConflictSide } from "../conflictsUi";
 import { conflictedFiles, useVcs } from "../store";
 
 const conflicted = (path: string): FileStatus => ({
@@ -55,19 +54,12 @@ afterEach(() =>
   }),
 );
 
-it("lists an accepted file as resolved without waiting for the next status", async () => {
-  render(<VcsDialogHost />);
-  act(() => showConflictsDialog());
-  await screen.findByText("2 files with conflicts");
-  const theirs = screen.getByRole("button", { name: "Accept Theirs" });
-  fireEvent.click(theirs);
-  expect(theirs).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Accept Yours" })).toBeDisabled();
-
+it("counts an accepted file as resolved without waiting for the next status", async () => {
+  const accepted = acceptConflictSide(["/p/a.ts"], "theirs");
   await waitFor(() => expect(ipc.accepted).toBeDefined());
-  await act(async () => ipc.accepted!());
-  await screen.findByText("1 file with conflicts");
+  expect(conflictedFiles()).toHaveLength(2);
+  ipc.accepted!();
+  expect(await accepted).toBe(true);
   expect(conflictedFiles().map((f) => f.path)).toEqual(["/p/b.ts"]);
   expect([...useVcs.getState().resolvedConflicts]).toEqual(["/p/a.ts"]);
-  expect(screen.getByText("a.ts")).toHaveAttribute("data-resolved");
 });

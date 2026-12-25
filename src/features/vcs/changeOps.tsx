@@ -21,7 +21,6 @@ import {
   setAmend,
   useCommit,
 } from "./commitStore";
-import type { UnstashConflictContext } from "./conflictsUi";
 import { workflowSettings } from "@/platform/workflowSettings";
 import { useTodoSettings } from "@/platform/todo";
 import { todoFilterSelection } from "@/platform/todoFilterSelection";
@@ -1101,7 +1100,7 @@ async function unstash(stash: Stash, options: Omit<UnstashOptions, "index">, rep
       repo: completed.outcome.repository,
       index: completed.index,
       message: stash.message,
-    } satisfies UnstashConflictContext);
+    });
   }
   void loadStashes().catch((e) => logConsole("err", String(e)));
 }

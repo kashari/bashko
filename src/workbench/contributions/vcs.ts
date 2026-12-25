@@ -121,13 +121,3 @@ export function registerCloneSource(source: CloneSourceContribution): () => void
 export function cloneSourceList(sources = useCloneSources.getState().sources): CloneSourceContribution[] {
   return [...sources.values()].sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id));
 }
-
-const mergeResolvedListeners = new Set<(path: string) => void>();
-
-/** Runs `listener` when a contributed merge editor marked a conflicted file resolved. */
-export function onMergeResolved(listener: (path: string) => void): () => void {
-  mergeResolvedListeners.add(listener);
-  return () => {
-    mergeResolvedListeners.delete(listener);
-  };
-}

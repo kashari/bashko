@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   outcome: { kind: "done" } as MergeOutcome,
   reportIncoming: false,
   openLogTab: vi.fn(),
+  preview: vi.fn(),
   branches: null as null | Array<{ name: string; current?: boolean; remote?: boolean; lastCommitMs?: number }>,
 }));
 
@@ -42,6 +43,7 @@ vi.mock("@/platform/ipc", async (importOriginal) => {
               ? tip
               : "base",
         ),
+      vcsMergePreview: mocks.preview,
       vcsDiffRevisions: () => ok([{ path: "incoming.txt" }]),
       vcsLog: () => ok([{ id: "incoming", summary: "Incoming commit" }]),
       vcsGitVersion: () => ok({ version: mocks.gitVersion, path: "git" }),
@@ -70,6 +72,7 @@ beforeEach(() => {
   mocks.outcome = { kind: "done" };
   mocks.reportIncoming = false;
   mocks.branches = null;
+  mocks.preview.mockResolvedValue({ status: "error", error: { kind: "unsupported", message: "old Git" } });
   mocks.openLogTab.mockClear();
   notify.mockClear();
   provideNotificationService({ notify });
@@ -106,6 +109,23 @@ it("offers no repository choice when the project has one repository", async () =
   fireEvent.click(screen.getByRole("button", { name: "Merge" }));
   await waitFor(() => expect(mocks.merges).toHaveLength(1));
   expect(mocks.merges[0]).toMatchObject({ repo: null, branches: ["refs/heads/feature-a"] });
+});
+
+it("starts on the branch it was opened for and lists the files that would conflict", async () => {
+  mocks.preview.mockImplementation(async (_repo: string, revision: string) => ({
+    status: "ok",
+    data: revision.endsWith("feature-a")
+      ? { conflicts: ["/p/a/src/one.ts"], changed: 4 }
+      : { conflicts: [], changed: 1 },
+  }));
+  render(<VcsDialogHost />);
+  await act(() => showMergeDialog("/p/a", "refs/heads/feature-a"));
+  expect(await screen.findByText("1 file will conflict. 4 files change.")).toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Files that will conflict" })).toHaveTextContent("src/one.ts");
+  await pick("Branch to merge", "develop");
+  expect(await screen.findByText("No conflicts. 1 file changes.")).toBeInTheDocument();
+  expect(mocks.preview).toHaveBeenLastCalledWith("/p/a", "refs/heads/develop");
+  expect(mocks.merges).toEqual([]);
 });
 
 it("offers to review blockers from the Merge dialog without starting Smart Merge", async () => {

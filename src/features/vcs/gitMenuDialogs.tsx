@@ -1,7 +1,7 @@
 /** Git menu dialogs: Pull…, Merge…, Rebase…, Manage Remotes… and Worktrees. */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import clsx from "clsx";
-import type { Branch, BranchInfo, MergeOptions, Remote } from "@/bindings";
+import type { Branch, BranchInfo, MergeOptions, MergePreview, Remote } from "@/bindings";
 import { executeAction } from "@/platform/actions";
 import { call, commands } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
@@ -382,8 +382,8 @@ function PullDialog({ initialRepo, onClose }: { initialRepo?: string | null; onC
 // --- Merge ------------------------------------------------------------------
 
 /** `repo`: the repository it starts on (the context's), else the selected one. */
-export function showMergeDialog(repo?: string | null) {
-  openDialog((close) => <MergeDialog initialRepo={repo} onClose={close} />);
+export function showMergeDialog(repo?: string | null, ref?: string) {
+  openDialog((close) => <MergeDialog initialRepo={repo} initialRef={ref} onClose={close} />);
 }
 
 type MergeFlag = IntegrationFlag | "message" | "noVerify" | "allowUnrelatedHistories";
@@ -430,17 +430,64 @@ function mergeSections(branches: readonly Branch[], recent: readonly string[]) {
   ];
 }
 
-function MergeDialog({ initialRepo, onClose }: { initialRepo?: string | null; onClose: () => void }) {
+/** What the merge would bring, tried out by Git without touching any file. */
+function MergeForecast({ repo, revision, version }: { repo: string; revision: string; version: number }) {
+  const key = JSON.stringify([repo, revision, version]);
+  const [found, setFound] = useState<{ key: string; preview: MergePreview | null } | null>(null);
+  useEffect(() => {
+    let active = true;
+    // Git before 2.38 cannot try a merge: the dialog then says nothing about it.
+    void call(commands.vcsMergePreview(repo, revision))
+      .catch(() => null)
+      .then((preview) => active && setFound({ key, preview }));
+    return () => {
+      active = false;
+    };
+  }, [repo, revision, key]);
+  if (found?.key !== key) return <div className={commandStyles.forecast}>{tx("Checking for conflicts…")}</div>;
+  if (!found.preview) return null;
+  const { conflicts, changed } = found.preview;
+  const files = changed === 1 ? tx("1 file changes.") : tx`${changed} files change.`;
+  return (
+    <div className={commandStyles.forecast} role="status">
+      <div>
+        {conflicts.length === 0
+          ? tx`No conflicts. ${files}`
+          : conflicts.length === 1
+            ? tx`1 file will conflict. ${files}`
+            : tx`${conflicts.length} files will conflict. ${files}`}
+      </div>
+      {conflicts.length > 0 && (
+        <ul aria-label={tx("Files that will conflict")}>
+          {conflicts.map((path) => (
+            <li key={path}>{path.slice(repo.length + 1)}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function MergeDialog({
+  initialRepo,
+  initialRef,
+  onClose,
+}: {
+  initialRepo?: string | null;
+  initialRef?: string;
+  onClose: () => void;
+}) {
   const messageId = useId();
   const [repo, setRepo] = useState(() => (initialRepo === undefined ? currentRepo() : initialRepo));
   const info = useBranchInfo(repo);
   const liveHead = useVcs((state) => state.heads[repo ?? state.roots[0] ?? ""]);
   const head = liveHead ? liveHead.head : info?.head;
   const version = useVcs((state) => state.version);
+  const root = useVcs((state) => repo ?? state.roots[0] ?? state.root);
   const branches = useBranches(repo, true, version);
   const [settingsKey] = useState(() => `openidea.vcs.mergeOptions:${useVcs.getState().root ?? ""}`);
   const [saved] = useState(() => savedMerge(settingsKey));
-  const [chosenRef, setRef] = useState(saved.ref);
+  const [chosenRef, setRef] = useState(initialRef ?? saved.ref);
   const [flags, setFlags] = useState(saved.flags);
   const [message, setMessage] = useState("");
   const supportsNoVerify = useGitSupportsNoVerify();
@@ -528,7 +575,6 @@ function MergeDialog({ initialRepo, onClose }: { initialRepo?: string | null; on
     onClose();
     await saveAll();
     const target = head ?? "HEAD";
-    const root = repo ?? useVcs.getState().roots[0] ?? useVcs.getState().root;
     const key = `vcs.mergeResult:${root}`;
     const isCurrentProject = () => useProject.getState().project === project;
     const publishedTip = () => call(commands.vcsMergeBase(repo, "HEAD", ref)).catch(() => null);
@@ -652,6 +698,7 @@ function MergeDialog({ initialRepo, onClose }: { initialRepo?: string | null; on
             {tx`Branch '${selected.label}' is already merged.`}
           </div>
         )}
+        {root && selected && canMerge && <MergeForecast repo={root} revision={selected.value} version={version} />}
         <GitOptionChips labels={selectedFlags} name={tx("Merge options")} />
         {flags.has("message") && (
           <div className={commandStyles.message}>

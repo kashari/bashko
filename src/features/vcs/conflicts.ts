@@ -119,16 +119,19 @@ export function mergeTitles(sides: MergeSides | null | undefined): { yours: stri
   const branch = sides?.branch ?? null;
   const commit = sides?.commit ?? null;
   const other = sides?.otherBranch ?? null;
+  const named = sides?.subject ? `${commit} “${sides.subject}”` : commit;
   switch (sides?.operation) {
     case "rebase":
       return {
-        yours: commit && branch ? `Rebasing ${commit} from ${branch}` : "Your changes",
-        theirs: other ? `Already rebased commits and commits from ${other}` : "Already rebased commits",
+        yours: commit && branch ? `Your commit ${named} from ${branch}` : "Your changes",
+        theirs: other
+          ? `${other}, with your commits already moved there`
+          : "The new base, with your commits already moved there",
       };
     case "merge":
       return {
         yours: branch ? `Changes from ${branch}` : "Your version",
-        theirs: other ? `Changes from ${other}` : commit ? `Changes from ${commit}` : "Changes from diverging branches",
+        theirs: other ? `Changes from ${other}` : commit ? `Changes from ${named}` : "Changes from diverging branches",
       };
     case "stash-apply":
       return { yours: "Local Changes", theirs: "Changes from Stash" };
@@ -144,15 +147,20 @@ export function mergeTitles(sides: MergeSides | null | undefined): { yours: stri
         yours: "Your uncommitted changes",
         theirs: branch ? `Changes from ${branch}` : "Changes from remote",
       };
+    case "revert":
+      return {
+        yours: branch ? `Your version, branch ${branch}` : "Your version",
+        theirs: commit ? `Without the changes of ${named}` : "Without the reverted changes",
+      };
     case "cherry-pick":
       return {
         yours: "Local Changes",
-        theirs: commit ? `Changes from cherry-pick ${commit}` : "Changes from cherry-pick",
+        theirs: commit ? `Changes from cherry-pick ${named}` : "Changes from cherry-pick",
       };
     default:
       return {
         yours: branch ? `Your version, branch ${branch}` : "Your version",
-        theirs: commit ? `Changes from ${commit}` : "Theirs (incoming)",
+        theirs: commit ? `Changes from ${named}` : "Theirs (incoming)",
       };
   }
 }

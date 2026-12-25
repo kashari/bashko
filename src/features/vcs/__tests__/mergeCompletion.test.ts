@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { FileStatus, ProjectInfo } from "@/bindings";
 import { useProject } from "@/platform/project";
-import { showConflictsDialog } from "../conflictsUi";
-import { VcsDialogHost } from "../dialogs";
 import { trackMergeCompletion } from "../mergeCompletion";
 import { useVcs } from "../store";
 
@@ -87,8 +83,6 @@ describe("the completion of a conflicted branch merge", () => {
 
   afterEach(() => {
     useProject.setState({ project: null });
-    const close = screen.queryByText("Close", { selector: "button" });
-    if (close) fireEvent.click(close);
     useVcs.setState({ operations: {}, heads: {}, status: [] });
   });
 
@@ -124,18 +118,12 @@ describe("the completion of a conflicted branch merge", () => {
 
   it("finishes only this merge after all of its files are resolved", async () => {
     const success = vi.fn();
-    await trackMergeCompletion(roots, project, success);
+    const session = await trackMergeCompletion(roots, project, success);
     useVcs.setState({ status: [conflict("/b/remaining.txt"), conflict("/c/unrelated.txt")] });
-    render(createElement(VcsDialogHost));
-    act(() => showConflictsDialog({ mergeRepo: "/a" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Conflicts" }));
-    expect(dialog.getByText("remaining.txt")).toBeInTheDocument();
-    expect(dialog.queryByText("unrelated.txt")).toBeNull();
-    const finish = dialog.getByRole("button", { name: "Accept and Finish" });
-    expect(finish).toBeDisabled();
-    act(() => useVcs.setState({ status: [conflict("/c/unrelated.txt")] }));
-    expect(finish).toBeEnabled();
-    await act(async () => fireEvent.click(finish));
+    await session?.finish();
+    expect(operation).not.toHaveBeenCalled();
+    useVcs.setState({ status: [conflict("/c/unrelated.txt")] });
+    await session?.finish();
     await vi.waitFor(() => expect(success).toHaveBeenCalledExactlyOnceWith());
     expect(operation.mock.calls.map(([root, , op]) => [root, op])).toEqual([
       ["/a", { op: "finishMerge", branch: "main", head: "a-before", target: "/a-source" }],

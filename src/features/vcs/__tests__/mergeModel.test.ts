@@ -13,12 +13,17 @@ import {
   isResolved,
   mergeField,
   mergeHistory,
+  originNow,
   resolveSimple,
+  restoreMerge,
   revertResolved,
+  saveMerge,
   startMerge,
   summarize,
+  takeEarlier,
   unresolved,
   type MergeAction,
+  type MergeChoice,
 } from "../mergeModel";
 
 const lines = (...l: string[]) => l.map((x) => `${x}\n`).join("");
@@ -106,9 +111,11 @@ describe("the model", () => {
     const combined = lines("a", "combined", "d", "e", "f", "g");
     m.run({ changes: { from: 0, to: before.length, insert: combined }, userEvent: "input" });
     expect(m.text).toBe(combined);
-    expect(unresolved(m.view.state)).toHaveLength(1);
+    // What the user wrote decides every change it covers.
+    expect(unresolved(m.view.state)).toHaveLength(0);
     expect(m.undo()).toBe(true);
     expect(m.text).toBe(before);
+    expect(unresolved(m.view.state)).toHaveLength(1);
     expect(m.redo()).toBe(true);
     expect(m.text).toBe(combined);
   });
@@ -425,5 +432,163 @@ describe("summary", () => {
       simple: false,
       revert: true,
     });
+  });
+});
+
+describe("named decisions", () => {
+  const versions = [lines("a", "mine"), lines("a", "old"), lines("a", "theirs")] as const;
+  const origins = (m: ReturnType<typeof merge>) => m.changes.map((c) => originNow(m.view.state.doc, c));
+
+  it.each<[MergeChoice, string[]]>([
+    ["left", ["mine"]],
+    ["right", ["theirs"]],
+    ["both", ["mine", "theirs"]],
+    ["bothReversed", ["theirs", "mine"]],
+    ["base", ["old"]],
+  ])("takes %s in one step and gives it back in one", (choice, expected) => {
+    const m = merge(...versions);
+    m.act([0], { type: "choose", choice });
+    expect(m.text).toBe(lines("a", ...expected));
+    expect(unresolved(m.view.state)).toHaveLength(0);
+    expect(origins(m)).toEqual([choice]);
+    expect(canApply(m.view.state.doc, m.changes[0]!, { type: "choose", choice })).toBe(false);
+    m.undo();
+    expect(m.text).toBe(versions[1]);
+    expect(origins(m)).toEqual([null]);
+    m.redo();
+    expect(origins(m)).toEqual([choice]);
+  });
+
+  it("puts the second text on a line of its own when the first has no line end", () => {
+    const m = merge("a\nmine", "a\nold", "a\ntheirs");
+    m.act([0], { type: "choose", choice: "both" });
+    expect(m.text).toBe("a\nmine\ntheirs");
+    m.act([0], { type: "choose", choice: "bothReversed" });
+    expect(m.text).toBe("a\ntheirs\nmine");
+  });
+
+  it("lets the user change a decision, and reopen it", () => {
+    const m = merge(...versions);
+    m.act([0], { type: "choose", choice: "left" });
+    m.act([0], { type: "choose", choice: "right" });
+    expect(m.text).toBe(versions[2]);
+    m.act([0], { type: "reopen" });
+    expect(m.text).toBe(versions[1]);
+    expect(unresolved(m.view.state)).toHaveLength(1);
+    expect(canApply(m.view.state.doc, m.changes[0]!, { type: "reopen" })).toBe(false);
+  });
+
+  it("names what the arrows did", () => {
+    const m = merge(...versions);
+    m.act([0], { type: "accept", side: "right", resolve: false });
+    expect(origins(m)).toEqual([null]);
+    m.act([0], { type: "accept", side: "left", resolve: false });
+    expect(origins(m)).toEqual(["bothReversed"]);
+    m.act([0], { type: "reopen" });
+    m.act([0], { type: "accept", side: "left", resolve: false });
+    m.act([0], { type: "ignore", side: "right" });
+    expect(origins(m)).toEqual(["left"]);
+  });
+
+  it("calls a decision edited once the user types in it, and typing in an open one decides it", () => {
+    const m = merge(...versions);
+    const type = (at: number, insert: string) => m.run({ changes: { from: at, insert }, userEvent: "input.type" });
+    m.act([0], { type: "choose", choice: "left" });
+    type(3, "X");
+    expect(origins(m)).toEqual(["edited"]);
+    m.undo();
+    expect(origins(m)).toEqual(["left"]);
+    m.undo();
+    type(0, "before ");
+    expect(unresolved(m.view.state)).toHaveLength(1);
+    type(m.changes[0]!.from + 1, "X");
+    expect(origins(m)).toEqual(["edited"]);
+    m.undo();
+    expect(m.text).toBe(`before ${versions[1]}`);
+    expect(unresolved(m.view.state)).toHaveLength(1);
+  });
+
+  it("marks what was applied without the user", () => {
+    const m = merge(lines("a", "b"), lines("a", "b"), lines("a", "c"));
+    m.run(applyNonConflicting(m.view.state, "base"));
+    expect(m.changes[0]).toMatchObject({ automatic: true, origin: "right" });
+    m.act([0], { type: "choose", choice: "base" });
+    expect(m.changes[0]).toMatchObject({ automatic: false, origin: "base" });
+  });
+
+  it("takes a remembered resolution as one step that can be reopened change by change", () => {
+    const m = merge(lines("a", "mine", "m", "x"), lines("a", "old", "m", "y"), lines("a", "theirs", "m", "z"));
+    const earlier = lines("a", "both of us", "m", "xz").replaceAll("\n", "\r\n");
+    m.run(takeEarlier(m.view.state, earlier));
+    expect(m.text).toBe(lines("a", "both of us", "m", "xz"));
+    expect(origins(m)).toEqual(["earlier", "earlier"]);
+    m.act([1], { type: "reopen" });
+    expect(m.text).toBe(lines("a", "both of us", "m", "y"));
+    m.undo();
+    m.undo();
+    expect(m.text).toBe(lines("a", "old", "m", "y"));
+    expect(unresolved(m.view.state)).toHaveLength(2);
+  });
+
+  it("restores unfinished decisions, and refuses ones that don't fit", () => {
+    const start = () =>
+      startMerge(lines("a", "mine", "m", "x"), lines("a", "old", "m", "y"), lines("a", "t", "m", "z"));
+    const m = merge(lines("a", "mine", "m", "x"), lines("a", "old", "m", "y"), lines("a", "t", "m", "z"));
+    m.act([0], { type: "choose", choice: "both" });
+    m.run({ changes: { from: 0, insert: "é" }, userEvent: "input.type" });
+    const saved = saveMerge(m.view.state);
+    const restored = restoreMerge(start(), saved)!;
+    expect(restored.text).toBe(m.text);
+    expect(restored.changes).toEqual(m.changes);
+    expect(restoreMerge(startMerge("a\n", "b\n", "c\n"), saved)).toBeNull();
+    for (const bad of ["", "{}", "[]", "null", saved.replace('"version":1', '"version":2')])
+      expect(restoreMerge(start(), bad)).toBeNull();
+    const outside = JSON.parse(saved);
+    outside.changes[1].to = 9999;
+    expect(restoreMerge(start(), JSON.stringify(outside))).toBeNull();
+  });
+
+  it("any sequence of decisions, fully undone, returns the starting text and state", () => {
+    let seed = 7;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor((seed / 2147483648) * n);
+    };
+    const words = ["", "x", "y", "zz", "é😀"];
+    const version = (base: string[]) =>
+      lines(...base.flatMap((l) => (random(3) ? [l] : random(3) ? [`${words[random(5)]}${l}`] : [])));
+    const choices: MergeChoice[] = ["left", "right", "both", "bothReversed", "base"];
+    for (let round = 0; round < 150; round++) {
+      const base = Array.from({ length: 4 + random(12) }, (_, i) => `line ${i % 5}`);
+      const m = merge(version(base), lines(...base), version(base));
+      const [text, changes] = [m.text, m.changes];
+      const seen: { text: string; changes: typeof changes }[] = [];
+      for (let step = 0; step < 8; step++) {
+        const index = random(Math.max(changes.length, 1));
+        const side = random(2) ? ("left" as const) : ("right" as const);
+        const action: MergeAction = [
+          { type: "choose" as const, choice: choices[random(5)]! },
+          { type: "accept" as const, side, resolve: !random(2) },
+          { type: "ignore" as const, side: random(3) ? side : null },
+          { type: "auto" as const, side: "base" as const },
+          { type: "reopen" as const },
+        ][random(5)]!;
+        const at = random(m.text.length + 1);
+        const spec = random(4)
+          ? applyTo(m.view.state, [index], action)
+          : { changes: { from: at, insert: "typed" }, userEvent: "input.paste" };
+        if (!spec) continue;
+        seen.push({ text: m.text, changes: m.changes });
+        m.run(spec);
+      }
+      while (seen.length) {
+        const before = seen.pop()!;
+        expect(m.undo()).toBe(true);
+        expect(m.text).toBe(before.text);
+        expect(m.changes).toEqual(before.changes);
+      }
+      expect(m.text).toBe(text);
+      expect(m.changes).toEqual(changes);
+    }
   });
 });

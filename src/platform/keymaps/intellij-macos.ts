@@ -354,6 +354,11 @@ export const intellijMacos: Record<string, string[]> = {
   // Diff viewer (after Debug: F7 / ⇧F7 / F4 / ⌘↓ there win while a diff is focused)
   "editor.resetFontSize": [],
   "editor.resetFontSizeAll": [],
+  "merge.takeYours": ["Alt+1"],
+  "merge.takeTheirs": ["Alt+2"],
+  "merge.takeBoth": ["Alt+3"],
+  "merge.takeBothReversed": ["Alt+4"],
+  "merge.takeOriginal": ["Alt+0"],
   "diff.nextDifference": ["F7"],
   "diff.prevDifference": ["Shift+F7"],
   "diff.jumpToSource": jumpToSource,

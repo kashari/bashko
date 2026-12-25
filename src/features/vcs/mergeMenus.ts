@@ -16,8 +16,13 @@ export function showResultMenu(e: React.MouseEvent, view: EditorView) {
   e.preventDefault();
   selectUnderPointer(view, e);
   showContextMenu(e.nativeEvent, [
+    { kind: "action", action: "merge.takeYours" },
+    { kind: "action", action: "merge.takeTheirs" },
+    { kind: "action", action: "merge.takeBoth" },
+    { kind: "action", action: "merge.takeBothReversed" },
+    { kind: "action", action: "merge.takeOriginal" },
     { kind: "action", action: "merge.resolveAutomatically" },
-    { kind: "action", action: "merge.ignore" },
+    { kind: "action", action: "merge.reopen" },
     { kind: "separator" },
     { kind: "action", action: "merge.cut" },
     { kind: "action", action: "merge.copy" },
@@ -50,20 +55,33 @@ export const COMPARISONS = {
   compareBaseTheirs: ["base", "theirs"],
 } as const;
 
-export function showCompareMenu(at: MenuPosition) {
-  const items: MenuItem[] = Object.keys(COMPARISONS).map((command) => ({
+/** Everything the merge editor can do that isn't a decision about one conflict. */
+export function showMoreMenu(at: MenuPosition, wrap: { softWrap: boolean; toggleSoftWrap: () => void }) {
+  const compare: MenuItem[] = Object.keys(COMPARISONS).map((command) => ({
     kind: "action",
     action: `merge.${command}`,
   }));
-  items.splice(3, 0, { kind: "separator" });
-  showContextMenu(at, items);
-}
-
-export function showSettingsMenu(at: MenuPosition, wrap: { softWrap: boolean; toggleSoftWrap: () => void }) {
+  compare.splice(3, 0, { kind: "separator" });
   showContextMenu(at, [
+    { kind: "action", action: "merge.applyUndecided" },
+    { kind: "action", action: "merge.acceptYours" },
+    { kind: "action", action: "merge.acceptTheirs" },
+    { kind: "separator" },
+    { kind: "action", action: "merge.resolveSimple" },
+    { kind: "action", action: "merge.applyAll" },
+    { kind: "action", action: "merge.applyLeft" },
+    { kind: "action", action: "merge.applyRight" },
+    { kind: "action", action: "merge.revert" },
+    { kind: "separator" },
+    { id: "compare", label: "Compare", submenu: compare },
+    { kind: "action", action: "merge.original" },
+    { kind: "action", action: "merge.inline" },
+    { id: "softWrap", label: "Use Soft Wraps", checked: wrap.softWrap, run: wrap.toggleSoftWrap },
+    { kind: "separator" },
     { kind: "action", action: "merge.autoApply" },
     { kind: "action", action: "merge.resolveImportConflicts" },
+    { kind: "action", action: "merge.remember" },
     { kind: "separator" },
-    { id: "softWrap", label: "Use Soft Wraps", checked: wrap.softWrap, run: wrap.toggleSoftWrap },
+    { kind: "action", action: "merge.reload" },
   ]);
 }

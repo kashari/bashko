@@ -1,4 +1,4 @@
-/** The merge editor's toolbar and the buttons along its bottom, after IntelliJ's merge dialog. */
+/** The merge editor's toolbar and the row along its bottom that saves the file. */
 import clsx from "clsx";
 import { tx } from "@/platform/i18n";
 import { Button, IconButton, T } from "@/ui";
@@ -6,9 +6,11 @@ import type { MergeCommand } from "./mergeActions";
 import type { MergeSummary } from "./mergeModel";
 import styles from "./MergeEditor.module.css";
 
-export interface ToolbarProps {
+interface ToolbarProps {
+  /** The file being merged. */
+  name: string;
   summary: MergeSummary;
-  /** Moves between the unresolved changes of this merge editor. */
+  /** Moves between the conflicts of this merge editor. */
   step: (dir: 1 | -1) => void;
   /** Runs a command on this merge editor, whether or not it has focus. */
   run: (command: MergeCommand) => void;
@@ -22,130 +24,71 @@ const direct = (run: () => void) => (e: React.MouseEvent) => {
   run();
 };
 
-function statusText({ pending, conflicts }: MergeSummary, stale?: "resolved" | "changed") {
-  if (stale === "resolved") return tx("No merge conflicts");
-  if (stale === "changed") return tx("Conflicts changed");
-  if (!pending) return tx("All changes processed");
-  const left = pending === 1 ? tx`${pending} change left` : tx`${pending} changes left`;
-  if (!conflicts) return left;
-  return `${left}, ${conflicts === 1 ? tx`${conflicts} conflict` : tx`${conflicts} conflicts`}`;
+function leftText({ pending, conflicts }: MergeSummary) {
+  if (!pending) return tx("Every conflict in this file is decided");
+  const other = pending - conflicts;
+  const changes = other === 1 ? tx`${other} change left in this file` : tx`${other} changes left in this file`;
+  if (!conflicts) return changes;
+  const left =
+    conflicts === 1 ? tx`${conflicts} conflict left in this file` : tx`${conflicts} conflicts left in this file`;
+  return other ? `${left}, ${changes}` : left;
 }
 
-export function MergeToolbar({ summary, step, run, stale }: ToolbarProps) {
+export function MergeToolbar({ name, summary, step, run, stale }: ToolbarProps) {
   return (
     <div className={styles.toolbar} role="toolbar" aria-label={tx("Merge")}>
+      <span className={styles.fileName}>{name}</span>
       <IconButton
         icon="arrow-up"
-        title="Previous Change"
+        title="Previous Conflict"
         action="diff.prevDifference"
         size="small"
-        disabled={!summary.pending}
         onClick={direct(() => step(-1))}
       />
       <IconButton
         icon="arrow-down"
-        title="Next Change"
+        title="Next Conflict"
         action="diff.nextDifference"
         size="small"
-        disabled={!summary.pending}
         onClick={direct(() => step(1))}
       />
-      <span className={styles.sep} />
+      <span className={styles.spring} />
+      {summary.simple && (
+        <Button size="small" disabled={!!stale} onClick={() => run("resolveSimple")}>
+          <T>Resolve Simple Conflicts</T>
+        </Button>
+      )}
       <IconButton
-        icon="diff-apply-left"
-        title="Apply Non-Conflicting Changes from the Left Side"
+        icon="more"
+        title="More Merge Actions"
         size="small"
-        disabled={!summary.left}
-        action="merge.applyLeft"
-        onClick={direct(() => run("applyLeft"))}
-      />
-      <IconButton
-        icon="diff-apply-all"
-        title="Apply All Non-Conflicting Changes"
-        size="small"
-        disabled={!summary.all}
-        action="merge.applyAll"
-        onClick={direct(() => run("applyAll"))}
-      />
-      <IconButton
-        icon="diff-apply-right"
-        title="Apply Non-Conflicting Changes from the Right Side"
-        size="small"
-        disabled={!summary.right}
-        action="merge.applyRight"
-        onClick={direct(() => run("applyRight"))}
-      />
-      <IconButton
-        icon="diff-magic-toolbar"
-        title="Resolve Simple Conflicts"
-        size="small"
-        disabled={!summary.simple}
-        action="merge.resolveSimple"
-        onClick={direct(() => run("resolveSimple"))}
-      />
-      <IconButton
-        icon="diff-revert"
-        iconSize={14}
-        title="Revert Conflict Resolution"
-        size="small"
-        disabled={!summary.revert}
-        action="merge.revert"
-        onClick={direct(() => run("revert"))}
-      />
-      <span className={styles.sep} />
-      <IconButton
-        icon="diff"
-        title="Compare Contents"
-        size="small"
-        action="merge.compare"
-        onClick={direct(() => run("compare"))}
-        data-merge-menu="compare"
-      />
-      <span
-        className={clsx(styles.status, (!summary.pending || stale === "resolved") && styles.statusDone)}
-        role="status"
-      >
-        {statusText(summary, stale)}
-      </span>
-      <IconButton
-        icon="refresh"
-        title="Reload from Disk"
-        size="small"
-        disabled={stale === "resolved"}
-        action="merge.reload"
-        onClick={direct(() => run("reload"))}
-      />
-      <IconButton
-        icon="settings"
-        title="Settings"
-        size="small"
-        action="merge.settings"
-        onClick={direct(() => run("settings"))}
-        data-merge-menu="settings"
+        action="merge.more"
+        onClick={direct(() => run("more"))}
+        data-merge-menu
       />
     </div>
   );
 }
 
-export function MergeFooter({ run, disabled = false }: Pick<ToolbarProps, "run"> & { disabled?: boolean }) {
+export function MergeFooter({
+  summary,
+  next,
+  run,
+  disabled = false,
+}: {
+  summary: MergeSummary | null;
+  next: "file" | "review";
+  run: (command: MergeCommand) => void;
+  disabled?: boolean;
+}) {
   return (
     <div className={styles.footer}>
-      <div className={styles.footerGroup}>
-        <Button disabled={disabled} onClick={() => run("acceptYours")}>
-          <T>Accept Yours</T>
-        </Button>
-        <Button disabled={disabled} onClick={() => run("acceptTheirs")}>
-          <T>Accept Theirs</T>
-        </Button>
-      </div>
-      <div className={styles.footerGroup}>
-        <Button onClick={() => run("cancel")}>
-          <T>Cancel</T>
-        </Button>
-        <Button variant="primary" disabled={disabled} onClick={() => run("apply")}>
-          <T>Apply</T>
-        </Button>
-      </div>
+      <span className={clsx(styles.status, summary && !summary.pending && styles.statusDone)} role="status">
+        {summary && leftText(summary)}
+      </span>
+      <Button variant="primary" disabled={disabled || !summary || summary.pending > 0} onClick={() => run("apply")}>
+        {next === "file" ? <T>Save and Next File</T> : <T>Save and Review</T>}
+      </Button>
     </div>
   );
 }
