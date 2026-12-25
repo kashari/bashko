@@ -40,8 +40,9 @@ test("tool window header keeps its actions visible as the Project pane narrows",
   await page.keyboard.press("Escape");
   await expect(options).toBeFocused();
 
-  await resize(110);
+  await resize(98);
   const collapse = header.getByRole("button", { name: "Collapse All", exact: true });
+  await expect.poll(async () => (await header.boundingBox())!.width).toBe(98);
   await collapse.focus();
   await expect
     .poll(async () => {

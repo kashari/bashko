@@ -92,6 +92,6 @@ test("right-clicking the inline blame opens the editor menu", async ({ workbench
   await expect(blame).toBeVisible();
   await blame.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Context menu" });
-  await expect(menu.getByRole("menuitem", { name: /^Show Context Actions/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Go to Declaration/ })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Select All" })).toHaveCount(0);
 });

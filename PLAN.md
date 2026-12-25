@@ -265,13 +265,14 @@ If you port gitjet's hosting code, do not port its token lookup: it can send `GI
 ## Phase 6: Polish
 
 - [x] Interface font Geist, original colours, rounder shapes, a brighter commit graph, coloured branch labels, new file and folder icons.
-- [ ] Apply the same look to the conflict screen in Phase 4, using `src/styles/bashko.css`.
-- [ ] Review each remaining screen in light and dark: Welcome, Settings, Push, Branches, dialogs. List what looks off before changing it.
+- [x] Apply the same look to the conflict screen in Phase 4, using `src/styles/bashko.css`.
+- [x] Review each remaining screen in light and dark: Welcome, Settings, Push, Branches, dialogs. List what looks off before changing it.
 - [x] Fewer buttons in the Commit, Log and Branches toolbars; the rest moved to menus.
-- [ ] Do the same for the project tree header, the merge editor and the remaining Settings pages.
-- [ ] Give the empty editor area a useful start screen: current branch, uncommitted changes, recent commits.
-- [ ] Default layout: Commit left, Git Log bottom, editor centre.
-- [ ] Add a test that no menu item or shortcut points to a missing action.
+- [x] Do the same for the project tree header, the merge editor and the remaining Settings pages.
+- [x] Give the empty editor area a useful start screen: current branch, uncommitted changes, recent commits.
+- [x] Default layout: Commit left, Git Log bottom, editor centre.
+- [x] Add a test that no menu item or shortcut points to a missing action.
+- [x] Fixed after the review: shortcuts in the interface font, rounded selection in Welcome and Settings, "Git" menu letter, "Vim" only shown when on, no "Don't Show Again" links (nothing could undo them). Removed: background image and glass, custom app icon, Inter font, dead settings.
 - [ ] Turn on Vim if you want it: **Settings > Editor > Vim**.
 
 ## Phase 7: Maintenance

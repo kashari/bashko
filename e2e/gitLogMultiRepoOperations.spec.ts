@@ -235,13 +235,11 @@ test("A Cherry-Pick conflict reports partial progress and aborts only the affect
 }) => {
   const menu = await openMixedSelection(page, "conflict");
   await menu.getByRole("menuitem", { name: "Cherry-Pick", exact: true }).click();
-  const conflicts = page.getByRole("dialog", { name: "Conflicts" });
-  await expect(conflicts).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Conflicts/ })).toBeVisible();
   const warning = page.getByRole("status").filter({ hasText: "Cherry-pick has conflicts" });
   await expect(warning).toContainText("Stopped in worker.");
   await expect(warning).toContainText("Completed in acme-api.");
   await expect(warning).not.toContainText("Git conflict details");
-  await conflicts.getByRole("button", { name: "Close", exact: true }).last().click();
   await warning.getByRole("button", { name: "Abort", exact: true }).click();
   await expect
     .poll(() => ipcCalls(page, "vcs_operation"))

@@ -23,7 +23,7 @@ test("status bar uses its row height and widget insets in both densities", async
   await expect.poll(widgetGap).toBeCloseTo(0, 1);
 
   await editor.locator(".cm-content").press("Meta+a");
-  await page.setViewportSize({ width: 400, height: 620 });
+  await page.setViewportSize({ width: 280, height: 620 });
   const more = bar.getByRole("button", { name: "Show more" });
   await expect(more).toBeVisible();
   await more.press("Enter");

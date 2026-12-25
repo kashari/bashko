@@ -1,7 +1,16 @@
 /** Shared helpers: open the workbench with the injected sample project and fail on page errors. */
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
-export const PROJECT = "acme-api";
+/** The specs were written for the project tree on the left at 240 px, not for the default layout. */
+const startWithProjectTree = (page: Page) =>
+  page.addInitScript(() => {
+    const layout = { visible: { left: "project" }, sizes: { left: 240 } };
+    localStorage.setItem(
+      "openidea.toolWindowLayouts.v1",
+      localStorage.getItem("openidea.toolWindowLayouts.v1") ??
+        JSON.stringify({ layouts: [{ name: "Tests", layout }], active: "Tests" }),
+    );
+  });
 
 /** Boots the workbench and returns a check that no uncaught page error arrived during the test. */
 const bootWorkbench = async (page: Page) => {
@@ -20,6 +29,7 @@ export const test = base.extend<{ workbench: Page }>({
   // so without this they silently become Ctrl on the Linux CI.
   page: async ({ page }, provide) => {
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" }));
+    await startWithProjectTree(page);
     await provide(page);
   },
   workbench: async ({ page }, provide) => {
@@ -35,6 +45,7 @@ export const testWindows = base.extend<{ workbench: Page }>({
     await page.addInitScript(() =>
       Object.defineProperty(Navigator.prototype, "userAgent", { get: () => "Mozilla/5.0 (X11; Linux x86_64)" }),
     );
+    await startWithProjectTree(page);
     await provide(page);
   },
   workbench: async ({ page }, provide) => {
