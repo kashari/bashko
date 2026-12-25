@@ -16,7 +16,8 @@ import { type LogOptions } from "../logOptions";
 import { selectedCommits } from "../logStore";
 import { commitKey, commitRepo } from "../multiRoot";
 import { CommitHoverCardContext } from "../logContext";
-import { useVcs } from "../store";
+import { currentRepoRoot, useVcs } from "../store";
+import { BisectTag } from "../bisect";
 import { CommitMessage, RefLabels } from "./CommitMessage";
 import { GraphCell } from "./GraphCell";
 import { RootCell, type RootSegment } from "./RootCell";
@@ -211,6 +212,7 @@ function CommitRowView({
       )}
       {bookmarked && <Icon name="bookmark" size={12} />}
       <span className={styles.commitText}>
+        <BisectTag repo={commitRepo(c) ?? currentRepoRoot() ?? ""} commit={c.id} />
         {opts.refsOnLeft && refs}
         <span
           ref={subjectRef}

@@ -68,6 +68,8 @@ interface LogFilters {
   /** `text` is a regular expression / matches case-sensitively. */
   regex: boolean;
   matchCase: boolean;
+  /** `text` is a regular expression for lines a commit added or removed, not for its message. */
+  code: boolean;
   /** Absolute path (file or directory). */
   path: string | null;
   paths?: string[];
@@ -156,6 +158,7 @@ export const emptyFilters = (): LogFilters => ({
   text: "",
   regex: false,
   matchCase: false,
+  code: false,
   path: null,
   date: null,
 });
@@ -829,6 +832,7 @@ function parseFilters(value: unknown): LogFilters {
       : {}),
     regex: raw.regex === true,
     matchCase: raw.matchCase === true,
+    code: raw.code === true,
   };
   if (raw.date && typeof raw.date === "object") {
     const date = raw.date as Record<string, unknown>;
@@ -1541,7 +1545,8 @@ function loadPage(replace: boolean, id: string, before = false): Promise<void> {
               paths: f.paths?.filter((path) => logPathRepository(path, ownerRoots) === repo),
               follow: tab?.kind === "history",
               author: null,
-              text: f.text.trim() || null,
+              text: (!f.code && f.text.trim()) || null,
+              code: (f.code && (f.regex ? f.text : f.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))) || null,
               textRegex: f.regex,
               textMatchCase: f.matchCase,
               range: null,

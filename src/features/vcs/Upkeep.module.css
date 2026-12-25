@@ -1,0 +1,139 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-ui);
+}
+.list {
+  height: 200px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+.short {
+  height: 124px;
+}
+.branch,
+.row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.branch {
+  flex: none;
+  height: var(--h-row);
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quiet {
+  flex: none;
+  color: var(--fg-subtle);
+  font-size: var(--fs-small);
+}
+.hash {
+  flex: none;
+  color: var(--fg-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+.warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-weight: 600;
+}
+.tag {
+  flex: none;
+  min-width: 68px;
+  font-size: var(--fs-small);
+}
+.tag[data-change="same"] {
+  color: var(--fg-subtle);
+}
+.tag[data-change="changed"] {
+  color: var(--vcs-modified);
+}
+.tag[data-change="added"] {
+  color: var(--vcs-added);
+}
+.tag[data-change="removed"] {
+  color: var(--vcs-deleted);
+}
+.changes {
+  max-height: min(440px, 55vh);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+  align-items: start;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.change:first-child {
+  border-top: none;
+}
+.code {
+  max-height: 220px;
+  margin: var(--space-1) 0 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+.code > div {
+  padding: 0 var(--space-1-5);
+  white-space: pre;
+}
+.code > [data-sign="+"] {
+  background: var(--diff-inserted);
+}
+.code > [data-sign="-"] {
+  background: var(--diff-deleted);
+}
+.empty {
+  padding: var(--space-3) 0;
+  color: var(--fg-subtle);
+}
+.field {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+/* In the log, next to a commit's subject. */
+.bisect {
+  flex: none;
+  margin-inline-end: var(--space-1-5);
+  padding: 0 var(--space-1-5);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-small);
+  color: var(--fg-subtle);
+  font-size: var(--fs-small);
+  line-height: 16px;
+}
+.bisect[data-role="good"] {
+  color: var(--vcs-added);
+}
+.bisect[data-role="bad"],
+.bisect[data-role="culprit"] {
+  color: var(--vcs-conflict);
+}
+.bisect[data-role="culprit"] {
+  font-weight: 600;
+}

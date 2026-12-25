@@ -410,8 +410,8 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
           className={styles.textFilter}
           value={text}
           onChange={setText}
-          placeholder={"Text or hash"}
-          aria-label="Filter by message"
+          placeholder={filters.code ? "Code in added or removed lines" : "Text or hash"}
+          aria-label={filters.code ? "Filter by changed code" : "Filter by message"}
           toggles={[
             {
               id: "regex",
@@ -426,6 +426,13 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
               title: "Match Case",
               pressed: filters.matchCase,
               onToggle: (matchCase) => setLogFilters({ matchCase }),
+            },
+            {
+              id: "code",
+              icon: "diff",
+              title: "Search in Changed Code",
+              pressed: filters.code,
+              onToggle: (code) => setLogFilters({ code }),
             },
           ]}
         />

@@ -66,7 +66,9 @@ import { DIRECTORY_COMPARE_KIND, directoryCompareTitle, type DirectoryCompareDat
 import { SELECTION_HISTORY_KIND, type SelectionHistoryData } from "./selectionHistoryKind";
 import { registerLocalHistoryActions } from "./localHistoryActions";
 import { MERGE_KIND } from "./mergeKind";
+import { registerUpkeepActions } from "./upkeepActions";
 import { installMergeTabSync, mergeTabVisible } from "./mergeSync";
+import { installBisect } from "./bisect";
 import { registerMergeActions } from "./mergeActions";
 import { baseName, stripSlash } from "./model";
 import { installCommitChecks } from "./commitChecks";
@@ -418,6 +420,7 @@ export function activate(): () => void {
     installUnavailableReposNotice(),
     installOperationNoticeExpiry(() => resolvedNoticeRepo),
     installMergeTabSync(),
+    installBisect(),
     installRootSync(),
     installGitLog(),
     installDiagnosticsTracking(),
@@ -459,6 +462,7 @@ export function activate(): () => void {
     trackOperationContext(),
     registerCompareActions(),
     registerMergeActions(),
+    registerUpkeepActions(),
     registerOverlay({ id: "vcs.dialogs", component: VcsDialogHost }),
     registerWorktreeIncludeEditor(),
     activateConflictMarkers(),

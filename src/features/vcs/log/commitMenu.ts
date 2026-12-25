@@ -112,6 +112,7 @@ export function commitMenu(c: Commit, selection: Commit[] = [c], fileHistoryTarg
       icon: "cherry-pick",
       disabled: cannotApply,
     },
+    { kind: "action", action: "vcs.log.cherryPickOnto", arg: many ? selection : c, disabled: cannotApply },
     { kind: "separator" },
     ...checkout,
     // Browses Git's tree of the commit (`git ls-tree`).
@@ -124,6 +125,7 @@ export function commitMenu(c: Commit, selection: Commit[] = [c], fileHistoryTarg
     ...(fileHistoryTarget ? [single("vcs.showCommit", { label: "Show in Git Log" })] : []),
     { kind: "separator" },
     single("vcs.log.resetToHere", { icon: "revert" }),
+    single("vcs.log.bisectFrom", {}),
     { kind: "action", action: "vcs.log.revert", arg: many ? selection : c, icon: null, disabled: cannotApply },
     // Editing one commit is hidden, not disabled, for a multiple selection.
     ...(many
