@@ -688,5 +688,3 @@ describe("SeController", () => {
     expect(searchText.mock.calls.at(-1)![1].scope).toEqual({ kind: "fileSet", set: "test" });
   });
 });
-
-describe("plugin search categories", () => {});

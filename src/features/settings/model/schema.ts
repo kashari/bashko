@@ -59,7 +59,6 @@ export interface ValidSettings extends WorkflowSettings {
     languageServers: boolean;
     inlayHints: boolean;
     stickyScroll: boolean;
-    formatOnSave: boolean;
     /** `theme-default` follows the IDE theme. */
     colorScheme: string;
   } & EditorExtras;
@@ -123,7 +122,6 @@ export const DEFAULT_SETTINGS: ValidSettings = {
     languageServers: true,
     inlayHints: true,
     stickyScroll: true,
-    formatOnSave: false,
     colorScheme: "theme-default",
     ...EDITOR_EXTRA_DEFAULTS,
   },
@@ -225,7 +223,6 @@ export function validateSettings(raw: Settings | unknown): ValidSettings {
       languageServers: bool(e.languageServers, d.editor.languageServers),
       inlayHints: bool(e.inlayHints, d.editor.inlayHints),
       stickyScroll: bool(e.stickyScroll, d.editor.stickyScroll),
-      formatOnSave: bool(e.formatOnSave, d.editor.formatOnSave),
       colorScheme: str(e.colorScheme, d.editor.colorScheme),
       ...validateEditorExtras(e),
     },

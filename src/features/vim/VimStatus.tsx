@@ -1,6 +1,5 @@
 /** IdeaVim's status bar widget: the current mode, and a menu to toggle Vim and reach its settings. */
 import { useRef, useState } from "react";
-import clsx from "clsx";
 import { BarButton, Menu } from "@/ui";
 import { modeLabel, useVimMode } from "./mode";
 import { setVimEnabled, useVimSettings } from "./settings";
@@ -11,20 +10,20 @@ export function VimStatus() {
   const mode = useVimMode();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
-  const label = enabled ? modeLabel(mode) : "Vim";
+  if (!enabled) return null;
   return (
     <>
       <BarButton
         ref={ref}
         mono
-        className={clsx(styles.status, !enabled && styles.off)}
-        data-mode={enabled ? mode.mode : undefined}
-        tooltip={enabled ? "Vim mode" : "Vim (disabled)"}
+        className={styles.status}
+        data-mode={mode.mode}
+        tooltip="Vim mode"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {label}
+        {modeLabel(mode)}
       </BarButton>
       <Menu
         open={open}
@@ -33,7 +32,7 @@ export function VimStatus() {
         placement="top-end"
         aria-label="Vim"
         items={[
-          { id: "enabled", label: "Enabled", checked: enabled, run: () => setVimEnabled(!enabled) },
+          { id: "enabled", label: "Enabled", checked: true, run: () => setVimEnabled(false) },
           { kind: "separator" },
           { kind: "action", action: "vim.reloadRc", label: "Reload .ideavimrc" },
           { kind: "action", action: "vim.actionList", label: "Action List…" },

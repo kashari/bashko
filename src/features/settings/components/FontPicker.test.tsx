@@ -92,11 +92,11 @@ it("skips font enumeration while disabled, defers on mount when enabled, and loa
   const spy = vi.spyOn(systemFonts, "loadSystemFonts").mockResolvedValue();
   useSystemFontStore.setState({ status: "idle", source: "bundled", fonts: bundledFonts });
   try {
-    const view = render(<FontPicker label="UI font" value="Inter" onChange={() => {}} disabled />);
+    const view = render(<FontPicker label="UI font" value="Geist" onChange={() => {}} disabled />);
     vi.advanceTimersByTime(2000);
     expect(spy).not.toHaveBeenCalled();
 
-    view.rerender(<FontPicker label="UI font" value="Inter" onChange={() => {}} />);
+    view.rerender(<FontPicker label="UI font" value="Geist" onChange={() => {}} />);
     // Not called synchronously during initial render/mount commit.
     expect(spy).not.toHaveBeenCalled();
 

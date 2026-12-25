@@ -37,7 +37,7 @@ describe("local font discovery", () => {
     });
     await first;
     expect(useSystemFontStore.getState().fonts.map((f) => f.name)).toEqual([
-      "Inter",
+      "Geist",
       "JetBrains Mono",
       "maple mono nf",
     ]);
@@ -97,5 +97,5 @@ it("keeps bundled/manual recovery usable when candidate probing also fails", asy
   });
   await loadSystemFonts();
   expect(useSystemFontStore.getState()).toMatchObject({ status: "error", source: "limited" });
-  expect(useSystemFontStore.getState().fonts.map((font) => font.name)).toEqual(["Inter", "JetBrains Mono"]);
+  expect(useSystemFontStore.getState().fonts.map((font) => font.name)).toEqual(["Geist", "JetBrains Mono"]);
 });

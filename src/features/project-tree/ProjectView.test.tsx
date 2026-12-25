@@ -363,18 +363,13 @@ describe("ProjectView", () => {
       return entries;
     });
     setContext("projectOpen", true);
-    render(<ProjectHeaderActions />);
     const { rows, row, tree } = setup();
-    const button = screen.getByRole("button", { name: "Expand Selected" });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("data-tooltip", "Expand Selected");
     expect(getAction("project.expandSelected")?.title).toBe("Expand Selected");
     expect(getAction("project.expandAll")?.title).toBe("Expand All");
     expect(await executeAction("project.expandSelected")).toBe(false);
     await waitFor(() => expect(rows()).toContain("fast"));
 
     fireEvent.mouseDown(row("README.md"));
-    expect(button).toBeEnabled();
     expect(await executeAction("project.expandSelected")).toBe(true);
     expect(spy.mock.calls).toEqual([[ROOT]]);
     fireEvent.mouseDown(row("fast"));
@@ -386,7 +381,7 @@ describe("ProjectView", () => {
     const scrollTop = tree.scrollTop;
 
     try {
-      fireEvent.click(button);
+      void executeAction("project.expandSelected");
       await waitFor(() => expect(rows()).toContain("Ready.ts"));
       expect(spy).toHaveBeenCalledWith(blocked);
       expect(rows()).not.toContain("Blocked.ts");
@@ -406,7 +401,6 @@ describe("ProjectView", () => {
       const root = row("acme");
       expect(root).toHaveAttribute("aria-expanded", "false");
       expect(rows()).toEqual(["acme/w/acme"]);
-      expect(button).toBeDisabled();
       expect(useProjectTree.getState().listings.has(blocked)).toBe(false);
       const paths = spy.mock.calls.map(([path]) => path);
       expect(paths).toHaveLength(new Set(paths).size);
@@ -713,7 +707,7 @@ describe("ProjectView", () => {
     );
     const { result } = renderHook(() => useProjectHeaderMenu());
     type Item = Extract<MenuItem, { id?: string }>;
-    const behavior = () => (result.current[0] as Item).submenu as Item[];
+    const behavior = () => (result.current[2] as Item).submenu as Item[];
     const item = () => behavior().find((i) => i.id === "previewTab")!;
     expect(item().checked).toBe(false);
     act(() => item().run!());
@@ -731,7 +725,7 @@ describe("ProjectView", () => {
     );
     const { result } = renderHook(() => useProjectHeaderMenu());
     type Item = Extract<MenuItem, { id?: string }>;
-    const appearance = () => (result.current[1] as Item).submenu as Item[];
+    const appearance = () => (result.current[3] as Item).submenu as Item[];
     const item = () => appearance().find((entry) => entry.id === "treeStickyScroll")!;
     try {
       expect(item().checked).toBe(false);

@@ -11,7 +11,7 @@ beforeEach(() => {
     fonts: [
       { name: "Andale Mono", monospaced: true },
       { name: "Helvetica", monospaced: false },
-      { name: "Inter", monospaced: false },
+      { name: "Geist", monospaced: false },
       { name: "JetBrains Mono", monospaced: true },
     ],
   });
@@ -21,7 +21,7 @@ afterEach(cleanup);
 
 function Picker({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
-  return <FontPicker label="UI font" value={value} onChange={setValue} defaultFamily="Inter" />;
+  return <FontPicker label="UI font" value={value} onChange={setValue} defaultFamily="Geist" />;
 }
 
 const picker = (value: string) => render(<Picker initial={value} />);
@@ -31,7 +31,7 @@ it("selects the current family when the list opens and marks the default one", (
   fireEvent.focus(screen.getByRole("combobox", { name: "UI font" }));
   const options = screen.getAllByRole("option");
   expect(options.map((o) => o.getAttribute("aria-selected"))).toEqual(["false", "true", "false", "false"]);
-  expect(screen.getByRole("option", { name: /Inter/ }).textContent).toBe("InterDefault");
+  expect(screen.getByRole("option", { name: /Geist/ }).textContent).toBe("GeistDefault");
   expect(screen.getByRole("option", { name: /JetBrains Mono/ }).textContent).toBe("JetBrains MonoBundled");
 });
 
@@ -41,7 +41,7 @@ it("shows the default family while the field is cleared", () => {
   fireEvent.focus(input);
   fireEvent.change(input, { target: { value: "" } });
   expect(input).toHaveProperty("value", "");
-  expect(input.getAttribute("placeholder")).toBe("Inter");
+  expect(input.getAttribute("placeholder")).toBe("Geist");
   // Typing filters the list; nothing is preselected then.
   fireEvent.change(input, { target: { value: "Mono" } });
   expect(screen.getAllByRole("option").every((o) => o.getAttribute("aria-selected") === "false")).toBe(true);

@@ -19,7 +19,7 @@ import { tx } from "@/platform/i18n";
 type Theme = ThemeChoiceId;
 
 const DEFAULT_UI_FONT_SIZE = 13;
-const DEFAULT_UI_FONT = "Inter";
+const DEFAULT_UI_FONT = "Geist";
 const UI_FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18];
 
 /** Writes one global settings key and publishes the new effective settings. */

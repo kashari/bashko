@@ -80,8 +80,6 @@ describe("project widget while a project opens", () => {
   });
 });
 
-describe("project widget remote badge", () => {});
-
 describe("title bar in Distraction Free Mode (bare)", () => {
   // The main menu is the way back out of a view mode that hides the toolbar:
   // the title bar's ☰ where the window is frameless (Windows), the OS menu bar elsewhere.

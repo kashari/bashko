@@ -1,3 +1,4 @@
+import { showsSettingsPage } from "@/bashko";
 import { SCHEME_SUBPAGES, languagePageId } from "./colorSchemeMeta";
 /**
  * Editor › Color Scheme: scheme chooser, the IDEA attribute tree (General,
@@ -2373,7 +2374,7 @@ export function ColorSchemePage({
       )}
       {landing ? (
         <nav className={styles.schemeLinks} aria-label={tx("Color scheme pages")}>
-          {SCHEME_SUBPAGES.map((p) => (
+          {SCHEME_SUBPAGES.filter((p) => showsSettingsPage(p.id)).map((p) => (
             <button key={p.id} type="button" className={styles.schemeLink} onClick={() => selectPage(p.id)}>
               {tx(p.title)}
             </button>

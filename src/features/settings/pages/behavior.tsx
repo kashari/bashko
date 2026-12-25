@@ -11,29 +11,24 @@ import clsx from "clsx";
 import { useFormFactor } from "@/platform/formFactor";
 import { shortcutLabel } from "@/platform/keymap";
 import { usePlatform, webkitGtkAtLeast } from "@/platform/platformInfo";
-import { call, commands, isTauri } from "@/platform/ipc";
+import { isTauri } from "@/platform/ipc";
 import { ZOOM_LIMITS } from "@/platform/zoom";
 import { customSchemes } from "@/platform/colorScheme";
-import { Button, Checkbox, IconButton, Input, Popup, type SelectOption, T } from "@/ui";
+import { Checkbox, IconButton, Popup, type SelectOption } from "@/ui";
 import { ColorSwatches, FormGroup, NumberInput, Row, SearchLabel, Select, Toggle } from "../components/Form";
 import { useLabelMatch, useSetting } from "../components/context";
 import {
   PROJECT_COLOR_STRENGTH,
   TREE_STICKY_MAX_ROWS,
   type Antialiasing,
-  type BackgroundImageAnchor,
-  type BackgroundImageFill,
-  type BackgroundImageValid,
   type ConcreteTheme,
   DEFAULT_APPEARANCE_EXTRAS,
   type NavigationBarPosition,
 } from "../model/behaviorSchema";
-import { readAppIcon } from "../appIcon";
-import { appIconChanged, bundledLogo, useCustomAppIcon } from "@/platform/appIcon";
 import { ACCENT_PRESETS, LIMITS, type ThemeId } from "../model/schema";
 import type { PageSpec } from "./spec";
 import styles from "./Behavior.module.css";
-import { useT, useTx } from "@/platform/i18n";
+import { useT } from "@/platform/i18n";
 import { BUILTIN_THEMES, useContributedSchemes } from "@/platform/themes";
 import {
   currentThemeChoice,
@@ -43,8 +38,6 @@ import {
   useThemeChoices,
 } from "@/workbench/theme";
 import { themePreview } from "@/workbench/quickSwitch";
-import { selectPage } from "../model/staging";
-import { effectiveGlass, type GlassSettingsValid } from "../model/behaviorSchema";
 
 const BUILTIN_THEME_LABELS = BUILTIN_THEMES.map((t) => t.label);
 
@@ -98,14 +91,7 @@ function ThemeRow() {
     showPicked(shown);
   };
   return (
-    <Row
-      label="Theme"
-      hint={
-        <button type="button" className={styles.link} onClick={() => selectPage("plugins#themes")}>
-          <T>Get more themes</T>
-        </button>
-      }
-    >
+    <Row label="Theme">
       <Select<ConcreteTheme>
         value={shown}
         options={themeSelectOptions(choices, shown)}
@@ -488,240 +474,6 @@ const NAV_BAR_OPTIONS: SelectOption<NavigationBarPosition>[] = [
   { value: "hidden", label: "Don't show" },
 ];
 
-const FILL_OPTIONS: SelectOption<BackgroundImageFill>[] = [
-  { value: "scale", label: "Scale" },
-  { value: "plain", label: "Original size" },
-  { value: "tile", label: "Tile" },
-];
-
-const ANCHOR_OPTIONS: SelectOption<BackgroundImageAnchor>[] = [
-  { value: "center", label: "Center" },
-  { value: "top-left", label: "Top left" },
-  { value: "top", label: "Top" },
-  { value: "top-right", label: "Top right" },
-  { value: "left", label: "Left" },
-  { value: "right", label: "Right" },
-  { value: "bottom-left", label: "Bottom left" },
-  { value: "bottom", label: "Bottom" },
-  { value: "bottom-right", label: "Bottom right" },
-];
-
-const SCOPE_OPTIONS: readonly { value: BackgroundImageValid["scope"]; label: string }[] = [
-  { value: "surfaces", label: "Editor and tool windows" },
-  { value: "window", label: "Entire window" },
-];
-
-const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"];
-
-/** Appearance › Background Image: an image shown through the project window. */
-function BackgroundImageRows() {
-  const [bg, setBg] = useSetting<BackgroundImageValid>("appearance.backgroundImage");
-  const set = (patch: Partial<BackgroundImageValid>) => setBg({ ...bg, ...patch });
-  const image = bg;
-  const id = useId();
-  const tr = useTx();
-  const [preview, setPreview] = useState<{ path: string; url?: string; error?: string } | null>(null);
-  useEffect(() => {
-    const path = image.path;
-    if (!path || !isTauri()) return;
-    let live = true;
-    call(commands.fsReadImage(path)).then(
-      (url) => live && setPreview({ path, url }),
-      (e: unknown) => live && setPreview({ path, error: e instanceof Error ? e.message : String(e) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [image.path]);
-  const shown = preview?.path === image.path ? preview : null;
-  const browse = async () => {
-    const { open } = await import("@/platform/dialog");
-    const picked = await open({
-      multiple: false,
-      title: tr("Background Image"),
-      defaultPath: bg.path || undefined,
-      filters: [{ name: tr("Image files"), extensions: IMAGE_EXTENSIONS }],
-    });
-    const path = Array.isArray(picked) ? picked[0] : picked;
-    if (path) set({ path });
-  };
-  const off = !image.path;
-  const hint = shown?.error ? tr`Cannot load the image: ${shown.error}` : undefined;
-  return (
-    <>
-      <Row label="Image" htmlFor={id} hint={hint}>
-        <Input
-          id={id}
-          className={styles.pathInput}
-          value={bg.path}
-          placeholder={tr("None")}
-          onChange={(e) => set({ path: e.target.value })}
-        />
-        <IconButton
-          icon="folder-open"
-          size="small"
-          title="Browse…"
-          aria-label="Browse"
-          disabled={!isTauri()}
-          onClick={() => void browse()}
-        />
-        {shown?.url && <img className={styles.backgroundPreview} src={shown.url} alt="" />}
-      </Row>
-      <Indented>
-        <Row label="Opacity">
-          <NumberInput
-            value={image.opacity}
-            min={0}
-            max={100}
-            integer
-            unit="%"
-            disabled={off}
-            aria-label="Opacity"
-            onChange={(opacity) => set({ opacity })}
-          />
-        </Row>
-        <Row label="Fill">
-          <Select
-            value={image.fill}
-            options={FILL_OPTIONS}
-            disabled={off}
-            onChange={(fill) => set({ fill })}
-            aria-label="Fill"
-          />
-        </Row>
-        <Row label="Anchor">
-          <Select
-            value={image.anchor}
-            options={ANCHOR_OPTIONS}
-            disabled={off}
-            onChange={(anchor) => set({ anchor })}
-            aria-label="Anchor"
-          />
-        </Row>
-        <Row label="Apply to">
-          <Select
-            value={bg.scope}
-            options={SCOPE_OPTIONS}
-            disabled={off}
-            onChange={(scope) => set({ scope })}
-            aria-label="Apply to"
-          />
-        </Row>
-      </Indented>
-      <GlassRows disabled={off} />
-    </>
-  );
-}
-
-/** Appearance › App icon: the user's own SVG instead of the installed icon. Applies at once. */
-function AppIconRow() {
-  const wayland = usePlatform((s) => s.wayland);
-  const input = useRef<HTMLInputElement>(null);
-  const choose = useRef<HTMLButtonElement>(null);
-  const custom = useCustomAppIcon();
-  const [error, setError] = useState<string>();
-  const tr = useTx();
-  const change = async (file: File | null) => {
-    try {
-      const icon = file && (await readAppIcon(file));
-      if (isTauri()) await call(commands.appIconSet(icon && icon.images));
-      appIconChanged(icon && icon.preview);
-      setError(undefined);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const hint =
-    error ??
-    (wayland
-      ? "Also changes the launcher's icon, which Wayland desktops show for the window. AppImage and Flatpak installs keep the installed icon"
-      : "Shown in the Dock or taskbar instead of the installed icon, also while Bashko is closed");
-  return (
-    <div className={styles.appIconGroup}>
-      <Row label="App icon" hint={hint}>
-        <img className={styles.appIconPreview} src={custom ?? bundledLogo} alt="" draggable={false} />
-        <Button ref={choose} size="small" onClick={() => input.current?.click()}>
-          Choose SVG…
-        </Button>
-        {custom && (
-          <Button
-            size="small"
-            onClick={() => {
-              choose.current?.focus();
-              void change(null);
-            }}
-          >
-            Reset
-          </Button>
-        )}
-        <input
-          ref={input}
-          type="file"
-          accept=".svg,image/svg+xml"
-          aria-label={tr("App icon")}
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void change(file);
-          }}
-        />
-      </Row>
-    </div>
-  );
-}
-
-/** Appearance › Background Image › Glass: translucent, blurred surfaces over the image. */
-function GlassRows({ disabled }: { disabled: boolean }) {
-  // Unset (`null`), glass is off.
-  const [own, setGlass] = useSetting<GlassSettingsValid | null>("appearance.glass");
-  const glass = effectiveGlass(own);
-  const set = (patch: Partial<GlassSettingsValid>) => setGlass({ ...glass, ...patch });
-  const off = disabled || !glass.enabled;
-  const percent = (label: string, value: number, min: number, max: number, apply: (v: number) => void) => (
-    <Row label={label}>
-      <NumberInput
-        value={value}
-        min={min}
-        max={max}
-        integer
-        unit="%"
-        disabled={off}
-        aria-label={label}
-        onChange={apply}
-      />
-    </Row>
-  );
-  return (
-    <>
-      <Toggle
-        label="Glass surfaces"
-        hint={"Tool windows, the editor, menus and dialogs let the image show through, blurred"}
-        checked={glass.enabled}
-        disabled={disabled}
-        onChange={(enabled) => set({ enabled })}
-      />
-      <Indented>
-        {percent("Surface opacity", glass.uiSolidity, 0, 100, (uiSolidity) => set({ uiSolidity }))}
-        {percent("Popup opacity", glass.popupSolidity, 0, 100, (popupSolidity) => set({ popupSolidity }))}
-        <Row label="Blur">
-          <NumberInput
-            value={glass.blur}
-            min={0}
-            max={40}
-            integer
-            unit="px"
-            disabled={off}
-            aria-label="Blur"
-            onChange={(blur) => set({ blur })}
-          />
-        </Row>
-        {percent("Saturation", glass.saturation, 100, 300, (saturation) => set({ saturation }))}
-      </Indented>
-    </>
-  );
-}
-
 function ToolWindowsGrid() {
   return (
     <Grid
@@ -788,14 +540,7 @@ export const BEHAVIOR_PAGES: PageSpec[] = [
           {
             kind: "custom",
             label: "Theme",
-            keywords: [
-              "Sync with OS",
-              ...BUILTIN_THEME_LABELS,
-              "preferred theme",
-              "Get more themes",
-              "marketplace",
-              "plugins",
-            ],
+            keywords: ["Sync with OS", ...BUILTIN_THEME_LABELS, "preferred theme"],
             component: ThemeRow,
           },
           {
@@ -811,35 +556,6 @@ export const BEHAVIOR_PAGES: PageSpec[] = [
             label: "Use custom font",
             keywords: ["UI font size", "Size", "font family", "fallback font"],
             component: CustomFontRow,
-          },
-          {
-            kind: "custom",
-            label: "App icon",
-            keywords: ["logo", "Dock icon", "taskbar icon", "custom icon", "SVG"],
-            component: AppIconRow,
-          },
-        ],
-      },
-      {
-        title: "Background Image",
-        options: [
-          {
-            kind: "custom",
-            label: "Image",
-            keywords: [
-              "Background image",
-              "wallpaper",
-              "Opacity",
-              "Fill",
-              "Anchor",
-              "Scale",
-              "Tile",
-              "Glass surfaces",
-              "translucent",
-              "blur",
-              "Saturation",
-            ],
-            component: BackgroundImageRows,
           },
         ],
       },

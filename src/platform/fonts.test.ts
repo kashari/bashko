@@ -11,10 +11,10 @@ describe("monoFontFamily", () => {
     ["", "", `"JetBrains Mono", "JetBrains Mono Variable", ${BASE}`],
     [undefined, "", `"JetBrains Mono", "JetBrains Mono Variable", ${BASE}`],
     ["JetBrains Mono", "PingFang SC", `"JetBrains Mono", "JetBrains Mono Variable", "PingFang SC", ${BASE}`],
-    ["Inter", "", `"Inter", "Inter Variable", ${BASE}`],
-    ["Fira Code", "Inter", `"Fira Code", "Inter", "Inter Variable", ${BASE}`],
-    ["Inter", "JetBrains Mono", `"Inter", "Inter Variable", "JetBrains Mono", "JetBrains Mono Variable", ${BASE}`],
-    ["inter", "jetbrains mono", `"Inter", "Inter Variable", "JetBrains Mono", "JetBrains Mono Variable", ${BASE}`],
+    ["Geist", "", `"Geist", "Geist Variable", ${BASE}`],
+    ["Fira Code", "Geist", `"Fira Code", "Geist", "Geist Variable", ${BASE}`],
+    ["Geist", "JetBrains Mono", `"Geist", "Geist Variable", "JetBrains Mono", "JetBrains Mono Variable", ${BASE}`],
+    ["geist", "jetbrains mono", `"Geist", "Geist Variable", "JetBrains Mono", "JetBrains Mono Variable", ${BASE}`],
     ["Fira Code", "", `"Fira Code", ${BASE}`],
     ['"Cascadia Code"', " Microsoft YaHei ", `"Cascadia Code", "Microsoft YaHei", ${BASE}`],
   ])("%j + fallback %j", (family, fallback, expected) => {
@@ -32,20 +32,20 @@ it("escapes CSS special characters without turning a family into a list", () => 
   expect(quoteFontFamily('A"B\\C,D')).toBe('"A\\22 B\\5c C,D"');
   expect(quoteFontFamily("A\nB")).toBe('"A\\a B"');
   expect(uiFontFamily("JetBrains Mono")).toContain('"JetBrains Mono Variable"');
-  expect(uiFontFamily("Inter")).toContain('"Inter Variable"');
+  expect(uiFontFamily("Geist")).toContain('"Geist Variable"');
 });
 
 describe("uiFontFamily", () => {
   it.each([
-    ["Inter", "", '"Inter", "Inter Variable", var(--ui-platform-fonts, var(--ui-system-fonts))'],
+    ["Geist", "", '"Geist", "Geist Variable", var(--ui-platform-fonts, var(--ui-system-fonts))'],
     [
       "JetBrains Mono",
       "",
       '"JetBrains Mono", "JetBrains Mono Variable", var(--ui-platform-fonts, var(--ui-system-fonts))',
     ],
     [' "PingFang SC" ', "", '"PingFang SC", var(--ui-platform-fonts, var(--ui-system-fonts))'],
-    ["Inter", "思源黑体", '"Inter", "Inter Variable", "思源黑体", var(--ui-platform-fonts, var(--ui-system-fonts))'],
-    ["Inter", " ", '"Inter", "Inter Variable", var(--ui-platform-fonts, var(--ui-system-fonts))'],
+    ["Geist", "思源黑体", '"Geist", "Geist Variable", "思源黑体", var(--ui-platform-fonts, var(--ui-system-fonts))'],
+    ["Geist", " ", '"Geist", "Geist Variable", var(--ui-platform-fonts, var(--ui-system-fonts))'],
   ])("%j + %j", (family, fallback, expected) => {
     expect(uiFontFamily(family, fallback)).toBe(expected);
   });
@@ -116,8 +116,8 @@ describe("a chosen family that isn't installed", () => {
     );
     // Installed, bundled and generic families keep the fallback right after them; so does no fallback.
     expect(fonts.monoFontFamily("menlo", "PingFang SC", BASE)).toBe(`"menlo", "PingFang SC", ${BASE}`);
-    expect(fonts.monoFontFamily("Inter", "PingFang SC", BASE)).toBe(
-      `"Inter", "Inter Variable", "PingFang SC", ${BASE}`,
+    expect(fonts.monoFontFamily("Geist", "PingFang SC", BASE)).toBe(
+      `"Geist", "Geist Variable", "PingFang SC", ${BASE}`,
     );
     expect(fonts.monoFontFamily("monospace", "PingFang SC", BASE)).toBe(`"monospace", "PingFang SC", ${BASE}`);
     expect(fonts.monoFontFamily("Fira Code", "", BASE)).toBe(`"Fira Code", ${BASE}`);
@@ -133,7 +133,7 @@ describe("discovered Nerd Font fallbacks (#3723)", () => {
     const fonts = await import("./fonts");
     expect(
       fonts.nerdFontFamilies([
-        "Inter",
+        "Geist",
         "Maple Mono NF CN",
         "JetBrainsMono Nerd Font Mono",
         "CaskaydiaCove Nerd Font Propo",
@@ -149,13 +149,13 @@ describe("discovered Nerd Font fallbacks (#3723)", () => {
       "Symbols Nerd Font Mono",
       "CaskaydiaCove Nerd Font Propo",
     ]);
-    expect(fonts.nerdFontFamilies(["Inter", "Menlo", "NFsans"])).toEqual([]);
-    expect(fonts.nerdFontFamilies(["Inter", "NF Sans Display"])).toEqual(["NF Sans Display"]);
+    expect(fonts.nerdFontFamilies(["Geist", "Menlo", "NFsans"])).toEqual([]);
+    expect(fonts.nerdFontFamilies(["Geist", "NF Sans Display"])).toEqual(["NF Sans Display"]);
   });
 
   it("feeds nerdFontFaces beyond the known list, deduped against it", async () => {
     const fonts = await import("./fonts");
-    fonts.discoverNerdFonts(["Inter", "CaskaydiaCove Nerd Font", "Maple Mono NF CN", "JetBrainsMono Nerd Font Mono"]);
+    fonts.discoverNerdFonts(["Geist", "CaskaydiaCove Nerd Font", "Maple Mono NF CN", "JetBrainsMono Nerd Font Mono"]);
     const faces = fonts.nerdFontFaces();
     expect(faces.filter((face) => face.includes("CaskaydiaCove"))).toHaveLength(1);
     // Discovered faces join after every known one.
@@ -165,9 +165,9 @@ describe("discovered Nerd Font fallbacks (#3723)", () => {
 
   it("uiIconFaces falls back to a discovered family, proportional faces first", async () => {
     const fonts = await import("./fonts");
-    expect(fonts.uiIconFaces(["Inter", "Maple Mono NF CN", "Maple Mono NF Propo"])).toEqual(['"Maple Mono NF Propo"']);
-    expect(fonts.uiIconFaces(["Inter", "Maple Mono NF CN"])).toEqual(['"Maple Mono NF CN"']);
-    expect(fonts.uiIconFaces(["Inter", "Menlo"])).toEqual([]);
+    expect(fonts.uiIconFaces(["Geist", "Maple Mono NF CN", "Maple Mono NF Propo"])).toEqual(['"Maple Mono NF Propo"']);
+    expect(fonts.uiIconFaces(["Geist", "Maple Mono NF CN"])).toEqual(['"Maple Mono NF CN"']);
+    expect(fonts.uiIconFaces(["Geist", "Menlo"])).toEqual([]);
   });
 });
 
@@ -276,26 +276,26 @@ describe("macOS user font resolver", () => {
 
   it("loads only the first installed Nerd Font for UI icons, proportional faces first", async () => {
     const { fonts, invoke } = await resolver(false);
-    const installed = ["Inter", "JetBrainsMono Nerd Font Mono", "jetbrainsmono nerd font propo"];
+    const installed = ["Geist", "JetBrainsMono Nerd Font Mono", "jetbrainsmono nerd font propo"];
     expect(fonts.uiIconFaces(installed)).toEqual(['"Bashko User Font 0"', '"JetBrainsMono Nerd Font Propo"']);
     expect(invoke).toHaveBeenCalledExactlyOnceWith("user_font_data", {
       family: "JetBrainsMono Nerd Font Propo",
     });
-    expect(fonts.uiIconFaces(["Inter", "Menlo"])).toEqual([]);
+    expect(fonts.uiIconFaces(["Geist", "Menlo"])).toEqual([]);
   });
 
   it("never reads bundled webfonts even before their CSS faces load", async () => {
     const { fonts, invoke } = await resolver(false);
-    fonts.monoFontFamily("Inter");
+    fonts.monoFontFamily("Geist");
     fonts.monoFontFamily("JetBrains Mono");
-    fonts.uiFontFamily("Inter Variable");
+    fonts.uiFontFamily("Geist Variable");
     fonts.monoFontFamily("JetBrains Mono Variable");
     expect(invoke).not.toHaveBeenCalled();
   });
 
   it("does not read bundled faces or alter other platforms", async () => {
     const { fonts, invoke } = await resolver(false, "windows");
-    fonts.monoFontFamily("Inter");
+    fonts.monoFontFamily("Geist");
     fonts.monoFontFamily("JetBrains Mono");
     expect(fonts.uiFontFamily("User Font")).toBe('"User Font", var(--ui-platform-fonts, var(--ui-system-fonts))');
     expect(invoke).not.toHaveBeenCalled();

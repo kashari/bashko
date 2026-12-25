@@ -5,8 +5,6 @@ app_build_info                               always             desktop      bin
 app_cancel_quit                              always             desktop      bindings sync
 app_cli_install                              always             desktop      bindings async
 app_cli_uninstall                            always             desktop      bindings async
-app_icon_preview                             always             desktop      bindings async
-app_icon_set                                 always             desktop      bindings async
 app_info                                     always             desktop      bindings sync
 app_log_location                             always             desktop      bindings sync
 app_quit                                     always             desktop      bindings sync

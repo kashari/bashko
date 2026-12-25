@@ -11,7 +11,7 @@ import { projectFolderName, basename, useProject } from "@/platform/project";
 import { isUntitledUri, untitledTitle } from "@/platform/virtualDocs";
 import { useT } from "@/platform/i18n";
 import { ProgressBar } from "@/ui";
-import { useAppIcon } from "@/platform/appIcon";
+import logo from "@/assets/openidea-logo.svg";
 import { useDistractionFree } from "./distractionFree";
 import { useFormFactor } from "@/platform/formFactor";
 import { MobileShell } from "./mobile/MobileShell";
@@ -63,7 +63,6 @@ function LightEditFrame({ title }: { title?: string }) {
 }
 
 function ProjectOpening({ path }: { path: string }) {
-  const logo = useAppIcon();
   const t = useT();
   const label = t("app.project.opening", { name: projectFolderName(path) });
   return (

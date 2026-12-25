@@ -194,5 +194,3 @@ describe("Git revision URIs", () => {
     expect(gitRevisionOf("jdt://contents/x.jar/a/B.class")).toBeNull();
   });
 });
-
-describe("C# virtual URIs and .NET dependency matching", () => {});

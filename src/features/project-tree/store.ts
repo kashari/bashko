@@ -63,7 +63,6 @@ import {
 import { ancestorsWithin, insideAnyOf, isInside, isSameOrInside, nameOf, parentOf, type PackageKind } from "./paths";
 
 export interface ViewOptions extends TreeOptions {
-  showUnityMetaWarnings: boolean;
   /** Select the active editor's file in the tree (IDEA: Always Select Opened File). */
   autoscrollFromSource: boolean;
   /** Open the selected file on single click or keyboard navigation (IDEA: Open Files with Single Click). */
@@ -80,13 +79,10 @@ export interface ViewOptions extends TreeOptions {
   showScratches: boolean;
   /** Rows wider than the pane scroll sideways; off clips long names (VS Code's horizontal scrolling). */
   horizontalScroll: boolean;
-  /** The Solution pane lists what its projects leave out (`bin`, `obj`), as Rider's Show All Files. */
-  showAllFiles: boolean;
 }
 
 const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   ...DEFAULT_TREE_OPTIONS,
-  showUnityMetaWarnings: true,
   autoscrollFromSource: false,
   singleClickOpen: false,
   singleClickExpand: false,
@@ -95,7 +91,6 @@ const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   showFileDetails: false,
   showScratches: true,
   horizontalScroll: true,
-  showAllFiles: false,
 };
 
 function storedOptions(): ViewOptions {

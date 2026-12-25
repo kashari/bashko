@@ -4,14 +4,10 @@ import { useProject } from "@/platform/project";
 import { EmptyState, Toast, T } from "@/ui";
 import {
   balloonTimeout,
-  canSuppress,
-  canSuppressInProject,
   clearNotifications,
   dismissBalloon,
   markAllNotificationsRead,
   removeNotification,
-  suppressKey,
-  suppressKeyInProject,
   useNotifications,
   type IdeNotification,
 } from "./notificationStore";
@@ -43,31 +39,14 @@ function useWindowActive(): boolean {
   );
 }
 
-const DONT_SHOW_AGAIN = "Don't Show Again";
-
-const DONT_SHOW_AGAIN_IN_PROJECT = "Don't Show Again for This Project";
-
-/**
- * The notification's own actions, then Don't Show Again and Don't Show Again for
- * This Project, muting this notification only (IDEA).
- */
-export function notificationActions(n: IdeNotification, wrap: (run: () => void) => () => void = (r) => r) {
-  const own = n.actions ?? [];
-  if (!canSuppress(n)) return own;
-  const everywhere = { label: DONT_SHOW_AGAIN, run: wrap(() => void suppressKey(n).catch(() => {})) };
-  if (!canSuppressInProject(n)) return [...own, everywhere];
-  return [...own, everywhere, { label: DONT_SHOW_AGAIN_IN_PROJECT, run: wrap(() => suppressKeyInProject(n)) }];
-}
-
 /** Title and action labels in the UI language; a plugin's own text stays as written. */
 function useShownText() {
   const txt = useTxTemplate();
   return (n: IdeNotification) => {
     const given = (s: string) => (n.verbatim ? s : txt(s));
-    const own = n.actions?.length ?? 0;
     return {
       title: given(n.title),
-      actions: notificationActions(n).map((a, i) => ({ ...a, label: i < own ? given(a.label) : txt(a.label) })),
+      actions: (n.actions ?? []).map((a) => ({ ...a, label: given(a.label) })),
     };
   };
 }

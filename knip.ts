@@ -18,11 +18,7 @@ const config: KnipConfig = {
   // Referenced from src/styles/fonts.css by @font-face url(), which the CSS compiler below
   // does not see.
   ignoreBinaries: ["rustfmt"],
-  ignoreDependencies: [
-    "@fontsource-variable/geist",
-    "@fontsource-variable/inter",
-    "@fontsource-variable/jetbrains-mono",
-  ],
+  ignoreDependencies: ["@fontsource-variable/geist", "@fontsource-variable/jetbrains-mono"],
   compilers: {
     // Fonts come in through `@import` in global.css; class references come through CSS Modules `composes`.
     css: (text: string) =>

@@ -1428,14 +1428,3 @@ describe("a Branch filter entry the Log fails to resolve", () => {
     localStorage.removeItem(key);
   });
 });
-
-describe("the Log of a Subversion root", () => {
-  // An icon's drawing, to tell which icon a row shows.
-  const lines = [b("trunk", { current: true }), b("branches/humidity-alerts"), b("tags/v1.0")];
-
-  beforeEach(() => {
-    repoData.tags["/p"] = [];
-    useVcs.setState({ roots: ["/p"], branches: lines });
-  });
-  afterEach(() => useVcs.setState({ roots: [] }));
-});

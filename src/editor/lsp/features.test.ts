@@ -145,8 +145,6 @@ describe("dedupeLocations", () => {
   });
 });
 
-describe("lineErrorsAwayFromCaret", () => {});
-
 describe("usagesStatusText", () => {
   it("reads like IDEA's status bar message", () => {
     expect(usagesStatusText(1, "'x'", "⇧⌘F7")).toBe(
@@ -169,5 +167,3 @@ describe("declarationSummary", () => {
     expect(declarationSummary({ kind: "markdown", value: "  " })).toBeNull();
   });
 });
-
-describe("definitionSpan", () => {});

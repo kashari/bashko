@@ -362,9 +362,6 @@ pub struct NotificationSettings {
     pub system_notifications: bool,
     /// Group id → display; groups not listed use their default.
     pub groups: BTreeMap<String, NotificationGroupSettings>,
-    /// Notifications muted via "Don't Show Again" (Settings › Notifications).
-    #[serde(default)]
-    pub muted: Vec<MutedNotification>,
 }
 
 fn default_true() -> bool {
@@ -373,18 +370,8 @@ fn default_true() -> bool {
 
 impl Default for NotificationSettings {
     fn default() -> Self {
-        Self { balloons: true, sound: false, system_notifications: true, groups: BTreeMap::new(), muted: Vec::new() }
+        Self { balloons: true, sound: false, system_notifications: true, groups: BTreeMap::new() }
     }
-}
-
-/// A notification muted with "Don't Show Again": matched by `id` (its key, else its title), listed
-/// by `title` (a catalog key unless `verbatim`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type)]
-#[serde(default, rename_all = "camelCase")]
-pub struct MutedNotification {
-    pub id: String,
-    pub title: String,
-    pub verbatim: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
@@ -507,34 +494,8 @@ pub struct AppearanceSettings {
     pub status_bar_widgets: BTreeMap<String, bool>,
     /// Customize Main Toolbar; `None` = the default toolbar.
     pub main_toolbar: Option<MainToolbarSettings>,
-    /// Appearance › Background Image: an image shown through the IDE window.
-    pub background_image: BackgroundImageSettings,
-    /// Translucent, blurred surfaces over the background image. `None` follows the
-    /// selected theme: its `glass` defaults, or off.
-    pub glass: Option<GlassSettings>,
     /// Appearance › Presentation Assistant: the name and shortcut of each action run.
     pub presentation_assistant: PresentationAssistantSettings,
-}
-
-/// Appearance › Glass: translucent, blurred surfaces that let the background image show.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(default, rename_all = "camelCase")]
-pub struct GlassSettings {
-    pub enabled: bool,
-    /// Percent, 0–100: how opaque the workbench surfaces stay (100 is opaque).
-    pub ui_solidity: u8,
-    /// Percent, 0–100: how opaque menus, popups and dialogs stay.
-    pub popup_solidity: u8,
-    /// Blur radius in pixels, 0–40.
-    pub blur: u8,
-    /// Percent, 100–300.
-    pub saturation: u16,
-}
-
-impl Default for GlassSettings {
-    fn default() -> Self {
-        Self { enabled: false, ui_solidity: 30, popup_solidity: 50, blur: 24, saturation: 180 }
-    }
 }
 
 /// Appearance › Presentation Assistant: shows the name and shortcut of each action the user runs.
@@ -561,26 +522,6 @@ impl Default for PresentationAssistantSettings {
             position: "bottom".into(),
             alternate_keymap: false,
         }
-    }
-}
-
-/// Appearance › Background Image. An empty `path` shows no image.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(default, rename_all = "camelCase")]
-pub struct BackgroundImageSettings {
-    pub path: String,
-    /// Percent, 0–100.
-    pub opacity: u8,
-    /// `scale` (cover the window) | `plain` (original size) | `tile`.
-    pub fill: String,
-    /// Where the image is anchored: `center`, `top-left`, `top`, `top-right`, `left`, `right`,
-    /// `bottom-left`, `bottom`, `bottom-right`.
-    pub anchor: String,
-}
-
-impl Default for BackgroundImageSettings {
-    fn default() -> Self {
-        Self { path: String::new(), opacity: 15, fill: "scale".into(), anchor: "center".into() }
     }
 }
 
@@ -638,7 +579,7 @@ impl Default for AppearanceSettings {
             file_icon_theme_options: BTreeMap::new(),
             zoom: 100,
             use_custom_font: false,
-            ui_font_family: "Inter".into(),
+            ui_font_family: "Geist".into(),
             ui_font_fallback: String::new(),
             contrast_scrollbars: false,
             red_green_vision: false,
@@ -676,8 +617,6 @@ impl Default for AppearanceSettings {
             navigation_bar: NavigationBarPosition::StatusBar,
             status_bar_widgets: BTreeMap::new(),
             main_toolbar: None,
-            background_image: BackgroundImageSettings::default(),
-            glass: None,
             presentation_assistant: PresentationAssistantSettings::default(),
         }
     }
@@ -710,7 +649,6 @@ pub struct EditorSettings {
     pub show_whitespace: bool,
     pub inlay_hints: bool,
     pub sticky_scroll: bool,
-    pub format_on_save: bool,
     /// Editor colour scheme id; `theme-default` follows the IDE theme.
     pub color_scheme: String,
     /// Imported editor schemes, stored in user settings.
@@ -786,7 +724,6 @@ impl Default for EditorSettings {
             show_whitespace: false,
             inlay_hints: true,
             sticky_scroll: true,
-            format_on_save: false,
             color_scheme: "theme-default".into(),
             color_overrides: BTreeMap::new(),
             custom_schemes: BTreeMap::new(),

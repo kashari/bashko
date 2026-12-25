@@ -45,6 +45,7 @@ const { useProject } = await import("@/platform/project");
 const { usePlatform } = await import("@/platform/platformInfo");
 
 beforeEach(() => {
+  localStorage.clear();
   notes = [];
   localStorage.clear();
   systemProbeHotkeys.mockReset().mockResolvedValue(ok([]));
@@ -102,7 +103,6 @@ describe("maybeWarnSystemHotkeys", () => {
       group: SYSTEM_HOTKEY_GROUP,
       title: "Some shortcuts are already used by another app",
     });
-    expect(notes[0]).not.toHaveProperty("suppressGroupAction");
     expect(String(notes[0]!.body)).toContain("Alt+Shift+R");
     expect(notes[0]!.actions?.map((a) => a.label)).toEqual(["Open Keymap"]);
 
@@ -113,7 +113,7 @@ describe("maybeWarnSystemHotkeys", () => {
     expect(systemProbeHotkeys).toHaveBeenCalledTimes(1);
   });
 
-  it("doesn't probe once Don't Show Again turned its group off", async () => {
+  it("doesn't probe while its group shows no popup", async () => {
     useKeymap.setState({ overrides: { "t.probe": ["Alt+Shift+R"] } });
     systemProbeHotkeys.mockResolvedValue(ok(["Alt+Shift+R"]));
     const settings = useProject.getState().settings;
@@ -129,22 +129,20 @@ describe("maybeWarnSystemHotkeys", () => {
     }
   });
 
-  it("doesn't probe once Don't Show Again muted its notification", async () => {
+  it("warns again after a restart only when other shortcuts are grabbed", async () => {
     useKeymap.setState({ overrides: { "t.probe": ["Alt+Shift+R"] } });
-    systemProbeHotkeys.mockResolvedValue(ok(["Alt+Shift+R"]));
-    const settings = useProject.getState().settings;
-    useProject.setState({
-      settings: {
-        ...settings,
-        notifications: { muted: [{ id: SYSTEM_HOTKEY_KEY, title: "Some shortcuts are already used by another app" }] },
-      },
-    } as never);
-    try {
+    for (const [grabbed, warnings] of [
+      [["Alt+Shift+R"], 1],
+      [["Alt+Shift+R"], 1],
+      [["Alt+Shift+R", "Alt+Z"], 2],
+      [[], 2],
+      [["Alt+Shift+R"], 3],
+    ] as const) {
+      _resetSystemHotkeyProbeForTests();
+      systemProbeHotkeys.mockResolvedValue(ok([...grabbed]));
+      // oxlint-disable-next-line no-await-in-loop -- one start after another
       await maybeWarnSystemHotkeys();
-      expect(systemProbeHotkeys).not.toHaveBeenCalled();
-      expect(notes).toEqual([]);
-    } finally {
-      useProject.setState({ settings } as never);
+      expect(notes).toHaveLength(warnings);
     }
   });
 

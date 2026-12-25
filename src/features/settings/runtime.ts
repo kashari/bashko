@@ -13,11 +13,8 @@ import { installMonoStack } from "@/platform/fonts";
 import { isTauri, onIdeEvent } from "@/platform/ipc";
 import { applyKeymapSettings } from "@/platform/keymap";
 import { loadSettings, useProject } from "@/platform/project";
-import { useContributedThemes } from "@/platform/themes";
-import { useThemeOverride } from "@/workbench/theme";
 import {
   applyAppearanceOptions,
-  applyThemeAppearance,
   applyLigatures,
   installAltDragGuard,
   installIconFont,
@@ -64,12 +61,6 @@ export function trackRuntimeSettings(opts: { probeSystemHotkeys?: boolean } = {}
   let reload: ReturnType<typeof setTimeout> | undefined;
   const unsubs = [
     useProject.subscribe((s) => run(s.settings)),
-    // A theme's glass and image apply while the user keeps them: follow the theme in effect and its plugin.
-    ...[useContributedThemes, useThemeOverride].map((store) =>
-      store.subscribe(() => {
-        if (useProject.getState().settings) applyThemeAppearance(current());
-      }),
-    ),
     // One Apply writes several keys: re-read once.
     onIdeEvent("settingsChanged", () => {
       clearTimeout(reload);

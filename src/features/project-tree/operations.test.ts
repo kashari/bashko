@@ -12,7 +12,6 @@ import {
   transfer,
 } from "./operations";
 import { closeFileRefactorDialog, pendingFileRefactorDialog } from "./FileRefactorDialogs";
-import { usePlatform } from "@/platform/platformInfo";
 import { provideEditorService, provideNotificationService, type EditorService } from "@/workbench/contributions";
 import { getAction } from "@/platform/actions";
 import { getContext } from "@/platform/context";
@@ -43,15 +42,6 @@ vi.mock("@/platform/projectRoots", async (original) => ({
 let fs: MemoryFs;
 const notify = vi.fn();
 
-describe("file names follow the execution host", () => {
-  const platform = usePlatform.getState();
-  afterEach(() => {
-    usePlatform.setState(platform);
-    setProjectFsForTests(null);
-    initProjectTree(null);
-  });
-});
-
 const node = (path: string, dir = false): ProjectNode => ({
   key: path,
   path,
@@ -79,29 +69,6 @@ describe("selectionAfterDelete", () => {
 
   it("returns null when nothing visible was deleted", () => {
     expect(selectionAfterDelete(rows, ["/elsewhere"])).toBeNull();
-  });
-});
-
-describe("Unity asset selections", () => {
-  beforeEach(async () => {
-    fs = new MemoryFs(
-      {
-        "/p/Assets/Player.cs": "code",
-        "/p/Assets/Player.cs.meta": "metadata",
-        "/p/Assets/Player copy.cs.meta": "orphan",
-      },
-      "/p",
-    );
-    setProjectFsForTests(fs, "/p");
-    initProjectTree("/p", "Game", null);
-    provideNotificationService({ notify });
-    notify.mockClear();
-    await loadDir("/p/Assets");
-  });
-
-  afterEach(() => {
-    setProjectFsForTests(null);
-    initProjectTree(null);
   });
 });
 

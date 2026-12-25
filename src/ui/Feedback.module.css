@@ -233,7 +233,7 @@
   border: 0;
   border-radius: var(--radius-selection);
   background: transparent;
-  --toast-badge-ring: var(--background-image-surface, var(--bg-island));
+  --toast-badge-ring: var(--surface, var(--bg-island));
   box-shadow: none;
 }
 .toastHistory:hover,

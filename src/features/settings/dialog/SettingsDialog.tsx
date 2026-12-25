@@ -88,16 +88,9 @@ function firstPage(nodes: readonly PageNode[]): string | null {
 }
 
 const GROUP_DESCRIPTIONS: Record<string, string> = {
-  "Appearance & Behavior":
-    "Customize IDE appearance and behavior: change themes and font size, configure system settings and notifications.",
-  Editor: "Configure code editing: completion, folding, tabs, fonts, colors, code style and inspections.",
-  "Build, Execution, Deployment": "Configure build tools, run configurations, debugger and deployment.",
-  "Languages & Frameworks": "Configure language servers, interpreters, SDKs and framework support.",
-  Python: "Configure the project interpreter and its packages, every interpreter the IDE knows, and Ruff.",
-  Agents: "Install coding agents and configure how they launch, chat and connect to the IDE.",
-  MCP: "Configure external MCP servers for agents and Bashko's built-in IDE MCP server.",
-  Tools: "Configure external tools, terminal, database and other integrations.",
-  "Version Control": "Configure the settings related to version control used in your project",
+  "Appearance & Behavior": "Themes, fonts, layout and which projects you trust.",
+  Editor: "Editing, fonts, colors and Vim.",
+  "Version Control": "Commit, log, Git and GitHub.",
 };
 
 function GroupPage({ node }: { node: PageNode }) {

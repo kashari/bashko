@@ -546,10 +546,6 @@ it("offers Git in workspace members outside the workspace folder", () => {
   }
 });
 
-describe("modules outside the project folder", () => {
-  afterEach(() => {});
-});
-
 it("does not offer removal on the attached primary", () => {
   useProject.setState({
     project: {

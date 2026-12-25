@@ -173,7 +173,7 @@ export function FontPicker({
                 {tx(
                   defaultFamily && font.name.toLocaleLowerCase() === defaultFamily.toLocaleLowerCase()
                     ? "Default"
-                    : font.name === "JetBrains Mono" || font.name === "Inter"
+                    : font.name === "JetBrains Mono" || font.name === "Geist"
                       ? "Bundled"
                       : font.monospaced
                         ? "Monospaced"

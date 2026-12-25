@@ -16,13 +16,6 @@ export const commands = {
 	appCliInstall: () => typedError<CliInstallation, IdeError>(__TAURI_INVOKE("app_cli_install")),
 	/**  Removes the installed `bashko` command; returns the links removed. */
 	appCliUninstall: () => typedError<IpcPath[], IdeError>(__TAURI_INVOKE("app_cli_uninstall")),
-	/**  The custom app icon as a base64 PNG; `None` while the installed icon is used. */
-	appIconPreview: () => __TAURI_INVOKE<string | null>("app_icon_preview"),
-	/**
-	 *  Changes the icon of the running app to `images`, base64 PNGs of 16, 20, 24, 32, 40, 48, 64, 128,
-	 *  256, 512 and 1024 px; `None` goes back to the installed icon.
-	 */
-	appIconSet: (images: string[] | null) => typedError<null, IdeError>(__TAURI_INVOKE("app_icon_set", { images })),
 	appInfo: () => __TAURI_INVOKE<AppInfo>("app_info"),
 	appLogLocation: () => typedError<LogLocation, IdeError>(__TAURI_INVOKE("app_log_location")),
 	/**  Quits: closes every window in parallel, each of which runs its own unsaved-changes check. */
@@ -1172,13 +1165,6 @@ export type AppearanceSettings_Deserialize = {
 	statusBarWidgets?: { [key in string]: boolean },
 	/**  Customize Main Toolbar; `None` = the default toolbar. */
 	mainToolbar?: MainToolbarSettings | null,
-	/**  Appearance › Background Image: an image shown through the IDE window. */
-	backgroundImage?: BackgroundImageSettings,
-	/**
-	 *  Translucent, blurred surfaces over the background image. `None` follows the
-	 *  selected theme: its `glass` defaults, or off.
-	 */
-	glass?: GlassSettings | null,
 	/**  Appearance › Presentation Assistant: the name and shortcut of each action run. */
 	presentationAssistant?: PresentationAssistantSettings,
 };
@@ -1273,13 +1259,6 @@ export type AppearanceSettings_Serialize = {
 	statusBarWidgets: { [key in string]: boolean },
 	/**  Customize Main Toolbar; `None` = the default toolbar. */
 	mainToolbar: MainToolbarSettings | null,
-	/**  Appearance › Background Image: an image shown through the IDE window. */
-	backgroundImage: BackgroundImageSettings,
-	/**
-	 *  Translucent, blurred surfaces over the background image. `None` follows the
-	 *  selected theme: its `glass` defaults, or off.
-	 */
-	glass: GlassSettings | null,
 	/**  Appearance › Presentation Assistant: the name and shortcut of each action run. */
 	presentationAssistant: PresentationAssistantSettings,
 };
@@ -1321,20 +1300,6 @@ export type AutoImportSettings = {
 	addUnambiguous?: boolean,
 	optimizeOnTheFly?: boolean,
 	importsOnPaste?: ImportsOnPaste,
-};
-
-/**  Appearance › Background Image. An empty `path` shows no image. */
-export type BackgroundImageSettings = {
-	path?: string,
-	/**  Percent, 0–100. */
-	opacity?: number,
-	/**  `scale` (cover the window) | `plain` (original size) | `tile`. */
-	fill?: string,
-	/**
-	 *  Where the image is anchored: `center`, `top-left`, `top`, `top-right`, `left`, `right`,
-	 *  `bottom-left`, `bottom`, `bottom-right`.
-	 */
-	anchor?: string,
 };
 
 export type BisectMark = "good" | "bad" | "skip";
@@ -1853,11 +1818,6 @@ export type CommitSettings = {
 	analyzeCode?: boolean,
 	postponeSlowChecks?: boolean,
 	checkTodo?: boolean,
-	reformat?: boolean,
-	optimizeImports?: boolean,
-	cleanup?: boolean,
-	/**  Apply Ruff's safe lint fixes before composing the commit, independently of formatting. */
-	fixOnCommit?: boolean,
 	blankLineAfterSubject?: boolean,
 	limitSubject?: boolean,
 	subjectLimit?: number,
@@ -2595,7 +2555,6 @@ export type EditorSettings_Deserialize = {
 	showWhitespace?: boolean,
 	inlayHints?: boolean,
 	stickyScroll?: boolean,
-	formatOnSave?: boolean,
 	/**  Editor colour scheme id; `theme-default` follows the IDE theme. */
 	colorScheme?: string,
 	/**  Imported editor schemes, stored in user settings. */
@@ -2666,7 +2625,6 @@ export type EditorSettings_Serialize = {
 	showWhitespace: boolean,
 	inlayHints: boolean,
 	stickyScroll: boolean,
-	formatOnSave: boolean,
 	/**  Editor colour scheme id; `theme-default` follows the IDE theme. */
 	colorScheme: string,
 	/**  Imported editor schemes, stored in user settings. */
@@ -3382,19 +3340,6 @@ export type GithubSettings = {
 	 *  Empty means automatic (`gh`'s own active account, with no `GH_TOKEN` injected).
 	 */
 	account?: string,
-};
-
-/**  Appearance › Glass: translucent, blurred surfaces that let the background image show. */
-export type GlassSettings = {
-	enabled?: boolean,
-	/**  Percent, 0–100: how opaque the workbench surfaces stay (100 is opaque). */
-	uiSolidity?: number,
-	/**  Percent, 0–100: how opaque menus, popups and dialogs stay. */
-	popupSolidity?: number,
-	/**  Blur radius in pixels, 0–40. */
-	blur?: number,
-	/**  Percent, 100–300. */
-	saturation?: number,
 };
 
 export type GotoKind = "definition" | "declaration" | "typeDefinition";
@@ -4497,16 +4442,6 @@ export type MergeVersions = {
 };
 
 /**
- *  A notification muted with "Don't Show Again": matched by `id` (its key, else its title), listed
- *  by `title` (a catalog key unless `verbatim`).
- */
-export type MutedNotification = {
-	id?: string,
-	title?: string,
-	verbatim?: boolean,
-};
-
-/**
  *  A named set of files: `file:src//*.ts && !file:*.test.ts` (project-relative path patterns
  *  joined with `||`, `&&`, `!` and parentheses).
  */
@@ -4567,8 +4502,6 @@ export type NotificationSettings = {
 	systemNotifications?: boolean,
 	/**  Group id → display; groups not listed use their default. */
 	groups?: { [key in string]: NotificationGroupSettings },
-	/**  Notifications muted via "Don't Show Again" (Settings › Notifications). */
-	muted?: MutedNotification[],
 };
 
 export type NotifyLevel = "info" | "warning" | "error";

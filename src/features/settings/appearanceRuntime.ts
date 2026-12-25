@@ -3,7 +3,7 @@
  * other feature owns: root attributes read by tokens / global CSS (compact
  * mode, contrast scrollbars, red-green palette, antialiasing, menu icons…),
  * the UI font, IDE zoom (+ ⌃⌥= / ⌃⌥- / ⌃⌥0 actions), "Drag-and-drop with Alt
- * pressed only", "Save files if the IDE is idle" and the background image.
+ * pressed only" and "Save files if the IDE is idle".
  */
 import { executeAction, type Action } from "@/platform/actions";
 import { editorPrefs } from "@/platform/editorSettings";
@@ -17,7 +17,6 @@ import { setCompactMode } from "@/ui/density";
 import { setTreeStickyScroll } from "@/ui/treeStickyScroll";
 import { ZOOM_LIMITS } from "@/platform/zoom";
 import { DEFAULT_SETTINGS, validateSettings, type ValidSettings } from "./model/schema";
-import { effectiveGlass, type BackgroundImageValid, type GlassSettingsValid } from "./model/behaviorSchema";
 
 const FONT_VARS = [
   ["--fs-ui", 0],
@@ -33,32 +32,7 @@ function flag(root: HTMLElement, name: string, on: boolean, value = "") {
 /** The per-level indent `ui/Tree` reads when "Use smaller indents in trees" is on (IDEA parity). */
 export const SMALL_TREE_INDENT = "12px";
 
-const GLASS_VARS = ["--glass-ui-solidity", "--glass-popup-solidity", "--glass-blur", "--glass-saturation"] as const;
-
-/** Appearance › Glass: sets the glass variables, or clears them when glass is off. Never touches
- *  the background image variables. */
-export function applyGlassAppearance(glass: GlassSettingsValid, root: HTMLElement = document.documentElement): void {
-  if (!glass.enabled) {
-    delete root.dataset.glass;
-    for (const name of GLASS_VARS) root.style.removeProperty(name);
-    return;
-  }
-  root.dataset.glass = "";
-  root.style.setProperty("--glass-ui-solidity", String(glass.uiSolidity / 100));
-  root.style.setProperty("--glass-popup-solidity", String(glass.popupSolidity / 100));
-  root.style.setProperty("--glass-blur", `${glass.blur}px`);
-  root.style.setProperty("--glass-saturation", `${glass.saturation}%`);
-}
-
-/** The background image and glass in effect: the user's, or the selected theme's. Glass needs an image. */
-export function applyThemeAppearance(s: ValidSettings, root: HTMLElement = document.documentElement): void {
-  const image = s.appearance.backgroundImage;
-  applyBackgroundImage(image, root);
-  const glass = effectiveGlass(s.appearance.glass);
-  applyGlassAppearance({ ...glass, enabled: glass.enabled && !!image.path }, root);
-}
-
-/** Root attributes and CSS variables for the Appearance options; `theme` is the selected theme's. */
+/** Root attributes and CSS variables for the Appearance options. */
 export function applyAppearanceOptions(s: ValidSettings, root: HTMLElement = document.documentElement): void {
   const a = s.appearance;
   // "Use custom font": family + size; otherwise the theme's.
@@ -97,74 +71,6 @@ export function applyAppearanceOptions(s: ValidSettings, root: HTMLElement = doc
   root.dataset.aaEditor = a.editorAntialiasing;
   applyZoom(a.zoom, root);
   applySmoothScrolling(a.smoothScrolling);
-  applyThemeAppearance(s, root);
-}
-
-// ---------------------------------------------------------------------------
-// Background image (IDEA: Appearance › Background Image): editor and tool window
-// surfaces use these variables to paint the image beneath their content.
-
-const FILLS = {
-  scale: { size: "cover", repeat: "no-repeat" },
-  plain: { size: "auto", repeat: "no-repeat" },
-  tile: { size: "auto", repeat: "repeat" },
-} as const;
-
-const BG_VARS = ["--background-image", "--background-image-opacity", "--background-image-size"] as const;
-const BG_LAYOUT_VARS = ["--background-image-repeat", "--background-image-position"] as const;
-
-let bgPath = "";
-let bgLoad = 0;
-let bgObjectUrl: string | null = null;
-
-/**
- * A `blob:` URL for the image in `dataUrl`. Chromium (WebView2) drops a custom property value
- * over 2 MiB, so a data URL in `--background-image` fails silently for images over ~1.5 MiB.
- */
-export function blobUrlOf(dataUrl: string): string {
-  const comma = dataUrl.indexOf(",");
-  const header = dataUrl.slice(5, comma);
-  const type = header.split(";")[0] ?? "";
-  const body = dataUrl.slice(comma + 1);
-  const bytes = header.endsWith(";base64")
-    ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0))
-    : new TextEncoder().encode(decodeURIComponent(body));
-  return URL.createObjectURL(new Blob([bytes], { type }));
-}
-
-function setBackgroundUrl(root: HTMLElement, url: string | null) {
-  if (bgObjectUrl) URL.revokeObjectURL(bgObjectUrl);
-  bgObjectUrl = url;
-  if (url) root.style.setProperty("--background-image", `url("${url}")`);
-  else root.style.removeProperty("--background-image");
-}
-
-export function applyBackgroundImage(bg: BackgroundImageValid, root: HTMLElement = document.documentElement): void {
-  if (!bg.path || bg.opacity === 0) {
-    bgPath = "";
-    bgLoad++;
-    for (const name of [...BG_VARS, ...BG_LAYOUT_VARS]) root.style.removeProperty(name);
-    delete root.dataset.backgroundImageScope;
-    setBackgroundUrl(root, null);
-    return;
-  }
-  root.dataset.backgroundImageScope = bg.scope;
-  const fill = FILLS[bg.fill];
-  root.style.setProperty("--background-image-opacity", String(bg.opacity / 100));
-  root.style.setProperty("--background-image-size", fill.size);
-  root.style.setProperty("--background-image-repeat", fill.repeat);
-  root.style.setProperty("--background-image-position", bg.anchor.replace("-", " "));
-  if (bg.path === bgPath) return;
-  bgPath = bg.path;
-  const load = ++bgLoad;
-  setBackgroundUrl(root, null);
-  call(commands.fsReadImage(bg.path))
-    .then((url) => {
-      if (load === bgLoad) setBackgroundUrl(root, blobUrlOf(url));
-    })
-    .catch((e) => {
-      if (load === bgLoad) console.warn("cannot load the background image", e);
-    });
 }
 
 /** Editor › Font › "Enable ligatures" also covers mono text outside the editor (Find results, Usages…). */

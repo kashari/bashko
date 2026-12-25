@@ -21,7 +21,6 @@ function showWarning({ file, scope, invalid }: SettingsWarning) {
     level: "warning",
     key: `settings.invalid:${file}`,
     sticky: true,
-    suppressGroupAction: false,
     title: tx`Invalid settings in ${name}`,
     body: lines.join("\n"),
     actions: [{ label: tx("Open settings.toml"), run: () => openFileFromSettings(file, { focus: true }) }],

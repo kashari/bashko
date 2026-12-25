@@ -7,7 +7,6 @@ import type { Settings } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
 import { registerStatusItem, registerToolWindow } from "./contributions";
 import { clearNotifications, useNotifications } from "./notificationStore";
-import { notificationActions } from "./Notifications";
 import {
   DISTRACTION_FREE_ACTION,
   DISTRACTION_FREE_HINT_KEY,
@@ -167,13 +166,6 @@ describe("distraction free mode", () => {
       expect(hint()?.balloon).toBe(true);
     });
 
-    it("offers Don't Show Again once, scoped to its own notification group", () => {
-      setDistractionFree(true);
-      const labels = notificationActions(hint()!).map((a) => a.label);
-      expect(labels.filter((l) => l === "Don't Show Again")).toHaveLength(1);
-      expect(hint()!.group).toBe("distractionFree");
-    });
-
     it("stays off once its group shows no popup", () => {
       const settings = useProject.getState().settings;
       useProject.setState({
@@ -182,22 +174,6 @@ describe("distraction free mode", () => {
       try {
         setDistractionFree(true);
         expect(hint()?.balloon ?? false).toBe(false);
-      } finally {
-        useProject.setState({ settings });
-      }
-    });
-
-    it("stays off once its notification is muted", () => {
-      const settings = useProject.getState().settings;
-      useProject.setState({
-        settings: {
-          ...settings,
-          notifications: { muted: [{ id: DISTRACTION_FREE_HINT_KEY, title: "Distraction Free Mode" }] },
-        } as never,
-      });
-      try {
-        setDistractionFree(true);
-        expect(hint()).toBeUndefined();
       } finally {
         useProject.setState({ settings });
       }

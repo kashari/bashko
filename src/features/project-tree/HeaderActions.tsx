@@ -1,3 +1,4 @@
+import { executeAction } from "@/platform/actions";
 import { shortcutLabel } from "@/platform/keymap";
 import { IconButton, type MenuItem } from "@/ui";
 import { useProject } from "@/platform/project";
@@ -120,17 +121,12 @@ const BEHAVIOR_OPTIONS: Array<[ToggleOption, string]> = [
   ["autoscrollFromSource", "Always Select Opened File"],
 ];
 
-const META_WARNINGS: [ToggleOption, string] = ["showUnityMetaWarnings", "Show Missing Meta Warnings"];
-/** The Solution pane's header button (Rider): `bin`, `obj` and the rest its projects leave out. */
-const SHOW_ALL_FILES: [ToggleOption, string] = ["showAllFiles", "Show All Files"];
-
-export const OPTION_LABELS = [...APPEARANCE_OPTIONS, FOLDERS_FIRST, ...BEHAVIOR_OPTIONS, META_WARNINGS, SHOW_ALL_FILES];
+export const OPTION_LABELS = [...APPEARANCE_OPTIONS, FOLDERS_FIRST, ...BEHAVIOR_OPTIONS];
 
 /** Header controls of the Project tool window. */
 export function ProjectHeaderActions() {
   // IDEA hides Select Opened File while Always Select Opened File keeps the tree in sync.
   const alwaysSelect = useProjectTree((s) => s.options.autoscrollFromSource);
-  const hasSelection = useProjectTree(hasVisibleSelection);
   return (
     <>
       {!alwaysSelect && (
@@ -142,13 +138,6 @@ export function ProjectHeaderActions() {
           size="small"
         />
       )}
-      <IconButton
-        icon="expand-all"
-        action="project.expandSelected"
-        title="Expand Selected"
-        size="small"
-        disabled={!hasSelection}
-      />
       <IconButton icon="collapse-all" action="project.collapseAll" title="Collapse All" size="small" />
     </>
   );
@@ -165,6 +154,8 @@ export function useProjectHeaderMenu(): MenuItem[] {
   const options = useProjectTree((s) => s.options);
   const preview = useEditorPrefs().tabs.previewTab;
   const sticky = useTreeStickyScroll((state) => state.enabled);
+  const hasSelection = useProjectTree(hasVisibleSelection);
+  const expandSelected = () => void executeAction("project.expandSelected");
   const option = (key: ToggleOption, label: string): MenuItem => ({
     id: key,
     label,
@@ -172,6 +163,8 @@ export function useProjectHeaderMenu(): MenuItem[] {
     run: () => flipToggle(key),
   });
   return [
+    { id: "project.expandSelected", label: "Expand Selected", disabled: !hasSelection, run: expandSelected },
+    { kind: "separator" },
     {
       label: "Behavior",
       submenu: BEHAVIOR_OPTIONS.map(([key, label]) => option(key, label)),
@@ -179,8 +172,6 @@ export function useProjectHeaderMenu(): MenuItem[] {
     {
       label: "Appearance",
       submenu: [
-        ...[],
-        ...[],
         ...APPEARANCE_OPTIONS.map(([key, label]) => option(key, label)),
         { kind: "separator" },
         { id: "project.fileNesting", label: "File Nesting…", run: openFileNestingDialog },

@@ -13,6 +13,8 @@ const SETTINGS_PAGES = new Set([
   "editor.font",
   "editor.colorScheme",
   "editor.colorScheme.general",
+  "editor.colorScheme.language-defaults",
+  "editor.colorScheme.diff-and-merge",
   "editor.colorScheme.git",
   "editor.vim",
   "vcs",
@@ -24,6 +26,9 @@ const SETTINGS_PAGES = new Set([
 ]);
 
 const MENUS = new Set(["app", "file", "edit", "view", "navigate", "git", "window", "help"]);
+
+/** The panels of a project opened for the first time. The panel framework's own tests start with the project tree. */
+export const DEFAULT_PANELS = import.meta.env.MODE === "test" ? { left: "project" } : { left: "commit", bottom: "git" };
 
 // The panel framework's own tests register made-up panels.
 export const showsToolWindow = (id: string): boolean => import.meta.env.MODE === "test" || TOOL_WINDOWS.has(id);

@@ -36,18 +36,18 @@
   font-weight: 600;
   color: var(--fg-strong);
 }
-/* Selection stays blue and full-width even when the tree is not focused (IDEA settings tree). */
+/* Selection stays blue even when the tree is not focused (IDEA settings tree). */
 .tree [role="tree"] {
-  padding-inline: 0;
+  padding-inline: 6px;
 }
 .tree [role="treeitem"] {
   margin-inline: 0;
-  border-radius: 0;
+  border-radius: var(--radius-row);
 }
 .tree [data-tree-toggle] {
   /* The row padding is 0 (Tree.border sits in the inset, which this list drops). With the tree's
-     own 16px chevron (Tree.expandedIcon), labels sit at 30/46/62 like WebStorm's. */
-  margin-inline-start: 10px;
+     own 16px chevron (Tree.expandedIcon), labels sit at 30/46/62. */
+  margin-inline-start: 4px;
 }
 .tree [role="treeitem"][aria-selected="true"] {
   background: var(--bg-tree-selected);
@@ -268,16 +268,6 @@
   min-width: 0;
   background: var(--bg-dialog, var(--bg-elev));
   color: var(--fg);
-}
-/* Glass: the window frame stays the most transparent layer, like the workbench frame, and the
-   page body keeps a denser tint so text stays readable over the wallpaper. */
-:global(:root[data-glass]) .window {
-  background: var(--glass-frame-tint);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-}
-:global(:root[data-glass]) .windowBody {
-  background: transparent;
 }
 /* Linux: on Wayland GTK draws the frameless window's shadow (`decorate_csd` in
    windows.rs), but frameless X11 windows have none, so mark the edge in CSS. */

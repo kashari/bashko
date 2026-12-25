@@ -28,7 +28,7 @@ import { windowBackgroundHex } from "@/workbench/theme";
 import { WindowDialogFrame } from "@/workbench/WindowDialogFrame";
 import { openDialog } from "./dialogs";
 import { baseName, progressFraction } from "./model";
-import { useAppIcon } from "@/platform/appIcon";
+import logo from "@/assets/openidea-logo.svg";
 import styles from "./clone.module.css";
 
 const PARENT_KEY = "openidea.vcs.cloneParent";
@@ -244,7 +244,6 @@ interface FrameProps {
 }
 
 function Frame({ standalone, onCancel, buttons, children, sidebar }: FrameProps) {
-  const logo = useAppIcon();
   if (standalone)
     return (
       <WindowDialogFrame

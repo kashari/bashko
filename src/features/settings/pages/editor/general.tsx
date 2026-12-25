@@ -165,12 +165,6 @@ const GENERAL = editorPage({
           label: "Remove trailing blank lines at the end of saved files",
         },
         { t: "check", key: "files.ensureFinalNewline", label: "Ensure every saved file ends with a line break" },
-        {
-          t: "check",
-          key: `${P}.formatOnSave`,
-          label: "Reformat code on save",
-          hint: "Runs the language server's formatter before an explicit save (Actions on Save).",
-        },
       ],
     },
   ],

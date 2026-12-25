@@ -13,12 +13,12 @@ import { guessOs } from "./osInfo";
  */
 
 export const BUNDLED_MONO_FAMILY = "JetBrains Mono";
-export const BUNDLED_UI_FAMILY = "Inter";
+export const BUNDLED_UI_FAMILY = "Geist";
 const BUNDLED_FACES: ReadonlyMap<string, readonly string[]> = new Map([
   [BUNDLED_MONO_FAMILY.toLowerCase(), ['"JetBrains Mono"', '"JetBrains Mono Variable"']],
   ["jetbrains mono variable", ['"JetBrains Mono Variable"']],
-  ["inter variable", ['"Inter Variable"']],
-  [BUNDLED_UI_FAMILY.toLowerCase(), ['"Inter"', '"Inter Variable"']],
+  ["geist variable", ['"Geist Variable"']],
+  [BUNDLED_UI_FAMILY.toLowerCase(), ['"Geist"', '"Geist Variable"']],
 ]);
 const MONO_STACK_FALLBACK = '"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, Menlo, monospace';
 

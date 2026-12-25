@@ -2,9 +2,11 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-const css = readFileSync(new URL("./fonts.css", import.meta.url), "utf8");
+const css = ["./fonts.css", "./bashko.css"]
+  .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
+  .join("\n");
 
-it.each(["Inter Variable", "JetBrains Mono Variable"])("covers Vietnamese text in %s", (family) => {
+it.each(["Geist Variable", "JetBrains Mono Variable"])("covers Vietnamese text in %s", (family) => {
   const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)]
     .map((match) => match[1]!)
     .filter((face) => face.includes(`font-family: "${family}"`));

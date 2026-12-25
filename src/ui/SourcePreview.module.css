@@ -1,14 +1,13 @@
 /* The preview panes of tool windows (TODO, Find, Problems) show the background image like the editor (#10681). */
 .preview {
-  composes: surface from "../styles/BackgroundImage.module.css";
-  --background-image-surface: var(--bg-editor, var(--bg-app));
+  --surface: var(--bg-editor, var(--bg-app));
   /* offsetParent for the scroll-to-line math. */
   position: relative;
   flex: 1;
   min-height: 0;
   height: 100%;
   overflow: auto;
-  background-color: var(--background-image-surface);
+  background-color: var(--surface);
   font-family: var(--openidea-editor-font, var(--font-mono));
   font-weight: var(--fw-code);
   font-size: var(--openidea-editor-font-size, var(--fs-code));
@@ -24,7 +23,7 @@
   align-items: center;
   justify-content: center;
   /* A message, not code: the UI's colours, as before. */
-  --background-image-surface: var(--bg-app);
+  --surface: var(--bg-app);
   color: var(--fg-faint);
   font-family: var(--font-ui);
   font-size: var(--fs-ui);
@@ -44,8 +43,7 @@
   background: var(--bg-current-line);
 }
 .gutter {
-  composes: surface from "../styles/BackgroundImage.module.css";
-  --background-image-surface: var(--bg-editor-gutter, var(--bg-editor, var(--bg-app)));
+  --surface: var(--bg-editor-gutter, var(--bg-editor, var(--bg-app)));
   flex: none;
   position: sticky;
   left: 0;
@@ -53,7 +51,7 @@
   padding-right: var(--space-3);
   text-align: right;
   color: var(--fg-line-number, var(--fg-gutter));
-  background-color: var(--background-image-surface);
+  background-color: var(--surface);
   /* Copying the code leaves the line numbers out. */
   -webkit-user-select: none;
   user-select: none;

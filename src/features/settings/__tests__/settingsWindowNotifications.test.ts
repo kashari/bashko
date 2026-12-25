@@ -60,7 +60,6 @@ describe("settings window notifications", () => {
             key: undefined,
             icon: undefined,
             verbatim: true,
-            suppressGroupAction: undefined,
             time: expect.any(Number),
           },
         },

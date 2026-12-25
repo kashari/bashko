@@ -92,6 +92,11 @@
   --lane-8: #5b8f1f;
 }
 
+/* Only macOS writes shortcuts with symbols; elsewhere they are words, in the interface font. */
+:root:not([data-os="macos"]) {
+  --font-keys: var(--font-ui);
+}
+
 /* Geist reads light at 13px: a touch more weight, and digits of equal width in lists. */
 body {
   font-weight: 430;

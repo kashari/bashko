@@ -163,21 +163,3 @@ describe("Delete in the Project view without a Trash", () => {
     expect(mocks.notify).toHaveBeenCalledWith(expect.objectContaining({ title: "Some items could not be deleted" }));
   });
 });
-
-describe("Overwriting a file on import", () => {
-  let fs: NoTrashFs;
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    fs = new NoTrashFs({ "/p/local.txt": "client", "/p/target/local.txt": "old" }, "/p");
-    setProjectFsForTests(fs, "/p");
-    initProjectTree("/p", "proj");
-    await loadDir("/p");
-    await loadDir("/p/target");
-  });
-
-  afterEach(() => {
-    setProjectFsForTests(null);
-    initProjectTree(null);
-  });
-});

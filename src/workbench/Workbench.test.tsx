@@ -8,10 +8,9 @@ import { registerStatusItem, registerToolWindow, type StatusItemContribution } f
 import { orderStatusItems, StatusBar, TaskStatus } from "./StatusBar";
 import { orderTitleItems } from "./TitleBar";
 import { setTabColorOverride, tabColorVars } from "./tabColors";
-import { Balloons, NOTIFICATIONS_TOOL_WINDOW, notificationActions, NotificationsToolWindow } from "./Notifications";
+import { Balloons, NOTIFICATIONS_TOOL_WINDOW, NotificationsToolWindow } from "./Notifications";
 import {
   BALLOON_TIMEOUT,
-  canSuppress,
   clearNotifications,
   installNotifyEvents,
   STICKY_BALLOON_TIMEOUT,
@@ -531,59 +530,6 @@ describe("workbench shell", () => {
     } finally {
       unmount();
       useWindowGroup.setState({ tabs: [] });
-    }
-  });
-});
-
-describe("Don't Show Again", () => {
-  it("is followed by its project-only variant while a project is open", async () => {
-    const { useProject } = await import("@/platform/project");
-    const base = { id: 1, time: 0, read: false, balloon: true, sticky: false, logged: true, title: "x" } as const;
-    const own = [{ label: "Open", run: () => {} }];
-    useProject.setState({ project: { root: "/work/a", name: "a" } } as never);
-    try {
-      expect(notificationActions({ ...base, level: "info", group: "vcs", actions: own }).map((a) => a.label)).toEqual([
-        "Open",
-        "Don't Show Again",
-        "Don't Show Again for This Project",
-      ]);
-      expect(notificationActions({ ...base, level: "info", group: "updates" }).map((a) => a.label)).toEqual([
-        "Don't Show Again",
-      ]);
-    } finally {
-      useProject.setState({ project: null });
-    }
-  });
-
-  it("is not offered for a notification muted by Don't Show Again", async () => {
-    const { useProject } = await import("@/platform/project");
-    const base = {
-      id: 1,
-      time: 0,
-      read: false,
-      balloon: true,
-      sticky: false,
-      logged: true,
-      level: "info",
-      group: "distractionFree",
-      key: "distractionFree.hint",
-      title: "Distraction Free Mode",
-    } as const;
-    useProject.setState({
-      settings: { notifications: { muted: [{ id: "distractionFree.hint", title: "Distraction Free Mode" }] } },
-    } as never);
-    try {
-      expect(
-        canSuppress({
-          level: "info",
-          group: "distractionFree",
-          key: "distractionFree.hint",
-          title: "Distraction Free Mode",
-        }),
-      ).toBe(false);
-      expect(notificationActions(base)).toEqual([]);
-    } finally {
-      useProject.setState({ settings: null });
     }
   });
 });

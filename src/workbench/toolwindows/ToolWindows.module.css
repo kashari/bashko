@@ -133,14 +133,7 @@
   pointer-events: none;
 }
 .anchor {
-  composes: surface from "../../styles/BackgroundImage.module.css";
-  --background-image-surface: var(--bg-island);
-}
-/* The editor island is its own glass layer; panels docked beside it keep theirs. */
-:global(:root[data-glass]) .editorIsland {
-  background-color: var(--glass-ui-tint);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
+  --surface: var(--bg-island);
 }
 
 /*
@@ -613,8 +606,8 @@
 
 /* Settings › Appearance › "Different tool window background". */
 :global(:root[data-tool-window-bg="different"]) .anchor {
-  --background-image-surface: var(--bg-elev);
-  background-color: var(--background-image-surface);
+  --surface: var(--bg-elev);
+  background-color: var(--surface);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -627,9 +620,7 @@
   display: contents;
 }
 .detached {
-  composes: surface from "../../styles/BackgroundImage.module.css";
-  --workbench-background-image: var(--background-image);
-  --background-image-surface: var(--bg-island);
+  --surface: var(--bg-island);
   display: flex;
   height: 100vh;
   min-width: 0;

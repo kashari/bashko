@@ -31,12 +31,7 @@ const MNEMONICS: Record<string, string> = {
   edit: "E",
   view: "V",
   navigate: "N",
-  code: "C",
-  refactor: "R",
-  build: "B",
-  run: "U",
-  git: "S",
-  tools: "T",
+  git: "G",
   window: "W",
   help: "H",
 };

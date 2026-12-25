@@ -21,10 +21,9 @@ import {
 import { isPageSwipe } from "@/platform/pageSwipe";
 import { usePlatform } from "@/platform/platformInfo";
 import { notifications } from "@/workbench/contributions";
-import { isMuted, notificationPrefs } from "@/workbench/notificationStore";
+import { notificationPrefs } from "@/workbench/notificationStore";
 
 export const SYSTEM_HOTKEY_KEY = "keymap.systemHotkeys";
-/** Its own notification group: "Don't Show Again" turns off this warning only (Settings › Notifications). */
 export const SYSTEM_HOTKEY_GROUP = "systemHotkeys";
 
 /**
@@ -62,6 +61,9 @@ export function systemHotkeyCandidates(bindings: Array<[string, string]>): strin
   return [...out];
 }
 
+/** The grabbed shortcuts last warned about: the same ones are reported once, not on every start. */
+const WARNED_KEY = "bashko.grabbedHotkeys";
+
 let probed = false;
 
 /** Probes once per app session from the primary window (Windows desktop only) and warns about grabs. */
@@ -71,12 +73,14 @@ export async function maybeWarnSystemHotkeys(): Promise<void> {
   const label = windowLabel();
   if (label && label !== "main") return;
   if (notificationPrefs(SYSTEM_HOTKEY_GROUP).display === "none") return;
-  if (isMuted({ key: SYSTEM_HOTKEY_KEY, title: "Some shortcuts are already used by another app" })) return;
   probed = true;
   try {
     const candidates = systemHotkeyCandidates(effectiveBindings());
     if (!candidates.length) return;
     const grabbed = await call(commands.systemProbeHotkeys(candidates));
+    const known = [...grabbed].sort().join(" ");
+    if (known === (localStorage.getItem(WARNED_KEY) ?? "")) return;
+    localStorage.setItem(WARNED_KEY, known);
     if (!grabbed.length) return;
     const shortcuts = grabbed.map((b) => formatBinding(b)).join(", ");
     notifications().notify({

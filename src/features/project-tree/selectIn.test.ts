@@ -71,8 +71,6 @@ describe("Reveal in Finder for external libraries", () => {
   });
 });
 
-describe("Open in Terminal", () => {});
-
 describe("Select In (⌥F1)", () => {
   it.each([
     ["macos", "Finder", "Reveal in Finder"],

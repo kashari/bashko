@@ -19,48 +19,6 @@ function defaultAntialiasing(): Antialiasing {
 type OpenProjectIn = "ask" | "new" | "same" | "tab";
 export type NotificationDisplay = "balloon" | "sticky" | "none";
 export type NavigationBarPosition = "top" | "statusBar" | "hidden";
-export type BackgroundImageFill = "scale" | "plain" | "tile";
-const BACKGROUND_IMAGE_ANCHORS = [
-  "top-left",
-  "top",
-  "top-right",
-  "left",
-  "center",
-  "right",
-  "bottom-left",
-  "bottom",
-  "bottom-right",
-] as const;
-export type BackgroundImageAnchor = (typeof BACKGROUND_IMAGE_ANCHORS)[number];
-
-type BackgroundImageScope = "surfaces" | "window";
-
-/** Appearance › Background Image; an empty `path` shows no image. */
-export interface BackgroundImageValid {
-  path: string;
-  /** Percent, 0–100. */
-  opacity: number;
-  fill: BackgroundImageFill;
-  anchor: BackgroundImageAnchor;
-  scope: BackgroundImageScope;
-}
-
-/** Appearance › Glass. Solidity is percent; 100 is opaque. */
-export interface GlassSettingsValid {
-  enabled: boolean;
-  uiSolidity: number;
-  popupSolidity: number;
-  blur: number;
-  saturation: number;
-}
-
-export const DEFAULT_GLASS: GlassSettingsValid = {
-  enabled: false,
-  uiSolidity: 30,
-  popupSolidity: 50,
-  blur: 24,
-  saturation: 180,
-};
 type PresentationAssistantSize = "small" | "medium" | "large";
 const PRESENTATION_ASSISTANT_POSITIONS = [
   "top-left",
@@ -146,9 +104,6 @@ export interface AppearanceExtras {
   /** View › Appearance › Navigation Bar: the file path breadcrumbs, shown above
    * the editor, in the status bar, or not at all. */
   navigationBar: NavigationBarPosition;
-  backgroundImage: BackgroundImageValid;
-  /** `null` follows the selected theme (`effectiveGlass`). */
-  glass: GlassSettingsValid | null;
   presentationAssistant: PresentationAssistantValid;
 }
 
@@ -187,24 +142,6 @@ export interface NotificationsValid {
   /** Mirror balloon notifications to the OS when no OpenIDEA window is focused. */
   systemNotifications: boolean;
   groups: Record<string, NotificationGroupValid>;
-  muted: MutedNotificationValid[];
-}
-
-/** A notification muted with Don't Show Again: matched by `id`, listed by `title`. */
-interface MutedNotificationValid {
-  id: string;
-  title: string;
-  verbatim: boolean;
-}
-
-function validateMuted(raw: unknown): MutedNotificationValid[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((entry): MutedNotificationValid[] => {
-    if (!entry || typeof entry !== "object") return [];
-    const { id, title, verbatim } = entry as Record<string, unknown>;
-    if (typeof id !== "string" || !id.trim()) return [];
-    return [{ id, title: typeof title === "string" && title.trim() ? title : id, verbatim: verbatim === true }];
-  });
 }
 
 const IDLE_LIMITS = { min: 1, max: 3600 } as const;
@@ -224,7 +161,7 @@ export const DEFAULT_APPEARANCE_EXTRAS: AppearanceExtras = {
   fileIconThemeOptions: {},
   zoom: 100,
   useCustomFont: false,
-  uiFontFamily: "Inter",
+  uiFontFamily: "Geist",
   uiFontFallback: "",
   contrastScrollbars: false,
   redGreenVision: false,
@@ -260,8 +197,6 @@ export const DEFAULT_APPEARANCE_EXTRAS: AppearanceExtras = {
   showProjectTabs: true,
   showProjectWindowRail: false,
   navigationBar: "statusBar",
-  backgroundImage: { path: "", opacity: 15, fill: "scale", anchor: "center", scope: "surfaces" },
-  glass: null,
   presentationAssistant: {
     enabled: false,
     size: "medium",
@@ -291,7 +226,6 @@ export const DEFAULT_NOTIFICATIONS: NotificationsValid = {
   sound: false,
   systemNotifications: true,
   groups: {},
-  muted: [],
 };
 
 type Obj = Record<string, unknown>;
@@ -362,8 +296,6 @@ export function validateAppearanceExtras(raw: unknown): AppearanceExtras {
       if (!("navigationBar" in a) && typeof legacy === "boolean") return legacy ? "statusBar" : "hidden";
       return oneOf(a.navigationBar, NAV_BAR_POSITIONS, d.navigationBar);
     })(),
-    backgroundImage: validateBackgroundImage(a.backgroundImage),
-    glass: validateGlass(a.glass),
     presentationAssistant: validatePresentationAssistant(a.presentationAssistant),
   };
 }
@@ -377,36 +309,6 @@ function validatePresentationAssistant(raw: unknown): PresentationAssistantValid
     durationSeconds: int(p.durationSeconds, d.durationSeconds, PRESENTATION_ASSISTANT_DURATION),
     position: oneOf(p.position, PRESENTATION_ASSISTANT_POSITIONS, d.position),
     alternateKeymap: bool(p.alternateKeymap, d.alternateKeymap),
-  };
-}
-
-/** The glass in effect: the user's own, else off. */
-export function effectiveGlass(own: GlassSettingsValid | null): GlassSettingsValid {
-  return own ?? DEFAULT_GLASS;
-}
-
-function validateGlass(raw: unknown): GlassSettingsValid | null {
-  if (raw === null || typeof raw !== "object") return null;
-  const value = obj(raw);
-  const d = DEFAULT_GLASS;
-  return {
-    enabled: value.enabled === true,
-    uiSolidity: int(value.uiSolidity, d.uiSolidity, { min: 0, max: 100 }),
-    popupSolidity: int(value.popupSolidity, d.popupSolidity, { min: 0, max: 100 }),
-    blur: int(value.blur, d.blur, { min: 0, max: 40 }),
-    saturation: int(value.saturation, d.saturation, { min: 100, max: 300 }),
-  };
-}
-
-function validateBackgroundImage(raw: unknown): BackgroundImageValid {
-  const b = obj(raw);
-  const d = DEFAULT_APPEARANCE_EXTRAS.backgroundImage;
-  return {
-    path: typeof b.path === "string" ? b.path.trim() : d.path,
-    opacity: int(b.opacity, d.opacity, { min: 0, max: 100 }),
-    fill: oneOf(b.fill, ["scale", "plain", "tile"], d.fill),
-    anchor: oneOf(b.anchor, BACKGROUND_IMAGE_ANCHORS, d.anchor),
-    scope: oneOf(b.scope, ["surfaces", "window"] as const, d.scope),
   };
 }
 
@@ -449,6 +351,5 @@ export function validateNotifications(raw: unknown): NotificationsValid {
     sound: bool(n.sound, DEFAULT_NOTIFICATIONS.sound),
     systemNotifications: bool(n.systemNotifications, DEFAULT_NOTIFICATIONS.systemNotifications),
     groups,
-    muted: validateMuted(n.muted),
   };
 }
