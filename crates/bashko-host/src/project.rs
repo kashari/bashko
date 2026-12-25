@@ -300,7 +300,7 @@ impl Host {
         let internal_dirs = host_internal_dirs(&self.config_dir, &self.data_dir, &self.local_data_dir);
         let mut excludes = exclude_globs(&root, &settings.effective(), &detected_roots.read(), &member_excludes.read());
         excludes.extend(internal_exclude_globs(&root, &internal_dirs));
-        let extra_roots = content_roots(&settings.effective(), &root);
+        let extra_roots = content_roots(&settings.effective(), &root, trusted.load(Ordering::Acquire));
         mark("roots");
 
         // The project's own registry: File Types associations may be project-scoped.
@@ -513,7 +513,12 @@ impl Host {
                             let mut fresh_excludes = exclude_globs(&root, &effective, &fresh, &members);
                             fresh_excludes.extend(internal_excludes.iter().cloned());
                             index.set_scope(
-                                index_roots(&root, content_roots(&effective, &root), &effective, &members),
+                                index_roots(
+                                    &root,
+                                    content_roots(&effective, &root, trusted.load(Ordering::Acquire)),
+                                    &effective,
+                                    &members,
+                                ),
                                 fresh_excludes.clone(),
                             );
                             if let Some(watcher) = watcher_weak.get().and_then(std::sync::Weak::upgrade) {
@@ -1050,7 +1055,7 @@ fn scan_repositories(
     trusted: bool,
     retried: &AtomicBool,
 ) {
-    match discover_repositories(root, settings) {
+    match discover_repositories(root, settings, trusted) {
         Ok(found) => {
             // A Retry dropped repositories without updating the metadata watches.
             let retried = retried.swap(false, Ordering::AcqRel);
@@ -1073,13 +1078,13 @@ fn scan_repositories(
 /// The repository containing `root` and those nested below it or below a content root,
 /// with the project's Directory Mappings applied.
 /// The project-open scan and the watcher's rescan share these skip rules.
-fn discover_repositories(root: &Path, settings: &SettingsStore) -> IdeResult<Repos> {
+fn discover_repositories(root: &Path, settings: &SettingsStore, trusted: bool) -> IdeResult<Repos> {
     let settings = settings.effective();
     // Git integration off: the project has no repositories, so nothing runs git for it.
     if !settings.vcs.git.enabled {
         return Ok(Repos::default());
     }
-    let found = detect_repositories(root, &settings)?;
+    let found = detect_repositories(root, &settings, trusted)?;
     let mappings = &settings.vcs.mappings;
     if mappings.is_empty() {
         return Ok(found);
@@ -1088,9 +1093,9 @@ fn discover_repositories(root: &Path, settings: &SettingsStore) -> IdeResult<Rep
     Ok(found.mapped(&resolve(&mappings.excluded), &resolve(&mappings.added), root))
 }
 
-fn detect_repositories(root: &Path, settings: &ide_core::settings::Settings) -> IdeResult<Repos> {
+fn detect_repositories(root: &Path, settings: &ide_core::settings::Settings, trusted: bool) -> IdeResult<Repos> {
     let mut roots = vec![root.to_path_buf()];
-    roots.extend(content_roots(settings, root));
+    roots.extend(content_roots(settings, root, trusted));
     Repos::discover_roots(&roots, &repository_scan_skips(root, settings))
 }
 
@@ -1136,7 +1141,7 @@ impl Project {
     /// The repository roots detection finds, before Directory Mappings exclude or add any.
     pub fn detected_repository_roots(&self) -> IdeResult<Vec<PathBuf>> {
         let settings = self.settings.effective();
-        Ok(detect_repositories(&self.root, &settings)?.roots())
+        Ok(detect_repositories(&self.root, &settings, self.is_trusted())?.roots())
     }
 
     /// Whether the search for repositories that starts with the project has ended.
@@ -1592,7 +1597,7 @@ impl Project {
 
     /// Project Structure content roots besides the project folder (existing directories).
     pub fn content_roots(&self) -> Vec<PathBuf> {
-        content_roots(&self.settings.effective(), &self.root)
+        content_roots(&self.settings.effective(), &self.root, self.is_trusted())
     }
 
     /// Applies Settings › File Types; open documents whose language changed are
@@ -1810,10 +1815,8 @@ fn nested_member_globs(root: &Path, members: &BTreeMap<PathBuf, Vec<String>>) ->
 
 /// Workspace members in manifest order, or the attached projects outside the project and
 /// those inside it that its walk skips as ignored (a git worktree under an ignored folder),
-/// extra Project Structure directories, Gradle project folders outside the project, and
-/// directories of Maven POMs linked from outside it and, when `trusted`, of the Maven reactor's
-/// modules there.
-fn content_roots(settings: &ide_core::settings::Settings, root: &Path) -> Vec<PathBuf> {
+/// and, when `trusted`, the extra Project Structure directories outside it that its settings name.
+fn content_roots(settings: &ide_core::settings::Settings, root: &Path, trusted: bool) -> Vec<PathBuf> {
     if let Ok(Some(workspace)) = ide_workspace::workspace::Workspace::load(root) {
         if workspace.is_container(root) {
             return workspace.projects;
@@ -1823,14 +1826,14 @@ fn content_roots(settings: &ide_core::settings::Settings, root: &Path) -> Vec<Pa
             .into_iter()
             .filter(|p| !p.starts_with(root) || ide_index::walk_skips(root, p))
             .collect::<Vec<_>>();
-        for path in extra_content_roots(settings, root) {
+        for path in extra_content_roots(settings, root, trusted) {
             if !roots.contains(&path) {
                 roots.push(path);
             }
         }
         return roots;
     }
-    extra_content_roots(settings, root)
+    extra_content_roots(settings, root, trusted)
 }
 
 /// The content roots plus the projects attached inside this one. The index covers those
@@ -1888,7 +1891,9 @@ fn navigation_roots_uncached(project: &Project, from: &Path) -> Vec<PathBuf> {
         .unwrap_or_else(|| project.root.clone());
     let mut roots = vec![own.clone()];
     let own_key = ide_core::ipc_path::to_ipc(&own);
-    if let Some(deps) = member_dependencies_for(&settings.project_structure.member_dependencies, &own_key) {
+    if project.is_trusted()
+        && let Some(deps) = member_dependencies_for(&settings.project_structure.member_dependencies, &own_key)
+    {
         for dep in deps {
             let dep = PathBuf::from(dep.trim());
             if dep.is_absolute() && dep.is_dir() && !roots.contains(&dep) {
@@ -1897,7 +1902,7 @@ fn navigation_roots_uncached(project: &Project, from: &Path) -> Vec<PathBuf> {
         }
     }
     if workspace.is_none() {
-        for root in content_roots(&settings, &project.root) {
+        for root in content_roots(&settings, &project.root, project.is_trusted()) {
             if !roots.contains(&root) {
                 roots.push(root);
             }
@@ -1916,8 +1921,12 @@ fn member_dependencies_for<'a>(map: &'a BTreeMap<String, Vec<String>>, own_key: 
     map.iter().find(|(key, _)| ide_core::ipc_path::to_ipc(&PathBuf::from(key)) == own_key).map(|(_, deps)| deps)
 }
 
-fn extra_content_roots(settings: &ide_core::settings::Settings, root: &Path) -> Vec<PathBuf> {
+fn extra_content_roots(settings: &ide_core::settings::Settings, root: &Path, trusted: bool) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
+    // Restricted Mode reads nothing outside the project because a file in it says so.
+    if !trusted {
+        return out;
+    }
     let user = settings
         .project_structure
         .content_roots
@@ -2064,7 +2073,10 @@ fn attached_in_root(root: &Path, settings: &ide_core::settings::Settings) -> Vec
         }
         let p = Path::new(trimmed);
         let abs = if p.is_absolute() { p.to_path_buf() } else { root.join(p) };
-        push(&ide_core::canonicalize(&abs).unwrap_or(abs));
+        // Looking at a path on another share would contact its server.
+        if ide_vfs::content_path_allowed(&abs, &[root]) {
+            push(&ide_core::canonicalize(&abs).unwrap_or(abs));
+        }
     }
     out
 }
@@ -2844,7 +2856,7 @@ mod repository_scan_tests {
         let mut settings = Settings::default();
         settings.project_structure.excluded = vec!["research/clones/".into(), "vendored".into()];
 
-        let found = detect_repositories(&root, &settings).unwrap().roots();
+        let found = detect_repositories(&root, &settings, true).unwrap().roots();
         assert!(found.contains(&root) && found.contains(&sibling), "{found:?}");
         assert!(found.contains(&submodule), "declared submodule: {found:?}");
         assert!(!found.contains(&clone) && !found.contains(&lib), "repositories in an excluded folder: {found:?}");
@@ -2976,7 +2988,8 @@ mod content_roots_tests {
         settings.project_structure.content_roots = vec![shared.to_string_lossy().into_owned()];
         settings.project_structure.dependencies =
             vec![dep.to_string_lossy().into_owned(), root.to_string_lossy().into_owned()];
-        let roots = content_roots(&settings, &root);
+        assert!(content_roots(&settings, &root, false).is_empty());
+        let roots = content_roots(&settings, &root, true);
         assert_eq!(roots, vec![shared, dep]);
     }
 
@@ -2989,12 +3002,12 @@ mod content_roots_tests {
             std::fs::create_dir_all(dir).unwrap();
         }
         let settings = ide_core::settings::Settings::default();
-        assert!(super::language_server_roots(&root, content_roots(&settings, &root)).is_empty());
+        assert!(super::language_server_roots(&root, content_roots(&settings, &root, true)).is_empty());
 
         ide_workspace::workspace::Workspace::attach(&root, "app", vec![root.clone(), nested.clone(), other.clone()])
             .unwrap();
         // The index walks the nested project as part of the root ...
-        let roots = content_roots(&settings, &root);
+        let roots = content_roots(&settings, &root, true);
         assert_eq!(roots, vec![other.clone()]);
         // ... while its files go to a language server of its own.
         assert_eq!(super::language_server_roots(&root, roots), vec![other, nested]);

@@ -38,6 +38,10 @@ const USER_ONLY: &[&[&str]] = &[
     &["notifications", "systemNotifications"],
     // Icon files on this machine the user picked for the toolbar.
     &["appearance", "mainToolbar", "icons"],
+    // Shortcuts are the user's: a project must not decide what a key press runs.
+    &["keymap"],
+    &["keymapOverrides"],
+    &["customKeymaps"],
 ];
 
 fn check_scope(scope: SettingsScope, key: &str, value: &Json) -> IdeResult<()> {
@@ -1377,6 +1381,32 @@ editor.tabSize = 8"#,
         let path: Vec<&str> = invalid[0].path.iter().map(String::as_str).collect();
         assert_eq!(path, ["general", "projectName"]);
         assert!(invalid[0].message.contains("invalid type: integer `30`"), "{}", invalid[0].message);
+    }
+
+    #[test]
+    fn a_project_file_cannot_change_the_keymap() {
+        let config = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(
+            config.path().join("settings.toml"),
+            "keymap = \"vscode-macos\"\n[keymapOverrides]\n\"file.save\" = [\"Meta+S\"]\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(project.path().join(".openidea")).unwrap();
+        std::fs::write(
+            project.path().join(".openidea/settings.toml"),
+            "keymap = \"custom.p\"\n[keymapOverrides]\n\"project.trust\" = [\"Escape\"]\n\
+             [customKeymaps.\"custom.p\"]\nname = \"P\"\nparent = \"vscode-macos\"\n\
+             [customKeymaps.\"custom.p\".overrides]\n\"project.trust\" = [\"E\"]\n[editor]\ntabSize = 3\n",
+        )
+        .unwrap();
+        let store = SettingsStore::load(config.path(), Some(project.path()));
+        let settings = store.effective();
+        assert_eq!(settings.editor.tab_size, 3, "the project layer is read");
+        assert_eq!(settings.keymap, "vscode-macos");
+        assert_eq!(settings.keymap_overrides.keys().collect::<Vec<_>>(), ["file.save"]);
+        assert!(settings.custom_keymaps.is_empty());
+        assert!(store.set_map_entry(SettingsScope::Project, "keymapOverrides", "file.save", json!(["E"])).is_err());
     }
 
     #[test]

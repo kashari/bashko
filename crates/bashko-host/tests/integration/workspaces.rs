@@ -180,9 +180,7 @@ async fn attach_and_detach_preserve_the_primary_project_session() {
     assert_eq!(project.root, roots[0]);
     assert!(!base.join("data/workspaces").exists());
     assert_eq!(Workspace::load(&roots[0]).unwrap().unwrap().projects, roots);
-    assert!(
-        std::fs::read_to_string(roots[0].join(".openidea/.gitignore")).unwrap().lines().any(|l| l == "/workspace.json")
-    );
+    assert_eq!(std::fs::read_to_string(roots[0].join(".openidea/.gitignore")).unwrap(), "*\n");
     assert_eq!(project.content_roots(), vec![roots[1].clone()]);
     let attached = ops::project::info(&project);
     assert_eq!(attached.name, "primary");

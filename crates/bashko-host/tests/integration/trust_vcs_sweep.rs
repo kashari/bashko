@@ -133,6 +133,41 @@ fn clear(markers: &Path) {
     std::fs::create_dir_all(markers).unwrap();
 }
 
+/// `src/a.txt` in conflict, as an unfinished merge leaves it, until dropped.
+struct Conflict<'a> {
+    armed: &'a Armed,
+    index: Vec<u8>,
+}
+
+impl<'a> Conflict<'a> {
+    fn start(armed: &'a Armed) -> Self {
+        let blob = |rev: &str| git(&armed.root, &["rev-parse", &format!("{rev}:src/a.txt")]);
+        let index = std::fs::read(armed.root.join(".git/index")).unwrap();
+        let (old, new) = (blob(&armed.first), blob(&armed.head));
+        for (stage, id) in [("1", &old), ("2", &new), ("3", &old)] {
+            let mut child = Command::new("git")
+                .current_dir(&armed.root)
+                .args(["-c", "core.fsmonitor=false", "update-index", "--index-info"])
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let entry = format!("100644 {id} {stage}\tsrc/a.txt\n");
+            std::io::Write::write_all(&mut child.stdin.take().unwrap(), entry.as_bytes()).unwrap();
+            assert!(child.wait().unwrap().success());
+        }
+        std::fs::write(armed.root.join(".git/MERGE_HEAD"), format!("{}\n", armed.first)).unwrap();
+        Self { armed, index }
+    }
+}
+
+impl Drop for Conflict<'_> {
+    fn drop(&mut self) {
+        let git_dir = self.armed.root.join(".git");
+        std::fs::remove_file(git_dir.join("MERGE_HEAD")).unwrap();
+        std::fs::write(git_dir.join("index"), &self.index).unwrap();
+    }
+}
+
 type Call<'a> = (&'static str, &'static str, Pin<Box<dyn Future<Output = bool> + 'a>>);
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -374,7 +409,68 @@ async fn restricted_vcs_commands_run_no_program_of_the_repository() {
                 result.ok().flatten().is_some_and(|review| review.paths.len() == 1 && review.paths[0].0 == file)
             }),
         ),
-        // Last: it rewrites nothing of an existing repository, but it does touch it.
+        (
+            "vcs_bisect_state",
+            "bisect in progress",
+            Box::pin(async {
+                let log = project.root.join(".git/BISECT_LOG");
+                std::fs::write(&log, "").unwrap();
+                let good = format!("refs/bisect/good-{}", project.first);
+                git(&project.root, &["update-ref", "refs/bisect/bad", &project.head]);
+                git(&project.root, &["update-ref", &good, &project.first]);
+                let state = vcs::vcs_bisect_state(host, w, project.root.clone()).await;
+                git(&project.root, &["update-ref", "-d", "refs/bisect/bad"]);
+                git(&project.root, &["update-ref", "-d", &good]);
+                std::fs::remove_file(log).unwrap();
+                state.ok().flatten().is_some_and(|s| s.current.is_some() && s.culprit.is_some())
+            }),
+        ),
+        call!("vcs_stale_branches", "", vcs::vcs_stale_branches(host, w, project.root.clone())),
+        call!("vcs_leftover_markers", "", vcs::vcs_leftover_markers(host, w, project.root.clone(), vec![file.clone()])),
+        call!("vcs_lost_commits", "", vcs::vcs_lost_commits(host, w, project.root.clone())),
+        call!("vcs_last_operations", "", vcs::vcs_last_operations(host, w, project.root.clone(), 5)),
+        call!(
+            "vcs_undo_preview",
+            "",
+            vcs::vcs_undo_preview(host, w, project.root.clone(), project.first.clone(), project.head.clone())
+        ),
+        call!(
+            "vcs_undo_preview",
+            "missing tree",
+            vcs::vcs_undo_preview(host, w, project.root.clone(), project.promised.clone(), project.head.clone())
+        ),
+        call!(
+            "vcs_range_diff",
+            "",
+            vcs::vcs_range_diff(
+                host,
+                w,
+                project.root.clone(),
+                project.head.clone(),
+                project.head.clone(),
+                Some(project.first.clone())
+            )
+        ),
+        call!(
+            "vcs_range_diff",
+            "missing tree",
+            vcs::vcs_range_diff(host, w, project.root.clone(), project.head.clone(), project.promised.clone(), None)
+        ),
+        call!("vcs_merge_overview", "conflict", async {
+            let _conflict = Conflict::start(&project);
+            let found = vcs::vcs_merge_overview(host, w, project.root.clone()).await?;
+            assert_eq!(found.conflicts.len(), 1);
+            Ok::<_, ide_core::IdeError>(())
+        }),
+        call!("vcs_merge_draft", "conflict", async {
+            let _conflict = Conflict::start(&project);
+            vcs::vcs_merge_draft(host, w, file.clone()).await
+        }),
+        call!("vcs_merge_reasons", "conflict", async {
+            let _conflict = Conflict::start(&project);
+            vcs::vcs_merge_reasons(host, w, file.clone(), ide_vcs::ConflictSide::Ours, None).await?;
+            vcs::vcs_merge_reasons(host, w, file.clone(), ide_vcs::ConflictSide::Ours, Some((0, 2))).await
+        }),
         call!("vcs_refs_version", "project", vcs::vcs_refs_version(host, w, root())),
         call!("vcs_refs_version", "external", vcs::vcs_refs_version(host, w, log())),
         call!("vcs_commit_refs", "project", vcs::vcs_commit_refs(host, w, root(), vec![project.head.clone()])),
@@ -430,13 +526,17 @@ async fn restricted_vcs_commands_run_no_program_of_the_repository() {
     );
 
     assert!(executed.is_empty(), "Restricted Mode ran a program of the repository:\n{}", executed.join("\n"));
-    // Only the listings of the commit whose tree is gone have nothing to return.
+    // The listings of the commit whose tree is gone have nothing to return, and Create Git Repository
+    // leaves a `.git` that is already there alone.
     assert_eq!(
         failed,
         [
             "vcs_revision_children (missing tree)",
             "vcs_revision_files (missing tree)",
-            "vcs_revision_children (external, missing tree)"
+            "vcs_revision_children (external, missing tree)",
+            "vcs_undo_preview (missing tree)",
+            "vcs_range_diff (missing tree)",
+            "vcs_init"
         ]
     );
 }
