@@ -691,8 +691,8 @@ test("staging shortcuts allow requiring index changes and staging tracked files 
 
   await page.evaluate(async () => {
     const actionsModule = "/src/platform/actions.ts";
-    const { executeActionOrThrow } = await import(/* @vite-ignore */ actionsModule);
-    await executeActionOrThrow("vcs.stageAll");
+    const { executeAction } = await import(/* @vite-ignore */ actionsModule);
+    await executeAction("vcs.stageAll");
   });
   await expect.poll(() => ipcCalls(page, "vcs_stage")).toEqual([{ paths: [tracked] }, { paths: [untracked] }]);
   await expect(panel.getByRole("treeitem", { name: /^Unstaged Changes/ })).toBeHidden();
@@ -759,8 +759,8 @@ test("shows ignored paths on demand without including them in the staging workfl
     const { emitLocalIdeEvent } = await import(/* @vite-ignore */ ipcModule);
     emitLocalIdeEvent({ type: "excludedDirsChanged", dirs: [root] });
     const actionsModule = "/src/platform/actions.ts";
-    const { executeActionOrThrow } = await import(/* @vite-ignore */ actionsModule);
-    await executeActionOrThrow("vcs.stageAll");
+    const { executeAction } = await import(/* @vite-ignore */ actionsModule);
+    await executeAction("vcs.stageAll");
   }, root);
   await expect(tree.getByRole("treeitem", { name: "new.log", exact: true })).toBeVisible();
   await expect(log).toBeHidden();

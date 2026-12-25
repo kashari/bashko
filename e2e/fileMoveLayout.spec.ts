@@ -32,13 +32,11 @@ test("keeps a long source name and destination readable while moving a file", as
   expect(
     await field.evaluate((el: HTMLInputElement) => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0)),
   ).toBe("acme-api");
-  const submit = dialog.getByRole("button", { name: "Refactor", exact: true });
+  const submit = dialog.getByRole("button", { name: "Move", exact: true });
   await expect(submit).toBeDisabled();
   await field.fill(destination);
   await expect(dialog.getByText(destination, { exact: true })).toBeVisible();
   await expect(submit).toBeInViewport({ ratio: 1 });
-  await dialog.getByRole("checkbox", { name: "Search for references" }).uncheck();
-  await dialog.getByRole("checkbox", { name: "Search in comments and strings" }).uncheck();
   await submit.click();
   await expect(dialog).toBeHidden();
   await expect
@@ -76,7 +74,7 @@ test("browses for a destination and keeps the current path on cancel", async ({ 
   await expect(field).toHaveValue(root);
   await browse.click();
   await expect(field).toHaveValue("C:/Projects/Invoice Archive");
-  await expect(dialog.getByRole("button", { name: "Refactor", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Move", exact: true })).toBeEnabled();
   await field.fill("C:/");
   await expect(dialog.getByText("C:/", { exact: true })).toBeVisible();
   await field.fill("/");

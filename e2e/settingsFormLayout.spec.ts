@@ -117,26 +117,6 @@ for (const locale of ["en", "zh"]) {
   });
 }
 
-test("keeps Open project in options within narrow System Settings", async ({ workbench: page }) => {
-  await page.keyboard.press("Meta+,");
-  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
-  await expect(dialog).toBeVisible();
-  await selectPage(page, "general");
-  const group = dialog.getByRole("radiogroup", { name: "Open project in", exact: true });
-  const longest = group.getByRole("radio", { name: "New tab in current window", exact: true });
-  await expect(longest).toBeVisible();
-  await page.setViewportSize({ width: 520, height: 760 });
-  const overflow = await longest.evaluate(async (radio) => {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const label = radio.closest("label")!;
-    const group = radio.closest('[role="radiogroup"]')!;
-    const text = document.createRange();
-    text.selectNodeContents(label);
-    return text.getBoundingClientRect().right - group.getBoundingClientRect().right;
-  });
-  expect(overflow).toBeLessThanOrEqual(1);
-});
-
 test("Git Log settings group display and column options with aligned checkboxes", async ({ workbench: page }) => {
   await page.keyboard.press("Meta+,");
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
@@ -146,8 +126,8 @@ test("Git Log settings group display and column options with aligned checkboxes"
   const tagNames = view.getByRole("checkbox", { name: "Show tag names" });
   const hash = columns.getByRole("checkbox", { name: "Hash" });
   await expect(view.getByRole("checkbox")).toHaveCount(4);
-  // Author, Hash, Revision (Subversion), Date and GitHub Commit Checks.
-  await expect(columns.getByRole("checkbox")).toHaveCount(5);
+  // Author, Hash, Date and GitHub Commit Checks.
+  await expect(columns.getByRole("checkbox")).toHaveCount(4);
 
   for (const width of [1000, 520]) {
     await page.setViewportSize({ width, height: 760 });

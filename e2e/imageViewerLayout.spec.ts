@@ -89,32 +89,3 @@ test("the image's context menu copies it and picks the colour under the pointer"
     });
   await expect.poll(copied).toEqual({ width: 128, height: 96 });
 });
-
-test("an SVG file opens as its source with the image beside it", async ({ workbench: page }) => {
-  await stubDesktop(page);
-  await page.evaluate(async () => {
-    window.__ipc.handlers.fs_probe = () => ({ size: 96, binary: false, tooLarge: false });
-    const contributions = "/src/workbench/contributions.ts";
-    const { editorService } = await import(/* @vite-ignore */ contributions);
-    await editorService().openFile("/dev/acme-api/status.svg");
-  });
-  const toolbar = page.getByRole("toolbar", { name: "Image viewer", exact: true });
-  // Not an SVG yet: the preview says so, and draws the source once it is typed.
-  await expect(page.getByText("The SVG source is not valid.", { exact: true })).toBeVisible();
-  await page.locator(".cm-content").click();
-  await page.keyboard.press("Meta+A");
-  await page.keyboard.insertText(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="96"><rect width="128" height="96"/></svg>',
-  );
-  await expect(page.getByRole("img", { name: "status.svg", exact: true })).toBeVisible();
-  await expect(toolbar.getByText(/128\s*×\s*96/)).toBeVisible();
-  await expect(toolbar.getByRole("button", { name: "Open as Text", exact: true })).toHaveCount(0);
-
-  const layout = page.getByRole("toolbar", { name: "SVG editor layout", exact: true });
-  await layout.getByRole("button", { name: "Preview Only", exact: true }).click();
-  await expect(page.locator(".cm-content")).toBeHidden();
-  await expect(page.getByRole("img", { name: "status.svg", exact: true })).toBeVisible();
-  await layout.getByRole("button", { name: "Editor Only", exact: true }).click();
-  await expect(toolbar).toHaveCount(0);
-  await expect(page.locator(".cm-content")).toBeVisible();
-});

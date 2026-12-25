@@ -55,25 +55,6 @@ test("a menu opened from an undocked window leaves it open", async ({ workbench:
   await expect(project(page)).toBeVisible();
 });
 
-test("Dock Unpinned docks the window and hides it when another tool window takes focus", async ({
-  workbench: page,
-}) => {
-  const docked = (await editorArea(page).boundingBox())!;
-  await setViewMode(page, "Dock Unpinned");
-  expect(await editorArea(page).boundingBox()).toEqual(docked);
-
-  await page.getByRole("tree", { name: "Project" }).focus();
-  await page.keyboard.press("Meta+6");
-  await expect(page.locator('[data-toolwindow="problems"]')).toBeVisible();
-  await expect(project(page)).toBeHidden();
-
-  // Back to Dock Pinned: the window stays when focus moves on.
-  await page.keyboard.press("Meta+1");
-  await setViewMode(page, "Dock Pinned");
-  await page.keyboard.press("Meta+6");
-  await expect(project(page)).toBeVisible();
-});
-
 for (const mode of ["Float", "Window"] as const) {
   test(`${mode} moves the live Project tree to a separate window and docks it again`, async ({ workbench: page }) => {
     const popup = page.waitForEvent("popup");

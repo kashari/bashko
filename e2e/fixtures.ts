@@ -198,17 +198,6 @@ export async function ipcCalls(page: Page, cmd: string): Promise<Record<string, 
   return page.evaluate((cmd) => window.__ipc.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
 }
 
-/** Tool windows currently laid out (visible) in the workbench. */
-export async function visibleToolWindows(page: Page): Promise<string[]> {
-  return page
-    .locator("section[aria-label]")
-    .evaluateAll((els) =>
-      els
-        .filter((e) => (e as HTMLElement).offsetParent !== null && e.getBoundingClientRect().width > 0)
-        .map((e) => e.getAttribute("aria-label") ?? ""),
-    );
-}
-
 export async function doubleShift(page: Page) {
   // The gesture window is 300 ms (DOUBLE_TAP_STEP_MS). On a loaded CI runner two
   // `press` calls can land further apart than that — one CI trace showed 344 ms —

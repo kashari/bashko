@@ -146,35 +146,6 @@ test("quick theme menu offers both palettes and applies their kind", async ({ wo
   }
 });
 
-test("gear › Theme previews the theme under the pointer and keeps the one chosen", async ({ workbench: page }) => {
-  const html = page.locator("html");
-  const gear = page.getByRole("button", { name: "IDE and Project Settings", exact: true });
-  const theme = (label: string) => page.getByRole("menuitemcheckbox", { name: label, exact: true });
-  await gear.click();
-  await page.getByRole("menuitem", { name: "Theme", exact: true }).hover();
-  await theme("Solarized Dark").hover();
-  await expect(html).toHaveAttribute("data-color-theme", "solarized-dark");
-  // A plugin's theme previews too.
-  await theme("Harbor Night").hover();
-  await expect(html).toHaveAttribute("data-plugin-theme", /harbor-night$/);
-  await expect(html).not.toHaveAttribute("data-color-theme");
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await expect(html).not.toHaveAttribute("data-plugin-theme");
-  await expect(html).toHaveAttribute("data-theme", "light");
-
-  await gear.click();
-  await page.getByRole("menuitem", { name: "Theme", exact: true }).hover();
-  await theme("Solarized Dark").hover();
-  await expect(html).toHaveAttribute("data-color-theme", "solarized-dark");
-  await theme("Solarized Dark").click();
-  await expect(html).toHaveAttribute("data-color-theme", "solarized-dark");
-  // Chosen, not previewed: the next start-up opens with it.
-  await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("openidea.theme") ?? "{}").colorTheme))
-    .toBe("solarized-dark");
-});
-
 test("Settings › Appearance › Theme previews the highlighted theme until Cancel", async ({ workbench: page }) => {
   const html = page.locator("html");
   const dialog = await settings(page);

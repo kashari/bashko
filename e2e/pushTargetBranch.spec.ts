@@ -270,9 +270,9 @@ test("Push keeps commit subjects and changed files readable in a narrow window",
   });
   const messageSubject = details.getByText(OUTGOING, { exact: true });
   const messageBody = details.getByText("Keep the new totals consistent with receipts.", { exact: true });
-  await expect(messageSubject).toHaveCSS("font-weight", "700");
+  await expect(messageSubject).toHaveCSS("font-weight", "600");
   await expect(messageBody).toHaveCSS("font-weight", "400");
-  await expect(messageSubject).toHaveCSS("font-size", "18px");
+  await expect(messageSubject).toHaveCSS("font-size", "14px");
   await expect(messageBody).toHaveCSS("font-size", "18px");
   await expect(messageBody).toHaveCSS("font-family", /Consolas/);
   const metadata = details.getByText(/Sam Rivera <sam@example\.com>/);

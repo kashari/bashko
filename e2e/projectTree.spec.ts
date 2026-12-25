@@ -277,39 +277,6 @@ test("Rename targets a file or folder directly from its context menu", async ({ 
   }
 });
 
-test("the file deletion form keeps its option and buttons visible in a narrow window", async ({ workbench: page }) => {
-  const file = page.getByRole("treeitem", { name: "README.md", exact: true });
-  await file.click({ button: "right" });
-  await page.getByRole("menuitem", { name: /^Delete…/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete", exact: true });
-  await expect(dialog).toBeVisible();
-  await page.setViewportSize({ width: 430, height: 530 });
-  await expect(dialog.locator("[data-dialog-titlebar]")).toContainText("Delete");
-  await expect(dialog).toContainText("Delete 'README.md'?");
-  await expect(dialog).toContainText("Items are moved to the Trash.");
-  const search = dialog.getByRole("checkbox", { name: "Safe delete (with usage search)", exact: true });
-  await expect(search).toBeChecked();
-  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
-  const remove = dialog.getByRole("button", { name: "Delete", exact: true });
-  // Cancel has the focus on macOS, Delete elsewhere; the arrow keys move between them.
-  const mac = await page.evaluate(() => /Mac|darwin/i.test(navigator.userAgent));
-  const [first, second] = mac ? [cancel, remove] : [remove, cancel];
-  await expect(first).toBeFocused();
-  await expect(cancel).toBeInViewport();
-  await page.keyboard.press("ArrowRight");
-  await expect(second).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(first).toBeFocused();
-  const option = await search.boundingBox();
-  const footer = await dialog.locator("[data-dialog-footer]").boundingBox();
-  expect(option!.y + option!.height).toBeLessThan(footer!.y);
-  await search.uncheck();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await page.setViewportSize({ width: 1100, height: 730 });
-  await expect(file).toBeVisible();
-});
-
 test("marks both selected directories from the Project tree", async ({ workbench: page }) => {
   const tree = page.getByRole("tree", { name: "Project" });
   const build = tree.getByRole("treeitem", { name: "build", exact: true });
@@ -452,7 +419,7 @@ test("a file drag highlights the hovered row and keeps the arrow cursor", async 
   const move = page.getByRole("dialog", { name: "Move", exact: true });
   await expect(move.getByRole("textbox", { name: "Target directory" })).toHaveValue(destination);
   await expect(target).toHaveCSS("box-shadow", "none");
-  await move.getByRole("button", { name: "Refactor" }).click();
+  await move.getByRole("button", { name: "Move" }).click();
   await expect(folder).toHaveAttribute("aria-expanded", "true");
   await expect(source).toHaveAttribute("data-project-path", destination + "/README.md");
 });

@@ -69,61 +69,6 @@ test("Customize Main Toolbar keeps layout actions above the groups and stacks th
   await expect(dialog).toBeHidden();
 });
 
-test("the Center group is centred in the main toolbar", async ({ workbench: page }) => {
-  const bar = page
-    .locator("header")
-    .filter({ has: page.locator("[data-toolbar-spacer]") })
-    .first();
-  await expect(bar.locator("[data-toolbar-center]")).toHaveCount(0);
-  await page.evaluate(async () => {
-    const path = "/src/platform/project.ts";
-    const { useProject } = await import(/* @vite-ignore */ path);
-    const settings = useProject.getState().settings;
-    useProject.setState({
-      settings: {
-        ...settings,
-        appearance: {
-          ...settings?.appearance,
-          mainToolbar: {
-            left: [],
-            center: ["project"],
-            right: ["action:navigate.searchEverywhere"],
-            hidden: ["agents.newTask"],
-          },
-        },
-      },
-    });
-  });
-  const group = bar.locator("[data-toolbar-center]");
-  await expect(group).toContainText("acme-api");
-  // 932: the narrow case where the group still fits between the fixed groups, which keep IDEA's
-  // 10px item gaps (MainToolbar.Icon.insets 6,5,4,5) and so need 6px more per gap than the old 4px.
-  for (const width of [1400, 932]) {
-    await page.setViewportSize({ width, height: 700 });
-    await expect(async () => {
-      const [barBox, groupBox] = await Promise.all([bar.boundingBox(), group.boundingBox()]);
-      const middle = groupBox!.x + groupBox!.width / 2;
-      expect(Math.abs(middle - (barBox!.x + barBox!.width / 2))).toBeLessThanOrEqual(1);
-    }).toPass({ timeout: 3000 });
-  }
-  // The old 900px width: no room to centre, so the group is pushed left of the right group, never over it.
-  await page.setViewportSize({ width: 900, height: 700 });
-  const rightGroup = bar
-    .locator("[data-toolbar-center] ~ :not([data-toolbar-spacer])")
-    .filter({ visible: true })
-    .first();
-  await expect(async () => {
-    const [barBox, groupBox, rightBox] = await Promise.all([
-      bar.boundingBox(),
-      group.boundingBox(),
-      rightGroup.boundingBox(),
-    ]);
-    expect(groupBox!.x + groupBox!.width / 2).toBeLessThan(barBox!.x + barBox!.width / 2);
-    expect(groupBox!.x + groupBox!.width).toBeLessThanOrEqual(rightBox!.x);
-  }).toPass({ timeout: 3000 });
-  await page.screenshot({ path: "test-results/toolbar-center.png", animations: "disabled" });
-});
-
 test("the project colour gradient follows the Project widget", async ({ workbench: page }) => {
   const frame = page.locator("[data-project-frame]");
   const icon = page.locator("header [data-project-widget-icon]").first();

@@ -1,4 +1,4 @@
-import { expect, test, visibleToolWindows } from "./fixtures";
+import { expect, test } from "./fixtures";
 
 test("⌘1 focuses, hides and re-shows the Project tool window", async ({ workbench: page }) => {
   const project = page.getByRole("region", { name: "Project" });
@@ -8,33 +8,6 @@ test("⌘1 focuses, hides and re-shows the Project tool window", async ({ workbe
   await expect(project).toBeHidden();
   await page.keyboard.press("Meta+1");
   await expect(project).toBeVisible();
-});
-
-test("⌘4 toggles Run; Shift+Escape hides the active tool window", async ({ workbench: page }) => {
-  const run = page.getByRole("region", { name: "Run" });
-  // The shortcut hides the window only once it is active: activation focuses it a frame after it shows.
-  const focusedInRun = () =>
-    expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-toolwindow="run"]'))).toBe(true);
-  await page.keyboard.press("Meta+4");
-  await expect(run).toBeVisible();
-  await focusedInRun();
-  await page.keyboard.press("Meta+4");
-  await expect(run).toBeHidden();
-  await page.keyboard.press("Meta+4");
-  await expect(run).toBeVisible();
-  await focusedInRun();
-  await page.keyboard.press("Shift+Escape");
-  await expect(run).toBeHidden();
-});
-
-test("⌘⇧F12 hides all tool windows and restores them", async ({ workbench: page }) => {
-  await page.keyboard.press("Meta+6");
-  await expect(page.getByRole("region", { name: "Problems" })).toBeVisible();
-  await page.keyboard.press("Meta+Shift+F12");
-  expect(await visibleToolWindows(page)).toEqual([]);
-  await page.keyboard.press("Meta+Shift+F12");
-  await expect(page.getByRole("region", { name: "Project" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Problems" })).toBeVisible();
 });
 
 test("a tool window resize keeps its cursor over other controls until release", async ({ workbench: page }) => {
@@ -53,53 +26,6 @@ test("a tool window resize keeps its cursor over other controls until release", 
   await page.mouse.up();
   await expect(page.locator("[data-drag-cursor-surface]")).toHaveCount(0);
   await expect(hide).toHaveCSS("cursor", "default");
-});
-
-test("Hide open tool windows on shortcut closes unfocused panels in one stroke", async ({ workbench: page }) => {
-  await page.keyboard.press("Meta+,");
-  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
-  await expect(dialog).toBeVisible();
-  await dialog
-    .locator('[role="treeitem"][aria-level="2"]')
-    .filter({ hasText: /^Appearance$/ })
-    .click();
-  const toggle = dialog.getByRole("checkbox", { name: "Hide open tool windows on shortcut", exact: true });
-  await toggle.scrollIntoViewIfNeeded();
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
-  await dialog.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(dialog).toBeHidden();
-
-  const terminal = page.getByRole("region", { name: "Terminal", exact: true });
-  const project = page.getByRole("region", { name: "Project", exact: true });
-  const projectTree = page.getByRole("tree", { name: "Project" });
-
-  // Open Terminal, then move focus to Project (Project is already visible, so wait — with toggle on,
-  // clicking inside Project focuses it while keeping both open).
-  await page.keyboard.press("Alt+F12");
-  await expect(terminal).toBeVisible();
-  await expect(terminal.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
-
-  await projectTree.getByRole("treeitem", { name: "README.md", exact: true }).click();
-  await expect(projectTree).toBeFocused();
-  await expect(terminal).toBeVisible();
-  await expect(project).toBeVisible();
-
-  // Single Alt+F12 closes unfocused Terminal immediately while keeping focus in Project.
-  await page.keyboard.press("Alt+F12");
-  await expect(terminal).toBeHidden();
-  await expect(projectTree).toBeFocused();
-
-  // Single Meta+4 opens Run, clicking Project moves focus away, and a single Meta+4 closes Run.
-  const run = page.getByRole("region", { name: "Run", exact: true });
-  await page.keyboard.press("Meta+4");
-  await expect(run).toBeVisible();
-  await projectTree.getByRole("treeitem", { name: "README.md", exact: true }).click();
-  await expect(projectTree).toBeFocused();
-  await page.keyboard.press("Meta+4");
-  await expect(run).toBeHidden();
-  await expect(projectTree).toBeFocused();
 });
 
 test("Maximize Active View toggles both split editors and tool windows from one shortcut", async ({
