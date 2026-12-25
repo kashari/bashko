@@ -19,8 +19,9 @@ macOS and Windows warn you the first time. `SHA256SUMS.txt` lists the checksums.
 - **macOS (Apple silicon)**: open the `.dmg` and drag Bashko to Applications. Open it once and close
   the warning. Then go to System Settings > Privacy & Security, scroll to Security and choose
   **Open Anyway**.
-- **Windows (x64)**: run the `-setup.exe`. If SmartScreen appears, choose **More info**, then
-  **Run anyway**.
+- **Windows (x64)**: there is no installer. Put `Bashko_<version>_x64.exe` where you like and
+  open it. If SmartScreen appears, choose **More info**, then **Run anyway**. It needs Microsoft's
+  WebView2, which Windows 11 includes.
 - **Linux (x64)**: on Debian or Ubuntu 22.04 and later, run
   `sudo apt install ./Bashko_<version>_amd64.deb`. There are also `.rpm` and `.AppImage` files.
 

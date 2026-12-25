@@ -72,11 +72,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - run: pnpm install --frozen-lockfile
-      # tauri-action would otherwise pick mobile/tauri.conf.json first.
-      - name: Hide the mobile config
+      # Windows gets the program itself, with no installer.
+      - name: Build and upload bashko.exe
+        if: runner.os == 'Windows'
         shell: bash
-        run: rm -f mobile/tauri.conf.json
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pnpm tauri build --target ${{ matrix.target }}
+          exe="Bashko_${TAG#v}_x64.exe"
+          cp target/${{ matrix.target }}/release/bashko.exe "$exe"
+          gh release upload "$TAG" "$exe" --repo "$GITHUB_REPOSITORY" --clobber
+      - if: runner.os != 'Windows'
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:

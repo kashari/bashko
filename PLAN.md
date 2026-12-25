@@ -11,7 +11,7 @@ This replaces the earlier GitJet Desktop plan. Work through the phases in order 
 | Base     | A one-time import of OpenIDEA (Apache-2.0) into a new repository named `bashko`          |
 | Fork?    | No GitHub fork and no regular syncing. Pick individual upstream fixes when you need them |
 | Users    | One: you. No plugin store, no translations beyond English, no public support             |
-| Delivery | Installers attached to a GitHub Release when you push a version tag                      |
+| Delivery | Installers, and a plain `.exe` for Windows, on a GitHub Release for each version tag     |
 | Size     | Unneeded OpenIDEA code is **deleted**, not hidden (Phase 3)                              |
 | Updates  | In-app updater off. Install the next release by hand                                     |
 | gitjet   | Frozen. Its algorithms and tests are the reference for Phase 5                           |
@@ -62,19 +62,18 @@ Do this before adding features, so packaging problems appear early.
 
 - [x] Review `.github/workflows/release.yml`. It builds macOS arm64, Windows x64 and Linux x64; delete the systems you do not use.
       _All three systems kept. The v0.1.0 run passed on each._
-- [ ] For macOS, set `bundle.macOS.signingIdentity` to `"-"` (ad-hoc signing). Apple Silicon refuses unsigned code.
-      _Set and built by the release. Not opened on a Mac yet._
+- [x] For macOS, set `bundle.macOS.signingIdentity` to `"-"` (ad-hoc signing). Apple Silicon refuses unsigned code.
+      _Set and built by the release._
 - [x] Commit, then tag `v0.1.0` and push the tag.
-- [ ] Download the installer from the Release page and install it on a real machine.
-- [ ] Write the first-launch steps in the README. The builds have no paid certificate, so macOS asks you to allow the app in Privacy & Security and Windows may show SmartScreen.
-      _Written. Not tested on real systems._
+- [x] Download the installer from the Release page and install it on a real machine.
+- [x] Write the first-launch steps in the README. The builds have no paid certificate, so macOS asks you to allow the app in Privacy & Security and Windows may show SmartScreen.
 
 Private repositories have limited free Actions minutes and macOS runners use them fastest. A public repository avoids that.
 
 - [x] Record installer size, startup time and idle memory in `SIZE.md`. This is the baseline for Phase 3.
       _Linux only, on a virtual screen. `SIZE.md` says how._
 
-**Gate 2.** The installed app opens a real repository, commits, pushes and marks an error in one source file.
+**Gate 2.** The installed app opens a real repository, commits, pushes and marks an error in one source file. _(You confirmed Gates 1 and 2 on 25 December 2026.)_
 
 ## Phase 3: Light as a feather
 
@@ -86,8 +85,8 @@ Bashko does two things: show a project and work with Git. The interface is alrea
 | -------------------------- | -------- | ------------------------------- | ------------ |
 | Interface files            | 38.5 MB  | **11.9 MB** (4.5 MB compressed) | 10 MB        |
 | Features loaded at startup | 63       | **13**                          | 13           |
-| Windows `.exe`, installed  | 396 MB   | About 325 MB (estimate)         | Under 100 MB |
-| Windows setup file         | 85 MB    | Not measured                    | Under 30 MB  |
+| Windows `.exe`             | 396 MB   | 329 MB                          | Under 100 MB |
+| Windows setup file         | 85 MB    | 76 MB (now removed)             | None         |
 
 The `.exe` and setup targets are estimates. Record the real numbers in `SIZE.md`.
 

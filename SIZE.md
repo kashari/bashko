@@ -16,4 +16,5 @@ How v0.1.0 was measured (24 December 2026, local optimised build, Ubuntu 26.04):
 - Startup is from starting the program to the main window being drawn, in three launches after an earlier one.
 - Memory is Bashko plus its two WebKit processes 75 seconds after starting, with shared memory divided between the
   programs using it (PSS). Bashko itself used about 226 MB of it.
-- Windows, macOS and the AppImage were not measured.
+- The published Windows program is 329 MB (76 MB as a setup file). Its startup and memory were not measured, nor were
+  macOS and the AppImage.
