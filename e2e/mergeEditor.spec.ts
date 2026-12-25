@@ -47,12 +47,17 @@ async function mountMerge(
                 sides: { operation: "merge", reversed: false, branch: "main", otherBranch: "feature", commit: null },
               },
             };
+      // Most tests decide every change themselves.
+      const autoApply = "openidea.merge.autoApplyNonConflicting";
+      if (localStorage.getItem(autoApply) === null) localStorage.setItem(autoApply, "false");
       const { MergeEditor } = await import(editorPath);
       const host = document.createElement("div");
       host.style.cssText = "position:fixed;inset:0;z-index:500;display:flex;background:white";
       host.id = "merge-host";
       document.body.append(host);
-      createRoot(host).render(createElement(MergeEditor, { input: { key: `merge:${path}`, data: { path } } }));
+      createRoot(host).render(
+        createElement(MergeEditor, { path, next: "review", onResolved: () => (host.dataset.resolved = path) }),
+      );
     },
     { versions, failure, binary, path },
   );
@@ -61,25 +66,37 @@ async function mountMerge(
 }
 
 const result = (page: Page) => page.getByRole("region", { name: "Result" });
-const text = async (pane: Locator) => (await pane.locator(".cm-content").innerText()).replace(/​/g, "");
+/** The lines of the document, without the labels and versions drawn between them. */
+const text = (pane: Locator) =>
+  pane
+    .locator(".cm-content")
+    .evaluate((content) => [...content.querySelectorAll(":scope > .cm-line")].map((l) => l.textContent).join("\n"));
+/** Runs a command of the "More Merge Actions" menu. */
+async function more(page: Page, name: string) {
+  await page.locator("#merge-host").getByRole("button", { name: "More Merge Actions" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
 const status = (page: Page) => page.locator("#merge-host [class*=status]").first();
 
 test("merge controls and pane titles fit while resizing the result", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 600 });
   await mountMerge(page);
   const host = page.locator("#merge-host");
-  for (const name of ["Accept Yours", "Accept Theirs", "Cancel", "Apply"])
+  for (const name of ["1 Yours", "2 Theirs", "3 Both", "U Undo", "Save and Review"])
     await expect(host.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
+  await expect(status(page)).toHaveText("2 conflicts left in this file, 1 change left in this file");
   await expect(status(page)).toBeInViewport({ ratio: 1 });
 
+  // Too narrow for three columns: the versions are under each conflict of the result.
   const ours = page.getByRole("region", { name: "Your version" });
-  await expect(ours.getByText("Your version", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Their version" }).getByText("Their version", { exact: true }),
-  ).toBeVisible();
-  await ours.locator(".cm-merge-accept").nth(1).focus();
-  await page.keyboard.press("Enter");
+  await expect(ours).toBeHidden();
+  await expect(result(page).locator(".cm-merge-versions pre")).toHaveText([
+    "const total = cost + tax;",
+    "const total = price + fee;",
+    "mine",
+    "yours",
+  ]);
+  for (const name of ["2 Theirs", "2 Theirs", "1 Yours"]) await host.getByRole("button", { name, exact: true }).click();
   await expect.poll(() => text(result(page))).toContain("\nmine\n");
 
   await page.setViewportSize({ width: 980, height: 660 });
@@ -257,9 +274,9 @@ test("Apply saves a CRLF resolution with UTF-16 text as resolved", async ({ page
     .getByRole("region", { name: "Your version" })
     .locator(".cm-merge-accept")
     .click({ modifiers: ["Meta"] });
-  await expect(status(page)).toHaveText("All changes processed");
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
   expect((await text(result(page))).trimEnd()).toBe(ours.replace(/\r\n/g, "\n"));
-  await page.locator("#merge-host").getByRole("button", { name: "Apply", exact: true }).click();
+  await page.locator("#merge-host").getByRole("button", { name: "Save and Review", exact: true }).click();
   await expect.poll(async () => (await writes(page)).some((call) => call.command === "vcsStage")).toBe(true);
   const calls = await writes(page);
   expect(calls.map((call) => call.command)).toEqual(["vcsStage"]);
@@ -271,12 +288,12 @@ test("a manual edit spanning several changes stays editable and can be applied",
   await mountMerge(page);
   await captureWrites(page);
   await page.getByRole("button", { name: "Resolve Simple Conflicts" }).click();
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
   const ours = page.getByRole("region", { name: "Your version" });
   const theirs = page.getByRole("region", { name: "Their version" });
   await ours.locator(".cm-merge-accept").click();
   await theirs.locator(".cm-merge-ignore").click();
-  await expect(status(page)).toHaveText("All changes processed");
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
 
   const content = result(page).locator(".cm-content");
   await content.click();
@@ -286,20 +303,20 @@ test("a manual edit spanning several changes stays editable and can be applied",
     .replace("\nsame\n", "\ncombined\n");
   await page.keyboard.insertText(combined);
   await expect.poll(async () => (await text(result(page))).trimEnd()).toBe(combined.trimEnd());
-  await page.locator("#merge-host").getByRole("button", { name: "Apply", exact: true }).click();
+  await page.locator("#merge-host").getByRole("button", { name: "Save and Review", exact: true }).click();
   await expect.poll(async () => (await writes(page)).some((call) => call.command === "vcsStage")).toBe(true);
   expect(await saved(page)).toBe(combined);
 });
 
-test("Apply writes and stages unresolved text only after confirmation", async ({ page }) => {
+test("undecided text is written and staged only from the menu, after confirmation", async ({ page }) => {
   await mountMerge(page);
   await captureWrites(page);
-  const apply = page.locator("#merge-host").getByRole("button", { name: "Apply", exact: true });
-  await apply.click();
+  await expect(page.getByRole("button", { name: "Save and Review", exact: true })).toBeDisabled();
+  await more(page, "Save with Undecided Changes…");
   await expect(page.getByRole("dialog")).toContainText("Save and mark the file as resolved anyway?");
   await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await writes(page)).toEqual([]);
-  await apply.click();
+  await more(page, "Save with Undecided Changes…");
   await page.getByRole("button", { name: "Mark Resolved", exact: true }).click();
   await expect.poll(async () => (await writes(page)).some((call) => call.command === "vcsStage")).toBe(true);
   expect(await saved(page)).toBe(BASE);
@@ -311,7 +328,7 @@ test("footer buttons work when a click doesn't focus them, as in WebKit", async 
   // WebKit focuses the clicked button's nearest focusable ancestor, not the button.
   await page
     .locator("#merge-host")
-    .getByRole("button", { name: "Apply", exact: true })
+    .getByRole("button", { name: "1 Yours", exact: true })
     .evaluate((button) => {
       let target = button.parentElement;
       while (target && !target.hasAttribute("tabindex")) target = target.parentElement;
@@ -319,16 +336,16 @@ test("footer buttons work when a click doesn't focus them, as in WebKit", async 
       else (document.activeElement as HTMLElement | null)?.blur();
       (button as HTMLButtonElement).click();
     });
-  await expect(page.getByRole("dialog")).toContainText("Save and mark the file as resolved anyway?");
+  await expect(status(page)).toHaveText("1 conflict left in this file, 1 change left in this file");
 });
 
 test("binary conflicts offer whole-file acceptance and unreadable versions can be retried", async ({ page }) => {
   await mountMerge(page, [null, null, null], null, true);
   const host = page.locator("#merge-host");
-  await expect(host).toContainText("Binary file. Choose which version to keep.");
-  await expect(host.getByRole("button", { name: "Apply", exact: true })).toHaveCount(0);
+  await expect(host).toContainText("This is a binary file, so it can't be merged line by line.");
+  await expect(host.getByRole("button", { name: "Save and Review", exact: true })).toHaveCount(0);
   await captureWrites(page);
-  await host.getByRole("button", { name: "Accept Yours", exact: true }).click();
+  await host.getByRole("button", { name: "Keep Yours: Changes from main" }).click();
   await expect
     .poll(() => writes(page))
     .toEqual([{ command: "vcsAcceptConflictSide", args: [["/project/demo.ts"], "ours"] }]);
@@ -347,13 +364,13 @@ test("per-change controls also work from the keyboard", async ({ page }) => {
   const ignore = page.getByRole("region", { name: "Their version" }).locator(".cm-merge-ignore");
   await ignore.nth(2).focus();
   await page.keyboard.press("Space");
-  await expect(status(page)).toHaveText("2 changes left, 1 conflict");
+  await expect(status(page)).toHaveText("1 conflict left in this file, 1 change left in this file");
 });
 
 test("accepting a deleted version delegates removal and staging to Git", async ({ page }) => {
   await mountMerge(page, [BASE, OURS, null]);
   await captureWrites(page);
-  await page.locator("#merge-host").getByRole("button", { name: "Accept Theirs", exact: true }).click();
+  await more(page, "Accept Theirs for the Whole File");
   await expect
     .poll(() => writes(page))
     .toEqual([{ command: "vcsAcceptConflictSide", args: [["/project/demo.ts"], "theirs"] }]);
@@ -380,7 +397,7 @@ test("a long side marks only the lines and words it changed, without the base's 
 
 test("the result starts as the base and every change waits for a decision", async ({ page }) => {
   await mountMerge(page);
-  await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
+  await expect(status(page)).toHaveText("2 conflicts left in this file, 1 change left in this file");
   expect((await text(result(page))).trimEnd()).toBe(BASE.trimEnd());
   // Accept and Ignore beside the changes of each side, a wand beside the conflict that needs no decision.
   await expect(page.getByRole("region", { name: "Your version" }).locator(".cm-merge-accept")).toHaveCount(2);
@@ -391,13 +408,13 @@ test("the result starts as the base and every change waits for a decision", asyn
 test("resolves the simple conflicts and applies the other changes in one step", async ({ page }) => {
   await mountMerge(page);
   await page.getByRole("button", { name: "Resolve Simple Conflicts" }).click();
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
   const out = await text(result(page));
   expect(out).toContain("const total = cost + fee;");
   expect(out).toContain("\nC\n");
   expect(out).toContain("\nsame\n");
-  await page.getByRole("button", { name: "Revert Conflict Resolution" }).click();
-  await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
+  await more(page, "Revert Conflict Resolution");
+  await expect(status(page)).toHaveText("2 conflicts left in this file, 1 change left in this file");
   expect((await text(result(page))).trimEnd()).toBe(BASE.trimEnd());
 });
 
@@ -409,7 +426,7 @@ test("accepts both sides of a conflict in turn, and undo brings the buttons back
   await mine.nth(1).click();
   await yours.nth(2).click();
   expect(await text(result(page))).toContain("\nmine\nyours\n");
-  await expect(status(page)).toHaveText("2 changes left, 1 conflict");
+  await expect(status(page)).toHaveText("1 conflict left in this file, 1 change left in this file");
   await expect(mine).toHaveCount(1);
 
   await result(page).locator(".cm-content").click();
@@ -419,38 +436,60 @@ test("accepts both sides of a conflict in turn, and undo brings the buttons back
   expect(await text(result(page))).not.toContain("yours");
   await page.keyboard.press("Meta+Z");
   await expect(mine).toHaveCount(2);
-  await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
-  await page.screenshot({ path: process.env.MERGE_SHOT, animations: "disabled" }).catch(() => undefined);
+  await expect(status(page)).toHaveText("2 conflicts left in this file, 1 change left in this file");
 });
 
-test("the toolbar applies the non-conflicting changes of one side", async ({ page }) => {
+test("the menu applies the changes of one side and takes a side for the whole file", async ({ page }) => {
   await mountMerge(page);
+  const menu = page.locator("#merge-host").getByRole("button", { name: "More Merge Actions" });
+  await menu.click();
   // Nothing in this file is a change of the left side only.
-  await expect(page.getByRole("button", { name: "Apply Non-Conflicting Changes from the Left Side" })).toBeDisabled();
-  await page.getByRole("button", { name: "Apply Non-Conflicting Changes from the Right Side" }).click();
-  await expect(status(page)).toHaveText("2 changes left, 2 conflicts");
-  await expect(result(page).locator(".cm-editor")).toHaveClass(/cm-focused/);
+  const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await expect(item("Apply Non-Conflicting Changes from the Left Side")).toBeDisabled();
+  await item("Apply Non-Conflicting Changes from the Right Side").click();
+  await expect(status(page)).toHaveText("2 conflicts left in this file");
   expect(await text(result(page))).toContain("\nC\n");
-  await expect(page.getByRole("button", { name: "Apply All Non-Conflicting Changes" })).toBeDisabled();
+  await menu.click();
+  await expect(item("Apply All Non-Conflicting Changes")).toBeDisabled();
+  await item("Accept Theirs for the Whole File").click();
+  await expect(page.getByRole("dialog")).toContainText("Discard the changes and take this version");
 });
 
-test("has the dialog's buttons: Accept Yours, Accept Theirs, Cancel and Apply", async ({ page }) => {
+test("a conflict is decided, edited, reopened and undone with single keys", async ({ page }) => {
   await mountMerge(page);
-  const footer = page.locator("#merge-host [class*=footer]");
-  for (const name of ["Accept Yours", "Accept Theirs", "Cancel", "Apply"])
-    await expect(footer.getByRole("button", { name, exact: true })).toBeVisible();
-  // Unedited, Cancel just closes; once something was decided it asks first.
-  await page.getByRole("button", { name: "Resolve Simple Conflicts" }).click();
-  await footer.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("Exit without applying the changes");
-  await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
-  await footer.getByRole("button", { name: "Accept Theirs", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("Discard the changes and take this version");
+  await captureWrites(page);
+  await more(page, "Apply All Non-Conflicting Changes");
+  await expect(page.getByRole("group", { name: "Decide this conflict" })).toContainText("Conflict 1 of 2: Undecided");
+  await page.locator("#merge-host > div").focus();
+  await page.keyboard.press("1");
+  await expect(page.getByRole("group", { name: "Decide this conflict" })).toContainText("Conflict 2 of 2: Undecided");
+  await page.keyboard.press("4");
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
+  expect(await text(result(page))).toContain("\nyours\nmine\n");
+  await page.keyboard.press("u");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
+  await page.keyboard.press("0");
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
+  await result(page).getByRole("button", { name: "Reopen this conflict" }).last().click();
+  await expect(status(page)).toHaveText("1 conflict left in this file");
+
+  // Typing in an undecided conflict settles it. A digit in the result is text.
+  await page.locator("#merge-host > div").focus();
+  await page.keyboard.press("e");
+  await expect(result(page).locator(".cm-editor")).toHaveClass(/cm-focused/);
+  await page.keyboard.type("2");
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
+  await expect(result(page).getByRole("img", { name: "Edited" })).toBeVisible();
+  expect(await text(result(page))).toContain("\n2same\n");
+  await page.getByRole("button", { name: "Save and Review", exact: true }).click();
+  await expect(page.locator("#merge-host")).toHaveAttribute("data-resolved", "/project/demo.ts");
+  expect(await saved(page)).toContain("const total = cost + tax;\n");
 });
 
 test("compares the versions in pairs", async ({ page }) => {
   await mountMerge(page);
-  await page.getByRole("button", { name: "Compare Contents" }).click();
+  await page.locator("#merge-host").getByRole("button", { name: "More Merge Actions" }).click();
+  await page.getByRole("menuitem", { name: "Compare", exact: true }).click();
   for (const name of [
     "Yours and Result",
     "Result and Theirs",
@@ -464,12 +503,12 @@ test("compares the versions in pairs", async ({ page }) => {
 
 test("keeps the option to apply the non-conflicting changes on opening in its settings", async ({ page }) => {
   await mountMerge(page);
-  await page.locator("#merge-host").getByRole("button", { name: "Settings" }).click();
+  await page.locator("#merge-host").getByRole("button", { name: "More Merge Actions" }).click();
   const option = page.getByRole("menuitemcheckbox", { name: "Automatically Apply Non-Conflicting Changes" });
   await expect(option).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("menuitemcheckbox", { name: "Resolve Conflicts in Import Statements" })).toHaveCount(0);
   await option.click();
-  await expect(status(page)).toHaveText("2 changes left, 2 conflicts");
+  await expect(status(page)).toHaveText("2 conflicts left in this file");
 });
 
 test("resolves Java import conflicts automatically when enabled in settings and reverts them back", async ({
@@ -480,20 +519,20 @@ test("resolves Java import conflicts automatically when enabled in settings and 
   const javaTheirs = "package demo;\n\nimport java.util.List;\nimport java.util.Set;\n\nclass App {}\n";
 
   await mountMerge(page, [javaBase, javaOurs, javaTheirs], null, false, "/project/App.java");
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
 
-  await page.locator("#merge-host").getByRole("button", { name: "Settings" }).click();
+  await page.locator("#merge-host").getByRole("button", { name: "More Merge Actions" }).click();
   const option = page.getByRole("menuitemcheckbox", { name: "Resolve Conflicts in Import Statements" });
   await expect(option).toHaveAttribute("aria-checked", "false");
   await option.click();
 
-  await expect(status(page)).toHaveText("All changes processed");
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
   const merged = await text(result(page));
   expect(merged).toContain("import java.util.Map;");
   expect(merged).toContain("import java.util.Set;");
 
-  await page.locator("#merge-host").getByRole("button", { name: "Revert Conflict Resolution" }).click();
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
+  await more(page, "Revert Conflict Resolution");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
 });
 
 test("resolves Java import conflicts on opening when remembered in localStorage", async ({ page }) => {
@@ -503,7 +542,7 @@ test("resolves Java import conflicts on opening when remembered in localStorage"
 
   await page.addInitScript(() => localStorage.setItem("openidea.merge.resolveImportConflicts", "true"));
   await mountMerge(page, [javaBase, javaOurs, javaTheirs], null, false, "/project/App.java");
-  await expect(status(page)).toHaveText("All changes processed");
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
   const merged = await text(result(page));
   expect(merged).toContain("import java.util.Map;");
   expect(merged).toContain("import java.util.Set;");
@@ -513,8 +552,8 @@ test("the context menus decide the changes under the caret", async ({ page }) =>
   await mountMerge(page);
   await result(page).locator(".cm-line", { hasText: "same" }).click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Resolve Automatically" })).toBeDisabled();
-  await page.getByRole("menuitem", { name: "Ignore", exact: true }).click();
-  await expect(status(page)).toHaveText("2 changes left, 1 conflict");
+  await page.getByRole("menuitem", { name: /^Take the Original/ }).click();
+  await expect(status(page)).toHaveText("1 conflict left in this file, 1 change left in this file");
   expect(await text(result(page))).toContain("\nsame\n");
 
   await page
@@ -523,7 +562,7 @@ test("the context menus decide the changes under the caret", async ({ page }) =>
     .first()
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Resolve Using Theirs" }).click();
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
   expect(await text(result(page))).toContain("\nC\n");
 });
 
@@ -532,7 +571,7 @@ test("applies the non-conflicting changes on opening when asked to, and that is 
 }) => {
   await page.addInitScript(() => localStorage.setItem("openidea.merge.autoApplyNonConflicting", "true"));
   await mountMerge(page);
-  await expect(status(page)).toHaveText("2 changes left, 2 conflicts");
+  await expect(status(page)).toHaveText("2 conflicts left in this file");
   expect(await text(result(page))).toContain("\nC\n");
   await result(page).locator(".cm-content").click();
   await page.keyboard.press("Meta+Z");
@@ -547,13 +586,13 @@ test("Find Action runs merge commands with the editor context and clears it on e
   await query.fill("Resolve Simple Conflicts");
   await expect(page.locator("#se-results")).toContainText("Resolve Simple Conflicts");
   await query.press("Enter");
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
   await expect(query).toHaveCount(0);
   await page.keyboard.press("Meta+Shift+A");
   await query.fill("Revert Conflict Resolution");
   await expect(page.locator("#se-results")).toContainText("Revert Conflict Resolution");
   await query.press("Enter");
-  await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
+  await expect(status(page)).toHaveText("2 conflicts left in this file, 1 change left in this file");
   expect((await text(result(page))).trimEnd()).toBe(BASE.trimEnd());
 
   await page.evaluate(() => {
@@ -568,7 +607,7 @@ test("Find Action runs merge commands with the editor context and clears it on e
       return (await import(path)).executeAction("merge.resolveSimple");
     }),
   ).toBe(false);
-  await expect(status(page)).toHaveText("3 changes left, 2 conflicts");
+  await expect(status(page)).toHaveText("2 conflicts left in this file, 1 change left in this file");
 });
 
 test("merge actions follow the focused instance and survive a context menu", async ({ page }) => {
@@ -589,25 +628,33 @@ test("merge actions follow the focused instance and survive a context menu", asy
     document.body.append(second);
     createRoot(second).render(
       createElement(MergeEditor, {
-        input: { key: "merge:second.ts", data: { path: "/project/second.ts" } },
+        path: "/project/second.ts",
+        next: "review",
+        onResolved: () => {},
       }),
     );
   });
   const second = page.locator("#merge-second");
   await expect(second.getByRole("region", { name: "Result" }).locator(".cm-content")).toBeVisible();
   await page.locator("#merge-host").getByRole("button", { name: "Resolve Simple Conflicts" }).click();
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
-  await expect(second.locator("[class*=status]").first()).toHaveText("3 changes left, 2 conflicts");
+  await expect(status(page)).toHaveText("1 conflict left in this file");
+  await expect(second.locator("[class*=status]").first()).toHaveText(
+    "2 conflicts left in this file, 1 change left in this file",
+  );
   await second
     .getByRole("region", { name: "Result" })
     .locator(".cm-line", { hasText: "same" })
     .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Ignore", exact: true }).click();
-  await expect(second.locator("[class*=status]").first()).toHaveText("2 changes left, 1 conflict");
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
+  await page.getByRole("menuitem", { name: /^Take the Original/ }).click();
+  await expect(second.locator("[class*=status]").first()).toHaveText(
+    "1 conflict left in this file, 1 change left in this file",
+  );
+  await expect(status(page)).toHaveText("1 conflict left in this file");
 });
 
 test("difference navigation focuses and centres the merge result caret with synchronized sides", async ({ page }) => {
+  // Side panes too narrow for code wrap it, and the heights of lines not drawn yet are then estimates.
+  await page.setViewportSize({ width: 1900, height: 800 });
   const base = Array.from({ length: 800 }, (_, i) => `const value${i} = ${i};`);
   const ours = [...base];
   const theirs = [...base];
@@ -651,13 +698,14 @@ test("difference navigation focuses and centres the merge result caret with sync
       })
       .toBeLessThan(2);
   };
-  await page.getByRole("button", { name: "Next Change", exact: true }).click();
+  await pane.locator(".cm-line").first().click();
+  await page.keyboard.press("F7");
   await check(101);
   await page.keyboard.press("F7");
   await check(401);
   await page.keyboard.press("F7");
   await check(701);
-  await page.getByRole("button", { name: "Previous Change", exact: true }).click();
+  await page.keyboard.press("Shift+F7");
   await check(401);
   await page.keyboard.press("Shift+F7");
   await check(101);
@@ -669,6 +717,11 @@ for (const jump of ["F7", "scrollHeight"]) {
     const base = lines(...Array.from({ length: 120 }, (_, i) => `line ${i}`));
     await mountMerge(page, [base, base.replace("line 108\n", "ours\n"), base.replace("line 108\n", "theirs\n")]);
     const follower = page.getByRole("region", { name: "Your version" }).locator(".cm-scroller");
+    // The editor opens at the conflict; the jump starts from far away.
+    await result(page)
+      .locator(".cm-scroller")
+      .evaluate((el) => (el.scrollTop = 0));
+    await expect.poll(() => follower.evaluate((el) => el.scrollTop)).toBe(0);
     // Simulate WebKit clamping a side pane as CodeMirror replaces its viewport gaps.
     await follower.evaluate((el) => {
       el.addEventListener("scroll", function clamp() {
@@ -702,7 +755,8 @@ for (const jump of ["F7", "scrollHeight"]) {
 }
 
 test("scrolling one pane sideways scrolls the other two to the same offset", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 600 });
+  // Narrower side panes wrap their lines instead.
+  await page.setViewportSize({ width: 1900, height: 600 });
   const long = (tag: string) => `const ${tag} = "${"x".repeat(400)}";`;
   await mountMerge(page, [
     lines(long("base"), "a", "b"),
@@ -723,23 +777,18 @@ test("scrolling one pane sideways scrolls the other two to the same offset", asy
   }
 });
 
-test("says when every change is processed and saves the result from the notice", async ({ page }) => {
+test("can save once everything is decided, without a question", async ({ page }) => {
   await mountMerge(page);
   await captureWrites(page);
-  const notice = page.locator("#merge-host").getByText("All changes have been processed.");
-  await expect(notice).toBeHidden();
+  const save = page.getByRole("button", { name: "Save and Review", exact: true });
   await page.getByRole("button", { name: "Resolve Simple Conflicts" }).click();
-  await expect(status(page)).toHaveText("1 change left, 1 conflict");
-  await expect(notice).toBeHidden();
+  await expect(save).toBeDisabled();
   // The conflict left takes both sides.
   await page.getByRole("region", { name: "Your version" }).locator(".cm-merge-accept").first().click();
-  await expect(notice).toBeHidden();
+  await expect(save).toBeDisabled();
   await page.getByRole("region", { name: "Their version" }).locator(".cm-merge-accept").first().click();
-  await expect(status(page)).toHaveText("All changes processed");
-  await expect(notice).toBeVisible();
-  await page.screenshot({ path: process.env.MERGE_SHOT, animations: "disabled" }).catch(() => undefined);
-  await page.getByRole("button", { name: "Save changes and finish merging" }).click();
-  // Nothing is left to confirm: the result is written and staged.
+  await expect(status(page)).toHaveText("Every conflict in this file is decided");
+  await save.click();
   await expect.poll(async () => (await writes(page)).some((call) => call.command === "vcsStage")).toBe(true);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
