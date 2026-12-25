@@ -277,9 +277,14 @@ If you port gitjet's hosting code, do not port its token lookup: it can send `GI
 
 ## Phase 7: Maintenance
 
-- [ ] Monthly: `cargo audit` and `pnpm audit`, and update dependencies that parse untrusted files or use the network.
-- [ ] Watch OpenIDEA's security advisories. Copy relevant fixes by hand and note them in `UPSTREAM.md`.
-- [ ] Release checklist: change the version, run CI, tag, install, open a real repository.
+`RELEASE.md` has the steps for the monthly work and for a release.
+
+- [x] Monthly: `cargo audit` and `pnpm audit`, and update dependencies that parse untrusted files or use the network.
+      Done for December 2026: no known vulnerabilities are left.
+- [x] Watch OpenIDEA's security advisories. Copy relevant fixes by hand and note them in `UPSTREAM.md`. Six copied,
+      checked up to 25 December 2026.
+- [ ] Release checklist: change the version, run CI, tag, install, open a real repository. Written down, not yet
+      followed for a release.
 
 ## Out of scope
 

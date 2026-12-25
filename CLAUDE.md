@@ -9,6 +9,7 @@ OpenIDEA (Tauri 2, React, CodeMirror 6, Rust) and does not run or debug code.
 - `src/styles/bashko.css` holds the Bashko look: font, colours, shapes and graph colours. Change the
   look there, not in `tokens.css`. Check light, dark and compact mode after a change.
 - `UPSTREAM.md` records the imported version and fixes copied from OpenIDEA.
+- `RELEASE.md` has the monthly maintenance steps and the release checklist.
 
 ## Where Bashko differs from AGENTS.md
 
