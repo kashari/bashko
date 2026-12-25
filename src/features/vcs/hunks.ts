@@ -36,49 +36,6 @@ export function rollbackEdit(
   return { from, to, insert };
 }
 
-/** Applies `rollbackEdit` (for tests and previews). */
-export function applyRollback(text: string, hunk: Pick<LineHunk, "start" | "lines" | "oldText">): string {
-  const { from, to, insert } = rollbackEdit(text, hunk);
-  return text.slice(0, from) + insert + text.slice(to);
-}
-
-/** The hunk whose marker is on `line` (deletions mark the following line). */
-export function hunkAtLine<H extends Pick<LineHunk, "start" | "lines">>(
-  hunks: readonly H[],
-  line: number,
-  lineCount = Infinity,
-): H | undefined {
-  return hunks.find((h) => {
-    if (h.lines === 0) {
-      const marker = Math.min(h.start, Math.max(0, lineCount - 1));
-      return marker === line;
-    }
-    return line >= h.start && line < h.start + h.lines;
-  });
-}
-
-/** Next hunk starting after `line` (wraps around). */
-export function nextHunk<H extends Pick<LineHunk, "start" | "lines">>(
-  hunks: readonly H[],
-  line: number,
-): H | undefined {
-  if (!hunks.length) return undefined;
-  return hunks.find((h) => h.start > line) ?? hunks[0];
-}
-
-/** Previous hunk ending before `line` (wraps around). */
-export function prevHunk<H extends Pick<LineHunk, "start" | "lines">>(
-  hunks: readonly H[],
-  line: number,
-): H | undefined {
-  if (!hunks.length) return undefined;
-  for (let i = hunks.length - 1; i >= 0; i--) {
-    const h = hunks[i]!;
-    if (h.start + Math.max(h.lines, 1) - 1 < line) return h;
-  }
-  return hunks[hunks.length - 1];
-}
-
 /** Current text of the hunk's lines (for the popup's "new" side); `starts` as in `rollbackEdit`. */
 export function currentHunkText(
   text: string,
@@ -127,5 +84,20 @@ export function hunkKeys(text: string, hunks: readonly Pick<LineHunk, "start" | 
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     return `${base}:${n}`;
+  });
+}
+
+/** The hunk whose marker is on `line` (deletions mark the following line). */
+export function hunkAtLine<H extends Pick<LineHunk, "start" | "lines">>(
+  hunks: readonly H[],
+  line: number,
+  lineCount = Infinity,
+): H | undefined {
+  return hunks.find((h) => {
+    if (h.lines === 0) {
+      const marker = Math.min(h.start, Math.max(0, lineCount - 1));
+      return marker === line;
+    }
+    return line >= h.start && line < h.start + h.lines;
   });
 }

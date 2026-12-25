@@ -11,7 +11,7 @@ interface QueuedKey {
   which: number;
 }
 
-export interface EarlyKeyQueue {
+interface EarlyKeyQueue {
   /** Stops queueing and replays the queued events in order. Call after installing the dispatcher. */
   release(): void;
   /** Stops queueing without replaying (window disposed). */

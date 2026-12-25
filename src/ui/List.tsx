@@ -21,12 +21,12 @@ import { useRowHeight } from "./density";
 import { rowSelectionMode } from "./rowSelection";
 import styles from "./List.module.css";
 
-export interface ListRowState {
+interface ListRowState {
   active: boolean;
   index: number;
 }
 
-export interface ListProps<T> {
+interface ListProps<T> {
   /** Stable listbox/option ids for an external combobox. */
   id?: string;
   items: readonly T[];

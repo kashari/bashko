@@ -22,7 +22,7 @@ import styles from "./svnToolWindow.module.css";
 // ---------------------------------------------------------------------------
 // Groups (IntelliJ's UpdatedFiles, and svn4idea's UpdateEventHandler)
 
-export type UpdateGroupId =
+type UpdateGroupId =
   | "updated"
   | "created"
   | "deleted"
@@ -87,7 +87,7 @@ const TOP_GROUPS: UpdateGroupId[] = [
   "replaced",
 ];
 
-export interface UpdatedFile {
+interface UpdatedFile {
   path: string;
   action: string;
   /** The working copy it belongs to. */
@@ -102,7 +102,7 @@ const rootLabel = (count: string) => tx`Update Project (${count})`;
 const fromServerLabel = (count: string) => tx`Updated from server (${count})`;
 
 /** "3 items", as IntelliJ's `update.tree.node.size.statistics`. */
-export function itemCount(n: number): string {
+function itemCount(n: number): string {
   return n === 0 ? tx("no items") : n === 1 ? tx("1 item") : tx`${n} items`;
 }
 
@@ -246,7 +246,7 @@ const otherFilesLabel = (count: string) => tx`Other files (${count})`;
 // ---------------------------------------------------------------------------
 // Tabs
 
-export interface SvnUpdate {
+interface SvnUpdate {
   id: string;
   /** When it ran: the tab says "Update Info: <time>". */
   time: string;

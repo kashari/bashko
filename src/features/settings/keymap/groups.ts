@@ -7,18 +7,18 @@
 import type { Action } from "@/platform/actions";
 import { isQuickListActionId, QUICK_LIST_CATEGORY } from "../quickLists";
 
-export const MAIN_MENU = "Main Menu";
-export const EDITOR_ACTIONS = "Editor Actions";
+const MAIN_MENU = "Main Menu";
+const EDITOR_ACTIONS = "Editor Actions";
 export const TOOL_WINDOWS = "Tool Windows";
-export const QUICK_LISTS = QUICK_LIST_CATEGORY;
+const QUICK_LISTS = QUICK_LIST_CATEGORY;
 export const OTHER = "Other";
-export const PLUGINS = "Plugins";
+const PLUGINS = "Plugins";
 
 /** Top-level groups in display order. */
-export const ROOT_ORDER = [MAIN_MENU, EDITOR_ACTIONS, TOOL_WINDOWS, QUICK_LISTS, OTHER, PLUGINS] as const;
+const ROOT_ORDER = [MAIN_MENU, EDITOR_ACTIONS, TOOL_WINDOWS, QUICK_LISTS, OTHER, PLUGINS] as const;
 
 /** Main menu submenus in menu-bar order. */
-export const MAIN_MENU_ORDER = [
+const MAIN_MENU_ORDER = [
   "File",
   "Edit",
   "View",

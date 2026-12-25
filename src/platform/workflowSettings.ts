@@ -17,11 +17,11 @@ import { useProject } from "./project";
 import { DEFAULT_REMOTE, validateRemote, type RemoteSettings } from "./remoteSettings";
 
 export type UpdateMethod = "merge" | "rebase";
-export type IncomingCheck = "auto" | "always" | "check" | "never";
-export type BuildToolWindowWhen = "always" | "onError" | "never";
-export type VcsConfirm = "ask" | "silently" | "never";
-export type PatchCreated = "ask" | "no" | "reveal";
-export type CursorShape = "block" | "underline" | "bar";
+type IncomingCheck = "auto" | "always" | "check" | "never";
+type BuildToolWindowWhen = "always" | "onError" | "never";
+type VcsConfirm = "ask" | "silently" | "never";
+type PatchCreated = "ask" | "no" | "reveal";
+type CursorShape = "block" | "underline" | "bar";
 
 export interface IssueLinkValid {
   pattern: string;
@@ -100,7 +100,7 @@ export interface CommitSettingsValid {
   agentButton: boolean;
 }
 
-export interface VcsSettingsValid {
+interface VcsSettingsValid {
   showDirtyDirectories: boolean;
   createChangelistsAutomatically: boolean;
   /** Off: diffs the user opens show in a separate window. */
@@ -147,7 +147,7 @@ export interface LogLevelColorsValid {
   trace: string;
 }
 
-export interface BuildSettingsValid {
+interface BuildSettingsValid {
   openToolWindow: BuildToolWindowWhen;
   focusToolWindow: BuildToolWindowWhen;
   javacHeapMb?: number;
@@ -157,7 +157,7 @@ export interface BuildSettingsValid {
   javacOptions: string;
 }
 
-export interface ConsoleSettingsValid {
+interface ConsoleSettingsValid {
   softWrap: boolean;
   overrideBuffer: boolean;
   bufferKb: number;
@@ -166,7 +166,7 @@ export interface ConsoleSettingsValid {
   logColors: LogLevelColorsValid;
 }
 
-export interface DebuggerSettingsValid {
+interface DebuggerSettingsValid {
   showOnBreakpoint: boolean;
   focusAppOnBreakpoint: boolean;
   hideOnTermination: boolean;
@@ -188,7 +188,7 @@ export interface DebuggerSettingsValid {
   cpp: { gdbExecutable: string; lldbDapExecutable: string };
 }
 
-export interface RunSettingsValid {
+interface RunSettingsValid {
   defaultTarget: string;
   confirmRerun: boolean;
   confirmTerminate: boolean;
@@ -199,27 +199,18 @@ export interface RunSettingsValid {
 }
 
 /** Tools › External Diff Tools: the program Show Diff in External Tool starts. */
-export interface ExternalDiffValid {
+interface ExternalDiffValid {
   enabled: boolean;
   path: string;
   /** `%1` the left file, `%2` the right file, `%3` the title. */
   parameters: string;
 }
 
-export type TerminalMaxFps = "unlimited" | "60" | "30" | "15" | "10" | "5";
+type TerminalMaxFps = "unlimited" | "60" | "30" | "15" | "10" | "5";
 /** When a title the program sets (OSC 0/2) names the terminal tab, as IDEA's option. */
-export type TerminalAppTitle = "running" | "always" | "off";
+type TerminalAppTitle = "running" | "always" | "off";
 
-export const TERMINAL_MAX_FPS_OPTIONS: readonly { value: TerminalMaxFps; label: string }[] = [
-  { value: "unlimited", label: "Unlimited" },
-  { value: "60", label: "60 FPS" },
-  { value: "30", label: "30 FPS" },
-  { value: "15", label: "15 FPS" },
-  { value: "10", label: "10 FPS" },
-  { value: "5", label: "5 FPS" },
-];
-
-export interface TerminalSettingsValid {
+interface TerminalSettingsValid {
   startDirectory: string;
   env: Record<string, string>;
   shellPath: string;
@@ -257,14 +248,14 @@ export interface TerminalSettingsValid {
   columnWidth: number;
 }
 
-export interface ActionsOnSaveValid {
+interface ActionsOnSaveValid {
   optimizeImports: boolean;
   /** Rearrange Code on save (languages that have it). */
   rearrange: boolean;
   cleanup: boolean;
 }
 
-export interface ExternalToolValid {
+interface ExternalToolValid {
   id: string;
   name: string;
   description: string;
@@ -277,13 +268,13 @@ export interface ExternalToolValid {
   openConsole: boolean;
 }
 
-export interface AgentSecurityValid {
+interface AgentSecurityValid {
   allowedCommands: string[];
   blockedCommands: string[];
 }
 
 /** Agents › IDE MCP Server: the Run tool window's agent tabs (`run_command`). */
-export interface AgentRunSettingsValid {
+interface AgentRunSettingsValid {
   /** Finished agent tabs shown; older ones go to the archive. */
   tabLimit: number;
   /** Archived agent tabs kept; older ones are closed. */
@@ -652,7 +643,7 @@ export function javacHeapMb(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 0xffff_ffff ? value : null;
 }
 
-export function validateBuild(raw: unknown): BuildSettingsValid {
+function validateBuild(raw: unknown): BuildSettingsValid {
   const d = DEFAULT_WORKFLOW.build;
   const v = obj(raw);
   const when = ["always", "onError", "never"] as const;
@@ -665,7 +656,7 @@ export function validateBuild(raw: unknown): BuildSettingsValid {
   };
 }
 
-export function validateConsole(raw: unknown): ConsoleSettingsValid {
+function validateConsole(raw: unknown): ConsoleSettingsValid {
   const d = DEFAULT_WORKFLOW.console;
   const v = obj(raw);
   const lc = obj(v.logColors);
@@ -687,7 +678,7 @@ export function validateConsole(raw: unknown): ConsoleSettingsValid {
   };
 }
 
-export function validateDebugger(raw: unknown): DebuggerSettingsValid {
+function validateDebugger(raw: unknown): DebuggerSettingsValid {
   const d = DEFAULT_WORKFLOW.debugger;
   const v = obj(raw);
   const py = obj(v.python);
@@ -721,7 +712,7 @@ export function validateDebugger(raw: unknown): DebuggerSettingsValid {
   };
 }
 
-export function validateRun(raw: unknown): RunSettingsValid {
+function validateRun(raw: unknown): RunSettingsValid {
   const d = DEFAULT_WORKFLOW.run;
   const v = obj(raw);
   return {
@@ -739,7 +730,7 @@ export function validateRun(raw: unknown): RunSettingsValid {
   };
 }
 
-export function validateExternalDiff(raw: unknown): ExternalDiffValid {
+function validateExternalDiff(raw: unknown): ExternalDiffValid {
   const d = DEFAULT_WORKFLOW.externalDiff;
   const v = obj(raw);
   return {
@@ -749,7 +740,7 @@ export function validateExternalDiff(raw: unknown): ExternalDiffValid {
   };
 }
 
-export function validateTerminal(raw: unknown): TerminalSettingsValid {
+function validateTerminal(raw: unknown): TerminalSettingsValid {
   const d = DEFAULT_WORKFLOW.terminal;
   const v = obj(raw);
   const env: Record<string, string> = {};
@@ -787,7 +778,7 @@ export function validateTerminal(raw: unknown): TerminalSettingsValid {
   };
 }
 
-export function validateActionsOnSave(raw: unknown): ActionsOnSaveValid {
+function validateActionsOnSave(raw: unknown): ActionsOnSaveValid {
   const v = obj(raw);
   const d = DEFAULT_WORKFLOW.actionsOnSave;
   return {
@@ -797,7 +788,7 @@ export function validateActionsOnSave(raw: unknown): ActionsOnSaveValid {
   };
 }
 
-export function validateExternalTools(raw: unknown): ExternalToolValid[] {
+function validateExternalTools(raw: unknown): ExternalToolValid[] {
   if (!Array.isArray(raw)) return [];
   const d = DEFAULT_EXTERNAL_TOOL;
   const seen = new Set<string>();
@@ -825,7 +816,7 @@ export function validateExternalTools(raw: unknown): ExternalToolValid[] {
   return out;
 }
 
-export function validateAgentSecurity(raw: unknown): AgentSecurityValid {
+function validateAgentSecurity(raw: unknown): AgentSecurityValid {
   const v = obj(raw);
   const d = DEFAULT_WORKFLOW.agentSecurity;
   return {
@@ -879,13 +870,6 @@ export function workflowSettings(): WorkflowSettings {
   return cached;
 }
 
-/** Settings › Console › Use soft wraps in console, written by the consoles' toolbar toggle. */
-export async function setConsoleSoftWrap(softWrap: boolean): Promise<void> {
-  useProject.setState({
-    settings: await call(commands.settingsSet("global", "console.softWrap", JSON.stringify(softWrap))),
-  });
-}
-
 /**
  * Settings › Version Control › Confirmation › Open diff as editor tab, written by the diff
  * viewer's settings menu. Writes the global client layer and updates a conflicting project override
@@ -936,77 +920,4 @@ export function onWorkflowSettingsChange<T>(
     prevJson = json;
     listener(next, before);
   });
-}
-
-/** Macros usable in External Tools arguments / working directory (IDEA names). */
-export const EXTERNAL_TOOL_MACROS: ReadonlyArray<{ name: string; description: string }> = [
-  { name: "$FilePath$", description: "Absolute path of the current file" },
-  { name: "$FileDir$", description: "Directory of the current file" },
-  { name: "$FileName$", description: "Name of the current file" },
-  { name: "$FileNameWithoutExtension$", description: "File name without extension" },
-  { name: "$FileExt$", description: "Extension of the current file" },
-  { name: "$FileFQPackage$", description: "Package name" },
-  { name: "$ModuleFileDir$", description: "Module file directory" },
-  { name: "$FileRelativePath$", description: "Path of the current file relative to the project" },
-  { name: "$FileDirRelativeToProjectRoot$", description: "Directory of the current file relative to the project" },
-  { name: "$ProjectFileDir$", description: "Project root directory" },
-  { name: "$ProjectName$", description: "Project name" },
-  { name: "$LineNumber$", description: "Caret line number (1-based)" },
-  { name: "$ColumnNumber$", description: "Caret column number (1-based)" },
-  { name: "$SelectedText$", description: "Text selected in the editor" },
-  { name: "$Prompt$", description: "Asks for a value when the tool runs" },
-  { name: "$WORKSPACE_DIR$", description: "" },
-  { name: "$PROJECT_DIR$", description: "" },
-  { name: "$USER_HOME$", description: "" },
-  { name: "$FILE$", description: "" },
-  { name: "$AffectedModuleNames$", description: "" },
-  { name: "$Classpath$", description: "" },
-  { name: "$ClasspathEntry$", description: "" },
-  { name: "$ClipboardContent$", description: "" },
-  { name: "$ContentRoot$", description: "" },
-  { name: "$FileClass$", description: "" },
-  { name: "$FileDirName$", description: "" },
-  { name: "$FileDirPathFromParent(dir)$", description: "" },
-  { name: "$FileDirRelativeToSourcepath$", description: "" },
-  { name: "$FileEncoding$", description: "" },
-  { name: "$FileNameWithoutAllExtensions$", description: "" },
-  { name: "$FilePackage$", description: "" },
-  { name: "$FileParentDir$", description: "" },
-  { name: "$FilePathRelativeToProjectRoot$", description: "" },
-  { name: "$FilePathRelativeToSourcepath$", description: "" },
-  { name: "$FilePrompt$", description: "" },
-  { name: "$FileRelativeDir$", description: "" },
-  { name: "$IsMake$", description: "" },
-  { name: "$JavaDocPath$", description: "" },
-  { name: "$JDKPath$", description: "" },
-  { name: "$ModuleFilePath$", description: "" },
-  { name: "$ModuleName$", description: "" },
-  { name: "$ModuleSdkPath$", description: "" },
-  { name: "$ModuleSourcePath$", description: "" },
-  { name: "$OSName$", description: "" },
-  { name: "$OutputPath$", description: "" },
-  { name: "$Password$", description: "" },
-  { name: "$Projectpath$", description: "" },
-  { name: "$RemoteProjectFileDir$", description: "" },
-  { name: "$SelectionEndColumn$", description: "" },
-  { name: "$SelectionEndLine$", description: "" },
-  { name: "$SelectionStartColumn$", description: "" },
-  { name: "$SelectionStartLine$", description: "" },
-  { name: "$Sourcepath$", description: "" },
-  { name: "$SourcepathEntry$", description: "" },
-  { name: "$TempDir$", description: "" },
-  { name: "$UnixSeparators(path)$", description: "" },
-  { name: "$MODULE_DIR$", description: "" },
-  { name: "$MODULE_WORKING_DIR$", description: "" },
-];
-
-/** Agents › IDE MCP Server limits on the Run tool window's agent tabs. */
-export function agentRunSettings(): AgentRunSettingsValid {
-  return validateAgentRuns(obj(useProject.getState().settings).mcpServer);
-}
-
-/** React hook over {@link agentRunSettings}. */
-export function useAgentRunSettings(): AgentRunSettingsValid {
-  const raw = useProject((p) => obj(p.settings).mcpServer);
-  return validateAgentRuns(raw);
 }

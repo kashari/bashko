@@ -17,8 +17,8 @@ import type { GHDiffSide, GHPullRequestDraftReviewThread, GHPullRequestReviewThr
 
 export type Side = "left" | "right";
 
-export const toGitHubSide = (side: Side): GHDiffSide => (side === "left" ? "LEFT" : "RIGHT");
-export const fromGitHubSide = (side: GHDiffSide): Side => (side === "LEFT" ? "left" : "right");
+const toGitHubSide = (side: Side): GHDiffSide => (side === "left" ? "LEFT" : "RIGHT");
+const fromGitHubSide = (side: GHDiffSide): Side => (side === "LEFT" ? "left" : "right");
 
 // ---------------------------------------------------------------------------
 // Patches
@@ -156,7 +156,7 @@ export interface CommentLocation {
 }
 
 /** Which diff of the pull request is shown: the cumulative one, or one commit's (`commit`). */
-export interface ReviewDiffKind {
+interface ReviewDiffKind {
   commit: string | null;
 }
 
@@ -241,7 +241,7 @@ export const SUBMIT_ACTION_TEXT: Record<SubmitAction, string> = {
 // Previous / Next Comment
 
 /** A thread's place in the unified order (`UnifiedCodeReviewItemPosition`): file, then right, then left line. */
-export interface ThreadPosition {
+interface ThreadPosition {
   id: string;
   /** Index of the file in the pull request's changes. */
   file: number;
@@ -254,7 +254,7 @@ export interface ThreadPosition {
   line: number;
 }
 
-export function comparePositions(
+function comparePositions(
   a: Pick<ThreadPosition, "file" | "left" | "right">,
   b: Pick<ThreadPosition, "file" | "left" | "right">,
 ) {

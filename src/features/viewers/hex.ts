@@ -25,7 +25,7 @@ export const asciiChar = (b: number) => (b >= 0x20 && b < 0x7f ? String.fromChar
 
 export const rowCount = (total: number) => Math.ceil(total / BYTES_PER_ROW);
 
-export const pageOf = (offset: number) => Math.floor(offset / PAGE_SIZE);
+const pageOf = (offset: number) => Math.floor(offset / PAGE_SIZE);
 
 /**
  * Bytes of row `row` from the loaded pages, or null while its page is
@@ -52,9 +52,9 @@ export function pagesForRows(first: number, last: number): number[] {
  * Browsers cap element heights (~16–33M px), far below a 512 MB file's rows,
  * so the scroll range is capped and scaled onto the rows.
  */
-export const MAX_SCROLL_PX = 8_000_000;
+const MAX_SCROLL_PX = 8_000_000;
 
-export interface HexViewport {
+interface HexViewport {
   /** Height of the scrolled content. */
   spacer: number;
   /** First (partly) visible row and its offset above the viewport's top. */

@@ -579,7 +579,7 @@ const blameTheme = EditorView.baseTheme({
     },
 });
 
-export const blameCompartment = new Compartment();
+const blameCompartment = new Compartment();
 
 /** Placeholder included in every editor so annotations can be toggled. */
 export function blameSlot(): Extension {

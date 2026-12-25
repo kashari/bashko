@@ -123,7 +123,7 @@ export const unityAssetsRoot = (root: string) => joinPath(root, "Assets");
 export const unityPackagesRoot = (root: string) => joinPath(root, "Packages");
 
 /** Top-level roots of the Unity view, in display order: Assets, then Packages. */
-export function unityViewRoots(root: string): [assets: string, packages: string] {
+function unityViewRoots(root: string): [assets: string, packages: string] {
   return [unityAssetsRoot(root), unityPackagesRoot(root)];
 }
 
@@ -192,11 +192,7 @@ const extensionOf = (name: string) => {
   return dot > 0 ? name.slice(dot + 1) : "";
 };
 
-export function sortEntries(
-  entries: readonly FileEntry[],
-  foldersFirst: boolean,
-  sortBy: SortKey = "name",
-): FileEntry[] {
+function sortEntries(entries: readonly FileEntry[], foldersFirst: boolean, sortBy: SortKey = "name"): FileEntry[] {
   return [...entries].sort((a, b) => {
     if (foldersFirst) {
       const d = Number(isDirEntry(b)) - Number(isDirEntry(a));
@@ -456,7 +452,7 @@ export const isGroupKey = (key: string) => key.startsWith(GROUP_PREFIX);
  * their own namespace, so a folder inside the project (a `.venv`'s
  * site-packages, `node_modules/<dep>`) shows both there and under External Libraries.
  */
-export const LIB_PREFIX = "\u0000lib:";
+const LIB_PREFIX = "\u0000lib:";
 const LIB_SEP = "\u0000";
 
 export const isLibKey = (key: string) => key.startsWith(LIB_PREFIX);
@@ -862,7 +858,7 @@ export function buildPathsModel(roots: readonly ExtraRoot[], paths: readonly str
   return { roots: rootNodes.map(([, n]) => n), children, byKey, keyOfPath };
 }
 
-export interface VisibleInfo {
+interface VisibleInfo {
   /** Node keys currently rendered (ancestors expanded). */
   visible: Set<string>;
   /** Effective folder paths that are expanded but not loaded yet. */
@@ -899,7 +895,7 @@ export function nodeKeyFor(model: TreeModel, path: string): string | null {
 // ---------------------------------------------------------------------------
 // Refresh on fsChanged
 
-export interface RefreshPlan {
+interface RefreshPlan {
   /** Loaded folders whose listing must be re-read. */
   reload: string[];
   /** Loaded folders that no longer exist (drop with their loaded descendants). */

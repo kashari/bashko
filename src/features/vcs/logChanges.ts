@@ -61,7 +61,7 @@ export interface LogChange {
 }
 
 /** One `git diff --numstat` covering every file that shares its endpoints. */
-export interface LineStatRange {
+interface LineStatRange {
   repo: string | null;
   from: string;
   to: string;
@@ -159,7 +159,7 @@ export async function withLineStats(files: LogChange[]): Promise<LogChange[]> {
 }
 
 /** One repository's selected historical files between the same two revisions. */
-export interface LogPatchRange {
+interface LogPatchRange {
   repo: string;
   before: string;
   after: string;
@@ -269,7 +269,7 @@ export function absolutePath(rel: string, root = currentRepoRoot()): string {
 }
 
 /** Pane state the changed-files actions work on when they get no argument. */
-export interface LogChangesState {
+interface LogChangesState {
   /** The selected commits, newest first. */
   commits: Commit[];
   /** Every file of the pane, in display order. */

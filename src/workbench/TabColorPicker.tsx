@@ -6,7 +6,7 @@ import { projectColorIndex, projectColorSlotVars } from "./projectColor";
 import { setTabColorOverride, tabColorOverride } from "./tabColors";
 import styles from "./TabColorPicker.module.css";
 
-export interface TabColorTarget {
+interface TabColorTarget {
   root: string;
   name: string;
   x: number;

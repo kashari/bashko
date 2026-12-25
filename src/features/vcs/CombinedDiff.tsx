@@ -69,7 +69,7 @@ const ESTIMATE = 200;
 const CLIP = { overflow: "hidden" } as const;
 
 /** A file of the view: `key` tells apart the same file shown twice (staged and unstaged, in two commits). */
-export interface CombinedDiffItem {
+interface CombinedDiffItem {
   key: string;
   data: DiffData;
   /** Shown after the file name instead of its folder under the project. */
@@ -77,7 +77,7 @@ export interface CombinedDiffItem {
 }
 
 /** Scrolls the view to the block of an item. */
-export interface CombinedDiffHandle {
+interface CombinedDiffHandle {
   reveal(key: string): void;
 }
 

@@ -21,7 +21,7 @@ export interface FileRefactorOptions {
   textOccurrences: boolean;
 }
 
-export interface CollectedEdits {
+interface CollectedEdits {
   edit: WorkspaceEdit;
   /** Language servers that could not answer. */
   errors: string[];
@@ -48,7 +48,7 @@ async function cancellable<T>(signal: AbortSignal | undefined, run: (request: nu
   }
 }
 
-export const tauriRefactorBackend: FileRefactorBackend = {
+const tauriRefactorBackend: FileRefactorBackend = {
   async edits(moves, options, signal) {
     const errors: string[] = [];
     const [lsp, text] = await Promise.all([
@@ -67,7 +67,7 @@ export const tauriRefactorBackend: FileRefactorBackend = {
 };
 
 /** Plain-browser / test backend: no reference updates, moves through the project fs. */
-export function memoryRefactorBackend(): FileRefactorBackend {
+function memoryRefactorBackend(): FileRefactorBackend {
   const records = new Map<number, FileMove[]>();
   let next = 0;
   const fs = () => projectFs(useProjectTree.getState().root ?? "/");
@@ -108,16 +108,10 @@ export function memoryRefactorBackend(): FileRefactorBackend {
 let backendOverride: FileRefactorBackend | null = null;
 let memoryBackend: FileRefactorBackend | null = null;
 
-export function refactorBackend(): FileRefactorBackend {
+function refactorBackend(): FileRefactorBackend {
   if (backendOverride) return backendOverride;
   if (isTauri()) return tauriRefactorBackend;
   return (memoryBackend ??= memoryRefactorBackend());
-}
-
-/** Tests: replace the backend (null restores the default). */
-export function setRefactorBackendForTests(b: FileRefactorBackend | null) {
-  backendOverride = b;
-  memoryBackend = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -182,7 +176,7 @@ export function lastFileRefactoring() {
   return lastMove;
 }
 
-export type RefactorStatus = "done" | "cancelled" | "failed";
+type RefactorStatus = "done" | "cancelled" | "failed";
 
 function describeMoves(moves: readonly FileMove[], label: string): string {
   if (moves.length !== 1) return `${label} ${moves.length} items`;
@@ -292,4 +286,10 @@ export async function undoFileRefactoring(id = lastMove?.id): Promise<boolean> {
     key: "project.refactor.done",
   });
   return true;
+}
+
+/** Tests: replace the backend (null restores the default). */
+export function setRefactorBackendForTests(b: FileRefactorBackend | null) {
+  backendOverride = b;
+  memoryBackend = null;
 }

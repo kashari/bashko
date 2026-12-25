@@ -9,7 +9,7 @@ import { notifications } from "@/workbench/contributions";
 import { registerFileDropHandler } from "@/workbench/fileDrop";
 
 export const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?)$/i;
-export const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 
 export function isMarkdown(path: string): boolean {
   return /\.(md|markdown|mdown|mkd|mkdn|mdwn|mdx|ronn|workbook)$/i.test(path);
@@ -57,7 +57,7 @@ export function imageName(source: string, mime: string, pattern: string, now = n
   return `${stem}.${ext}`;
 }
 
-export function imageStem(stem: string): string {
+function imageStem(stem: string): string {
   // eslint-disable-next-line no-control-regex
   return stem.replace(/[<>:"/\\|?*\x00-\x1f]/g, "-");
 }

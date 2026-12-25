@@ -30,9 +30,9 @@ import type { GHRemote } from "../data/repository";
 // Review flow
 
 /** `ReviewRequestState`: a draft is DRAFT whatever its state. */
-export type ReviewRequestState = "OPENED" | "CLOSED" | "MERGED" | "DRAFT";
+type ReviewRequestState = "OPENED" | "CLOSED" | "MERGED" | "DRAFT";
 /** `ReviewRole`. */
-export type ReviewRole = "AUTHOR" | "REVIEWER" | "GUEST";
+type ReviewRole = "AUTHOR" | "REVIEWER" | "GUEST";
 /** `ReviewState`: the overall review state. */
 export type ReviewState = "ACCEPTED" | "WAIT_FOR_UPDATES" | "NEED_REVIEW";
 
@@ -75,10 +75,10 @@ export const isAwaitingReview = (s: GHPRReviewerState | null | undefined) =>
   s === "NEEDS_REVIEW" || s === "RE_REQUESTED";
 
 /** Entries of the More (⋯) menu. */
-export type MoreItem = "requestReview" | "mergeGroup" | "close";
+type MoreItem = "requestReview" | "mergeGroup" | "close";
 
 /** Which review-flow controls an open pull request shows. */
-export interface OpenedActions {
+interface OpenedActions {
   requestReview: boolean;
   reRequestReview: boolean;
   submitReview: boolean;

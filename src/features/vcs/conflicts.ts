@@ -1,7 +1,7 @@
 /** Git conflict marker parsing and resolution (pure). */
 import type { MergeSides } from "@/bindings";
 
-export interface ConflictBlock {
+interface ConflictBlock {
   /** Offset of the `<<<<<<<` line start. */
   from: number;
   /** Offset just past the `>>>>>>>` line (including its terminator). */
@@ -105,18 +105,6 @@ export function resolutionText(
     case "both":
       return yours && !yours.endsWith("\n") ? `${yours}\n${theirs}` : yours + theirs;
   }
-}
-
-/** Resolves every block the same way. */
-export function resolveAll(text: string, how: Resolution, reversed = false): string {
-  const blocks = parseConflicts(text);
-  let out = "";
-  let pos = 0;
-  for (const b of blocks) {
-    out += text.slice(pos, b.from) + resolutionText(b, how, reversed);
-    pos = b.to;
-  }
-  return out + text.slice(pos);
 }
 
 export function blockAt(blocks: readonly ConflictBlock[], offset: number): ConflictBlock | undefined {

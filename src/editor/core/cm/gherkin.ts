@@ -7,7 +7,7 @@ import { LanguageSupport, StreamLanguage, foldService } from "@codemirror/langua
 import { gherkin } from "@codemirror/legacy-modes/mode/gherkin";
 import type { EditorState } from "@codemirror/state";
 
-export const gherkinLanguage = StreamLanguage.define(gherkin);
+const gherkinLanguage = StreamLanguage.define(gherkin);
 
 const indentOf = (text: string) => /^\s*/.exec(text)![0].replace(/\t/g, "  ").length;
 
@@ -15,11 +15,7 @@ const indentOf = (text: string) => /^\s*/.exec(text)![0].replace(/\t/g, "  ").le
  * A header line — `Feature:`, `Scenario:`, a step ending in `:` before its table, an
  * opening `"""` — folds the more indented lines below it, up to the last of them.
  */
-export function gherkinFold(
-  state: EditorState,
-  lineStart: number,
-  lineEnd: number,
-): { from: number; to: number } | null {
+function gherkinFold(state: EditorState, lineStart: number, lineEnd: number): { from: number; to: number } | null {
   const doc = state.doc;
   const header = doc.lineAt(lineStart);
   const text = header.text.trim();

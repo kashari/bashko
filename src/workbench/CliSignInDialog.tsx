@@ -17,9 +17,9 @@ import { Button, Dialog, Spinner, T, copyText, selectableText } from "@/ui";
 import { embeddedTerminal, type EmbeddedTerminal } from "@/workbench/contributions";
 import styles from "./CliSignInDialog.module.css";
 
-export type SignInTarget = { kind: "agent"; id: string; name: string } | { kind: "gh" };
+type SignInTarget = { kind: "agent"; id: string; name: string } | { kind: "gh" };
 
-export interface SignInSpawner {
+interface SignInSpawner {
   loginSpawn?(id: string, cols: number, rows: number, onEvent: (e: AgentLoginEvent) => void): Promise<TerminalId>;
   ghLoginSpawn?(cols: number, rows: number, onEvent: (e: AgentLoginEvent) => void): Promise<TerminalId>;
 }

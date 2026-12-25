@@ -31,7 +31,7 @@ import { imagePng, pixelAt } from "./imagePixels";
 import styles from "./Viewers.module.css";
 import { tx } from "@/platform/i18n";
 
-export interface ImageViewerHandle {
+interface ImageViewerHandle {
   zoom(dir: 1 | -1): void;
   actualSize(): void;
   fit(): void;

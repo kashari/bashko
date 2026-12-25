@@ -1,8 +1,7 @@
 /** TODO patterns and matching shared by the editor, search and commit checks. */
 import { create } from "zustand";
-import type { FileMatches, SearchQuery, SearchScope } from "./ipc";
 
-export interface TodoPattern {
+interface TodoPattern {
   id: string;
   keyword: string;
   /** CSS colour token, e.g. `var(--info)`. */
@@ -10,7 +9,7 @@ export interface TodoPattern {
   enabled: boolean;
 }
 
-export interface TodoFilter {
+interface TodoFilter {
   id: string;
   name: string;
   patternIds: string[];
@@ -24,7 +23,7 @@ export interface TodoSettings {
   commentsOnly: boolean;
 }
 
-export const DEFAULT_PATTERNS: TodoPattern[] = [
+const DEFAULT_PATTERNS: TodoPattern[] = [
   { id: "todo", keyword: "TODO", color: "var(--info)", enabled: true },
   { id: "fixme", keyword: "FIXME", color: "var(--danger)", enabled: true },
   { id: "hack", keyword: "HACK", color: "var(--warning)", enabled: true },
@@ -72,35 +71,9 @@ const keywords = (s: TodoSettings) =>
     .sort((a, b) => b.length - a.length);
 
 /** Matches individual keywords so a scan can find several patterns on one line. */
-export function todoRegexSource(s: TodoSettings): string | null {
+function todoRegexSource(s: TodoSettings): string | null {
   const kws = keywords(s).map(escapeRe);
   return kws.length ? `\\b(${kws.join("|")})\\b` : null;
-}
-
-/**
- * The backend's regex reads `\b` with Unicode letters, JS (and IDEA's `\btodo\b`) with ASCII ones. Beside a
- * keyword's ASCII word character the backend gets the ASCII `(?-u:\b)`, so the project scan agrees with the
- * open editor (`TODO修复`); other edges keep `\b`.
- */
-function backendKeywordSource(keyword: string): string {
-  const edge = (c: string) => (/\w/.test(c) ? "(?-u:\\b)" : "\\b");
-  return edge(keyword[0]!) + escapeRe(keyword) + edge(keyword.at(-1)!);
-}
-
-export function buildTodoQuery(s: TodoSettings, scope: SearchScope = { kind: "project" }): SearchQuery | null {
-  const kws = keywords(s).map(backendKeywordSource);
-  if (!kws.length) return null;
-  return {
-    pattern: `(${kws.join("|")})`,
-    isRegex: true,
-    caseSensitive: s.caseSensitive,
-    wholeWord: false,
-    include: [],
-    exclude: [],
-    scope,
-    maxMatches: 0,
-    skipLargeFiles: true,
-  };
 }
 
 // Comment openers that count anywhere on the line, at its start or after whitespace: // /* <!-- # -- {- (*.
@@ -114,7 +87,7 @@ const LINE_START_MARKER = /^\s*(?:\*|;|%|"""|''')/;
 // start, so neither rule can apply: any marker counts, a false positive rather than a missed TODO.
 const LENIENT_MARKER = /(\/\/|\/\*|<!--|#|--|\{-|\(\*|\*|;|%|"""|''')/;
 
-export function looksLikeComment(prefix: string, truncated = false): boolean {
+function looksLikeComment(prefix: string, truncated = false): boolean {
   if (truncated) return LENIENT_MARKER.test(prefix);
   return INLINE_MARKER.test(prefix) || LINE_START_MARKER.test(prefix);
 }
@@ -129,27 +102,6 @@ function patternFor(s: TodoSettings, matched: string): TodoPattern | undefined {
     const pattern = p.keyword.trim();
     return p.enabled && keyword === (s.caseSensitive ? pattern : pattern.toLowerCase());
   });
-}
-
-/** Converts one file's search matches to TODO items. */
-export function itemsFromMatches(fm: FileMatches, s: TodoSettings): TodoItem[] {
-  const out: TodoItem[] = [];
-  for (const lm of fm.matches) {
-    for (const [start, end] of lm.ranges) {
-      const matched = lm.text.slice(start, end);
-      const p = patternFor(s, matched);
-      if (!p) continue;
-      if (s.commentsOnly && !looksLikeComment(lm.text.slice(0, start), lm.textOffset > 0)) continue;
-      out.push({
-        path: fm.path,
-        line: lm.line,
-        col: lm.textOffset + start,
-        keyword: p.keyword.trim(),
-        text: cleanText(lm.text.slice(start)),
-      });
-    }
-  }
-  return out;
 }
 
 // Match the preview size of an indexed search line.
@@ -199,21 +151,3 @@ function loadSettings(): TodoSettings {
 }
 
 export const useTodoSettings = create<TodoSettings>(() => loadSettings());
-
-export function updateTodoSettings(patch: Partial<TodoSettings>) {
-  useTodoSettings.setState(patch);
-  try {
-    globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify(useTodoSettings.getState()));
-  } catch {
-    // ignore
-  }
-}
-
-/** Picks up changes saved by another window (the Settings window). */
-export function syncTodoSettingsFromStorage(): () => void {
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === SETTINGS_KEY) useTodoSettings.setState(loadSettings(), true);
-  };
-  window.addEventListener("storage", onStorage);
-  return () => window.removeEventListener("storage", onStorage);
-}

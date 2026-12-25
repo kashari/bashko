@@ -22,7 +22,7 @@ import { parseGitHubRemote, remoteOfRepository } from "../data/model";
 // The pull request of the current branch
 
 /** What the current branch tracks (`branch.<name>.remote` / `.merge`). */
-export interface TrackedBranch {
+interface TrackedBranch {
   /** The repository the remote points to. */
   repository: GHRepositoryCoordinates;
   /** The branch name on the remote (`refs/heads/` stripped). */

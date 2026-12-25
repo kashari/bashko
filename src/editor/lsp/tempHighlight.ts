@@ -7,7 +7,7 @@
 import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 
-export interface HighlightRange {
+interface HighlightRange {
   from: number;
   to: number;
   tone?: "removed";
@@ -52,10 +52,6 @@ export function clearTemporaryHighlight(view: EditorView): void {
   if (current?.length) view.dispatch({ effects: setTemporary.of([]) });
 }
 
-export function temporaryHighlights(view: EditorView): readonly HighlightRange[] {
-  return view.state.field(temporaryField, false) ?? [];
-}
-
-export function temporaryHighlightExtension(): Extension {
+function temporaryHighlightExtension(): Extension {
   return [temporaryField];
 }

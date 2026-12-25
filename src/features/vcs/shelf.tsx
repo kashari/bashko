@@ -664,7 +664,7 @@ function shelfDirKeys(nodes: readonly ShelfNode[], out: string[] = []): string[]
   return out;
 }
 
-export interface ShelfTarget {
+interface ShelfTarget {
   id: string;
   path?: string;
 }

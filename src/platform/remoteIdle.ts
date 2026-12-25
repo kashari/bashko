@@ -1,7 +1,7 @@
 import { useI18n } from "./i18n";
 
 export const DEFAULT_REMOTE_IDLE_MINUTES = 180;
-export const MAX_REMOTE_IDLE_MINUTES = 65535;
+const MAX_REMOTE_IDLE_MINUTES = 65535;
 
 /** Zero is an explicit Never, not the fallback for malformed or missing settings. */
 export function validRemoteIdleMinutes(value: unknown): number {

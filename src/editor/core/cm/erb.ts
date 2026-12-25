@@ -11,7 +11,7 @@ type State<H, R> = { html: H; ruby: R; inRuby: boolean; indentUnit: number };
 const OPEN = /<%(?:==|=|-|#)?/;
 const CLOSE = /-?%>/;
 
-export function erbParser<H, R>(html: StreamParser<H>, ruby: StreamParser<R>): StreamParser<State<H, R>> {
+function erbParser<H, R>(html: StreamParser<H>, ruby: StreamParser<R>): StreamParser<State<H, R>> {
   const copy = <S>(base: StreamParser<S>, state: S): S =>
     base.copyState
       ? base.copyState(state)

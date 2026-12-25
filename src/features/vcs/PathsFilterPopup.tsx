@@ -44,7 +44,7 @@ const MIN_SCROLL_HEIGHT = 96;
 /** Popup's gap to its anchor and its margin to the window edge. */
 const POPUP_MARGINS = 4 + 6;
 
-export interface PathsFilterPopupProps {
+interface PathsFilterPopupProps {
   anchor: HTMLElement;
   repositories: readonly string[];
   selectedRepositories: readonly string[];

@@ -150,10 +150,10 @@ import { buildTabContextMenu, showEditorContextMenu } from "./contextMenus";
 // A native Windows spelling of the same file must not mint a second tab: the UI's canonical
 // paths are `/`-separated, so use that form for tab identity as well.
 export const fileKey = (path: string) => `file:${ipcPath(path)}`;
-export const fileInput = (path: string): EditorInput => ({ kind: "file", key: fileKey(path), path });
+const fileInput = (path: string): EditorInput => ({ kind: "file", key: fileKey(path), path });
 
 /** A file's tab while the IDE asks which editor shows it, when that takes a moment (a busy remote host). */
-export const FILE_LOADING_KIND = "file-loading";
+const FILE_LOADING_KIND = "file-loading";
 const loadingKey = (path: string) => `${FILE_LOADING_KIND}:${ipcPath(path)}`;
 const loadingInput = (path: string): EditorInput => ({ kind: FILE_LOADING_KIND, key: loadingKey(path), path });
 /** How long the editor choice may take before the file gets a loading tab. */
@@ -3107,7 +3107,7 @@ function sameStatus(a: EditorStatus, b: EditorStatus): boolean {
 }
 
 /** Status bar caret / selection info derived from the slot's latest state. */
-export function computeStatus(slot: EditorSlot): EditorStatus {
+function computeStatus(slot: EditorSlot): EditorStatus {
   const state = slot.currentState();
   const main = state.selection.main;
   const line = state.doc.lineAt(main.head);

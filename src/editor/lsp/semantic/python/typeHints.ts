@@ -26,7 +26,7 @@ interface Slot {
   value?: number;
 }
 
-export type AnnotationTarget =
+type AnnotationTarget =
   /** `evaluated`: a module variable, whose annotation runs at import; a local's never runs. */
   | { kind: "variable"; slot: Slot; evaluated: boolean }
   | { kind: "function"; name: string; header: { from: number; to: number }; returns: Slot | null; params: Slot[] };

@@ -25,7 +25,7 @@ import {
   trimStart,
 } from "./text";
 
-export interface InlineChunk extends WordChunk {
+interface InlineChunk extends WordChunk {
   /** Equal keys are equal chunks: the word itself, or "\n". */
   readonly key: string;
 }
@@ -77,7 +77,7 @@ export function compareWords(text1: string, text2: string, policy: ComparisonPol
   return matchWhitespaces(text1, text2, delimiters, policy).changes;
 }
 
-export interface LineBlock {
+interface LineBlock {
   /** Changed ranges of the block's texts, relative to `offsets`. */
   readonly fragments: readonly Range[];
   readonly offsets: Range;

@@ -588,11 +588,6 @@ function hasContentCached(style: DocStyle, text: string): boolean {
   return content;
 }
 
-/** Exported for tests: the number of comments rendered and cached. */
-export function renderCacheSize(): number {
-  return renderCache.size;
-}
-
 function build(state: EditorState): DocsView {
   if (!active(state)) return INACTIVE;
   const decorations = [];
@@ -751,13 +746,6 @@ const hoverTracker = ViewPlugin.fromClass(
     }
   },
 );
-
-/** The comment ranges rendered in place of their source, as `[from, to]` offsets. Exported for tests. */
-export function renderedRanges(state: EditorState): Array<[number, number]> {
-  const out: Array<[number, number]> = [];
-  state.field(docsField).decorations.between(0, state.doc.length, (from, to) => void out.push([from, to]));
-  return out;
-}
 
 const docsField = StateField.define<DocsView>({
   create: build,
@@ -1043,3 +1031,15 @@ export const renderedDocsExtension: Extension = [
   spaceWidth,
   docsTheme,
 ];
+
+/** Exported for tests: the number of comments rendered and cached. */
+export function renderCacheSize(): number {
+  return renderCache.size;
+}
+
+/** The comment ranges rendered in place of their source, as `[from, to]` offsets. Exported for tests. */
+export function renderedRanges(state: EditorState): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  state.field(docsField).decorations.between(0, state.doc.length, (from, to) => void out.push([from, to]));
+  return out;
+}

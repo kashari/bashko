@@ -13,7 +13,7 @@ import { call, commands } from "@/platform/ipc";
 import { withFragments } from "./document";
 import type { GHRepositoryCoordinates } from "./types";
 
-export type GHApiMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+type GHApiMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 /** A GraphQL response with `errors` (IntelliJ's `GithubConfusingException`). */
 export class GHGraphQLError extends Error {

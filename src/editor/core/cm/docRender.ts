@@ -89,7 +89,7 @@ export function stripMarkers(text: string, style: DocStyle): string {
   return body.join("\n");
 }
 
-export interface BlockTag {
+interface BlockTag {
   tag: string;
   /** The first word for `@param name text` and `@throws Type text`; null otherwise. */
   name: string | null;
@@ -138,7 +138,7 @@ function preDepthChange(line: string): number {
   return (line.match(/<pre[\s>]/gi)?.length ?? 0) - (line.match(/<\/pre>/gi)?.length ?? 0);
 }
 
-export interface DocBody {
+interface DocBody {
   description: string;
   tags: BlockTag[];
 }

@@ -27,7 +27,7 @@ import styles from "./FileRefactor.module.css";
 import { tx } from "@/platform/i18n";
 import { hostOs } from "@/platform/remote";
 
-export type FileRefactorRequest =
+type FileRefactorRequest =
   | {
       kind: "rename";
       path: string;
@@ -69,11 +69,6 @@ export function openFileRefactorDialog(request: FileRefactorRequest) {
 
 export function closeFileRefactorDialog() {
   useRequest.setState({ request: null });
-}
-
-/** Test hook: the open dialog's request. */
-export function pendingFileRefactorDialog(): FileRefactorRequest | null {
-  return useRequest.getState().request;
 }
 
 // ---------------------------------------------------------------------------
@@ -607,4 +602,9 @@ export function FileRefactorDialogHost() {
 /** The options last used in the Rename / Move dialog (for moves without a dialog: cut & paste). */
 export function rememberedOptions(kind: "rename" | "move"): StoredOptions {
   return loadOptions(kind);
+}
+
+/** Test hook: the open dialog's request. */
+export function pendingFileRefactorDialog(): FileRefactorRequest | null {
+  return useRequest.getState().request;
 }

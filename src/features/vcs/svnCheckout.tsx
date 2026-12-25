@@ -62,7 +62,7 @@ const baseName = (dir: string) => segmentsOf(dir).pop() ?? "";
  * `dir/<project>` for a `trunk`, `branches/x` or `tags/x`. Distinct, sorted as IntelliJ's
  * `File`s are.
  */
-export function checkoutTargets(dir: string, relativePath: string): string[] {
+function checkoutTargets(dir: string, relativePath: string): string[] {
   const rel = segmentsOf(relativePath);
   const last = rel.at(-1);
   const parent = localParent(dir);
@@ -104,7 +104,7 @@ function urlPath(url: string): string {
  * repository location itself (or a root that could not be read) by the URL's whole path, as
  * IntelliJ's `RepositoryBrowserDialog.doCheckout`.
  */
-export function checkoutRelativePath(url: string, repositoryRoot: string | null): string {
+function checkoutRelativePath(url: string, repositoryRoot: string | null): string {
   const clean = normalizeSvnUrl(url);
   const root = repositoryRoot ? normalizeSvnUrl(repositoryRoot) : null;
   if (!root || clean === root) return root ? "" : urlPath(clean);
@@ -118,7 +118,7 @@ export function checkoutRelativePath(url: string, repositoryRoot: string | null)
 // Repository location dialog (AddRepositoryLocationDialog)
 
 /** Whether `url` is a URL svn could take (IntelliJ's "Could not parse url"). */
-export function validRepositoryUrl(url: string): boolean {
+function validRepositoryUrl(url: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\/[^\s]*$/i.test(url.trim()) && !/^[a-z][a-z0-9+.-]*:\/\/\/?$/i.test(url.trim());
 }
 
@@ -552,9 +552,9 @@ export function SvnRepositoryTree({
 // SVN Checkout Options (CheckoutOptionsDialog)
 
 /** IntelliJ's `DepthCombo` of a checkout, named as svn's `--depth` values: no "working copy" entry. */
-export const CHECKOUT_DEPTHS: readonly SelectOption<SvnDepth>[] = (
-  ["empty", "files", "immediates", "infinity"] as const
-).map((depth) => ({ value: depth, label: depth, verbatim: true }));
+const CHECKOUT_DEPTHS: readonly SelectOption<SvnDepth>[] = (["empty", "files", "immediates", "infinity"] as const).map(
+  (depth) => ({ value: depth, label: depth, verbatim: true }),
+);
 
 export interface SvnCheckoutPlan {
   url: string;

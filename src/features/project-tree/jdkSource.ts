@@ -16,7 +16,7 @@ import { call, commands, nextRequestId, type SymbolKind, type WorkspaceSymbol } 
 
 const TYPE_KINDS = new Set<SymbolKind>(["class", "interface", "enum", "struct"]);
 
-export type JdkSourceCoordinates = { simple: string; pkg: string };
+type JdkSourceCoordinates = { simple: string; pkg: string };
 
 /** Module names of the JDK image, used to skip the module segment of a JDK 9+ source entry. */
 const JDK_MODULE = /^(?:java|javax|jdk|sun|com\.sun|org\.(?:w3c|xml|ietf|jcp))(?:\.[a-z0-9]+)+$/i;
@@ -53,7 +53,7 @@ export function jdkSourceCoordinates(path: string): JdkSourceCoordinates | null 
   return { simple, pkg };
 }
 
-export type JdkSourceTarget = { path: string; line: number; col: number };
+type JdkSourceTarget = { path: string; line: number; col: number };
 
 /**
  * The document a Java server holds for `path`, or `null` when no server indexes that class.

@@ -37,7 +37,6 @@ import type { CodeAction, LineEnding } from "@/platform/ipc";
 import { create } from "zustand";
 import { setContext } from "@/platform/context";
 import { maybeEditorService, type EditorInput, type MenuGroupContext } from "@/workbench/contributions";
-import { notifyEach } from "@/platform/listeners";
 import { isSameOrInside } from "@/platform/paths";
 import { useProject } from "@/platform/project";
 import { inLinkedModule, rootOfPath } from "@/platform/projectRoots";
@@ -86,7 +85,7 @@ export interface EditorDocContext {
   virtual?: boolean;
 }
 
-export interface EditorContribution {
+interface EditorContribution {
   id: string;
   /** Lower runs first; affects precedence of keymaps/decorations. Default 100. */
   order?: number;
@@ -97,11 +96,6 @@ export interface EditorContribution {
    * editable side, the merge result), which get `doc: -1`. Default false.
    */
   embedded?: boolean;
-  /**
-   * Extensions for a notebook code cell's editor, whose `doc` and `path` are the cell's
-   * language-server document and URI (see {@link cellEditorExtensions}).
-   */
-  cellExtensions?: (ctx: EditorDocContext) => Extension | Extension[];
   /** Extensions for the source editor in the Find in Files dialog. */
   findPreviewExtensions?: (ctx: EditorDocContext) => Extension;
   /**
@@ -122,47 +116,6 @@ export interface EditorContribution {
 /** Where a revision pane's `offset` continues in the working copy: its file and position, or why not. */
 export type WorkingCopyTarget = { path: string; line: number; col: number } | { hint: string };
 export type WorkingCopyResolver = (view: EditorView, offset: number) => Promise<WorkingCopyTarget>;
-
-/**
- * Editor extensions whose code loads with the first editor that wants them: `wants`
- * decides synchronously, `load` resolves the real `extensions`. Until it has, the editor
- * runs without them and reconfigures once loaded.
- */
-export function lazyEditorExtension(
-  wants: (ctx: EditorDocContext) => boolean,
-  load: () => Promise<(ctx: EditorDocContext) => Extension>,
-): (ctx: EditorDocContext) => Extension {
-  let loaded: ((ctx: EditorDocContext) => Extension) | null = null;
-  let pending: Promise<(ctx: EditorDocContext) => Extension> | null = null;
-  const get = () =>
-    (pending ??= load().then(
-      (f) => (loaded = f),
-      (e: unknown) => {
-        pending = null;
-        throw e;
-      },
-    ));
-  return (ctx) => {
-    if (!wants(ctx)) return [];
-    if (loaded) return loaded(ctx);
-    const slot = new Compartment();
-    return [
-      slot.of([]),
-      ViewPlugin.define((view) => {
-        let live = true;
-        get().then(
-          (f) => live && view.dispatch({ effects: slot.reconfigure(f(ctx)) }),
-          (e: unknown) => console.error("could not load editor extensions", e),
-        );
-        return {
-          destroy: () => {
-            live = false;
-          },
-        };
-      }),
-    ];
-  };
-}
 
 export interface TextEditorHandle {
   view: EditorView;
@@ -274,20 +227,6 @@ export function diffEditSideExtensions(ctx: EditorDocContext): Extension[] {
 /** The `revisionExtensions` of every contribution, for a diff pane showing a past revision of a file. */
 export function revisionSideExtensions(target: WorkingCopyResolver): Extension[] {
   return editorContributions().flatMap((c) => c.revisionExtensions?.(target) ?? []);
-}
-
-/** The `cellExtensions` of every contribution, for the editor of a notebook code cell. */
-export function cellEditorExtensions(ctx: EditorDocContext): Extension[] {
-  const out: Extension[] = [];
-  for (const c of editorContributions()) {
-    if (!c.cellExtensions) continue;
-    try {
-      out.push(c.cellExtensions(ctx));
-    } catch (e) {
-      console.error(`editor contribution ${c.id} failed`, e);
-    }
-  }
-  return out;
 }
 
 useEditorRegistry.subscribe((s, prev) => {
@@ -455,7 +394,7 @@ export const blockRangeFormatter = Facet.define<BlockRangeFormatter, BlockRangeF
  * the notebook's backend history). Commands that would call CodeMirror's history (Vim's
  * `u` / `Ctrl-R`) go through it instead.
  */
-export interface ExternalHistory {
+interface ExternalHistory {
   undo(): void;
   redo(): void;
 }
@@ -469,7 +408,7 @@ export const externalHistory = Facet.define<ExternalHistory, ExternalHistory | n
  * editor before (`-1`) or after (`1`) this one, at `column` of its nearest line, when a line
  * motion leaves this editor's first or last line. Returns false when there is none.
  */
-export type AdjacentEditor = (direction: 1 | -1, column: number) => boolean;
+type AdjacentEditor = (direction: 1 | -1, column: number) => boolean;
 
 export const adjacentEditor = Facet.define<AdjacentEditor, AdjacentEditor | null>({
   combine: (values) => values[0] ?? null,
@@ -481,12 +420,6 @@ export function whenSynced(view: EditorView): Promise<void> {
 
 /** Edits made outside text editors (notebook cells) that language servers must have before a request. */
 const pendingEdits = new Set<() => Promise<void>>();
-
-/** `settled` resolves once the owner's edits reached the backend; included in {@link whenAllSynced}. */
-export function registerPendingEdits(settled: () => Promise<void>): () => void {
-  pendingEdits.add(settled);
-  return () => void pendingEdits.delete(settled);
-}
 
 /** Every open editor's edits reached the backend (language servers answer from its copy). */
 export function whenAllSynced(): Promise<void> {
@@ -548,7 +481,7 @@ export const gutterLaneMarkers = Facet.define<RangeSet<GutterMarker>>();
  * through edits), in file order. `to <= from` draws a deletion notch on the line at `from`.
  * Editor panels read them (`openidea.editor.changes()`).
  */
-export interface LineChange {
+interface LineChange {
   kind: HunkKind;
   from: number;
   to: number;
@@ -562,7 +495,7 @@ export const lineChanges = Facet.define<readonly LineChange[], readonly LineChan
  * Settings › Editor › General › Gutter: where the VCS change markers show. Set from the
  * editor settings; the scrollbar marks follow the gutter setting, as in IDEA.
  */
-export interface ChangeMarkerDisplay {
+interface ChangeMarkerDisplay {
   gutter: boolean;
   scrollbar: boolean;
 }
@@ -602,16 +535,6 @@ export class LaneMarker extends GutterMarker {
  * to reserve icon width only while the file has something to show.
  */
 export const emptyGutterSpacer = new (class extends GutterMarker {})();
-
-/** A gutter spacer reserving one icon of width, styled by `className`. */
-export const gutterSpacer = (className: string) =>
-  new (class extends GutterMarker {
-    override toDOM(): Node {
-      const el = document.createElement("span");
-      el.className = className;
-      return el;
-    }
-  })();
 
 /**
  * The floating row at the editor's top-right (IDEA's inspection widget area): widgets
@@ -695,7 +618,7 @@ export function contributedAtAll<T>(state: EditorState, key: string, pos: number
  *
  *   problemProviders.of((state) => state.field(myField).problems)
  */
-export interface ContributedProblem {
+interface ContributedProblem {
   from: number;
   to: number;
   severity: "error" | "warning" | "info";
@@ -740,7 +663,7 @@ export function shownAgain(u: ViewUpdate): boolean {
 }
 
 /** Local fixes of a diagnostic range (hover link and Apply Quick Fix). */
-export const quickFixProviders = Facet.define<(view: EditorView, from: number, to: number) => ContributedIntention[]>();
+const quickFixProviders = Facet.define<(view: EditorView, from: number, to: number) => ContributedIntention[]>();
 
 export function contributedQuickFixes(view: EditorView, from: number, to: number): ContributedIntention[] {
   return view.state.facet(quickFixProviders).flatMap((provider) => provider(view, from, to));
@@ -773,7 +696,7 @@ export function contributedIntentions(view: EditorView): ContributedIntention[] 
  * them along with the server's code actions; the light bulb does too. `signal` aborts when the
  * answer is no longer wanted (the caret moved on).
  */
-export const asyncIntentionProviders =
+const asyncIntentionProviders =
   Facet.define<(view: EditorView, signal: AbortSignal) => Promise<ContributedIntention[]>>();
 
 export async function contributedIntentionsAsync(
@@ -811,7 +734,7 @@ export interface NavigationLocation {
   paneId?: string;
 }
 
-export interface NavigationHistorySnapshot {
+interface NavigationHistorySnapshot {
   /** Oldest first. */
   entries: NavigationLocation[];
   /** Index of the current location in `entries` (-1 when empty). */
@@ -841,7 +764,7 @@ export function editorSwitching(): boolean {
 
 // --- editor events ------------------------------------------------------------
 
-export type EditorEvent =
+type EditorEvent =
   | { type: "inputModeChanged"; path: string; mode: string; sub: string | null }
   | { type: "docOpened"; doc: number; path: string; language: string }
   | { type: "docClosed"; doc: number; path: string }
@@ -895,7 +818,7 @@ export function _emitEditorEvent(e: EditorEvent) {
  * is null when no editor shows the document. Keep them fast; failures are
  * logged and do not block saving.
  */
-export interface SaveParticipant {
+interface SaveParticipant {
   id: string;
   /** Lower runs first. Default 100. */
   order?: number;
@@ -986,16 +909,6 @@ let openPathsProvider: (() => string[]) | null = null;
  */
 const useShownLines = create<Record<string, number>>(() => ({}));
 
-export function setShownLine(path: string, line: number | null) {
-  if ((useShownLines.getState()[path] ?? null) === line) return;
-  useShownLines.setState((s) => {
-    const next = { ...s };
-    if (line === null) delete next[path];
-    else next[path] = line;
-    return next;
-  }, true);
-}
-
 export function shownLine(path: string): number | null {
   return useShownLines.getState()[path] ?? null;
 }
@@ -1021,22 +934,6 @@ const libraryRootListeners = new Set<() => void>();
 export function onLibraryRootsChanged(listener: () => void): () => void {
   libraryRootListeners.add(listener);
   return () => libraryRootListeners.delete(listener);
-}
-
-/**
- * Folders of library / SDK sources ("External Libraries") contributed by `owner`;
- * files below them open read-only, like IDEA's library sources. `packages` are the ones
- * among them that hold Java packages. Replaces the owner's previous roots; returns a disposer.
- */
-export function setLibraryRoots(owner: string, roots: readonly string[], packages: readonly string[] = []): () => void {
-  const entry = { roots, packages };
-  libraryRoots.set(owner, entry);
-  notifyEach(libraryRootListeners, (l) => l(), "library roots");
-  return () => {
-    if (libraryRoots.get(owner) !== entry) return;
-    libraryRoots.delete(owner);
-    notifyEach(libraryRootListeners, (l) => l(), "library roots");
-  };
 }
 
 /** Every library root ("External Libraries"), folders and archives (`<archive>!`). */
@@ -1238,13 +1135,6 @@ export function _provideDocumentAttacher(attacher: typeof documentAttacher) {
  */
 const languageModes = new Map<string, LanguageDescription>();
 
-export function registerLanguageMode(desc: LanguageDescription): () => void {
-  languageModes.set(desc.name, desc);
-  return () => {
-    if (languageModes.get(desc.name) === desc) languageModes.delete(desc.name);
-  };
-}
-
 /** @internal editor/core only. */
 export function _languageMode(name: string): LanguageDescription | undefined {
   return languageModes.get(name);
@@ -1302,11 +1192,6 @@ export function _provideCopyPathChooser(open: CopyPathChooser) {
 
 let workspaceHistory: ((id: number, redo: boolean) => Promise<void>) | null = null;
 
-/** Undo/redo a refactoring through the same history used by editor commands. */
-export function workspaceEditHistory(id: number, redo = false): Promise<void> {
-  return workspaceHistory ? workspaceHistory(id, redo) : Promise.reject(new Error("Editor history is unavailable"));
-}
-
 /** @internal editor/core only. */
 export function _provideWorkspaceHistory(run: (id: number, redo: boolean) => Promise<void>): () => void {
   workspaceHistory = run;
@@ -1315,19 +1200,11 @@ export function _provideWorkspaceHistory(run: (id: number, redo: boolean) => Pro
   };
 }
 
-export interface WorkspaceEditHistoryState {
+interface WorkspaceEditHistoryState {
   id: number;
   undone: boolean;
 }
 const workspaceHistoryListeners = new Set<(state: WorkspaceEditHistoryState) => void>();
-
-/** Successful workspace Undo/Redo, including commands invoked from an editor. */
-export function onWorkspaceEditHistory(listener: (state: WorkspaceEditHistoryState) => void): () => void {
-  workspaceHistoryListeners.add(listener);
-  return () => {
-    workspaceHistoryListeners.delete(listener);
-  };
-}
 
 /** @internal editor/core only. */
 export function _emitWorkspaceEditHistory(state: WorkspaceEditHistoryState) {

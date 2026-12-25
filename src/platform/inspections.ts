@@ -8,14 +8,13 @@
  * at either level (`ide:<key>` / `project:<key>`).
  * Mirrors `ide-core::inspection_settings`.
  */
-import { create } from "zustand";
 import type { Diagnostic, Severity } from "@/bindings";
 import { useProject } from "./project";
 
 export type InspectionLevel = "error" | "warning" | "weakWarning" | "serverProblem" | "typo" | "none";
 /** `default`, `project`, `ide:<key>` or `project:<key>`. */
-export type ProfileId = string;
-export type ProfileLevel = "ide" | "project";
+type ProfileId = string;
+type ProfileLevel = "ide" | "project";
 
 export interface InspectionOverride {
   enabled?: boolean;
@@ -26,7 +25,7 @@ export interface InspectionOverride {
 
 export type ProfileOverrides = Readonly<Record<string, InspectionOverride>>;
 
-export interface CustomProfile {
+interface CustomProfile {
   name: string;
   overrides: ProfileOverrides;
 }
@@ -50,7 +49,7 @@ export const DEFAULT_INSPECTIONS: InspectionSettingsValid = {
 };
 
 /** IDEA's highlighting levels and the editor severity each one is shown with. */
-export const INSPECTION_LEVELS: readonly { value: InspectionLevel; label: string; severity: Severity }[] = [
+const INSPECTION_LEVELS: readonly { value: InspectionLevel; label: string; severity: Severity }[] = [
   { value: "error", label: "Error", severity: "error" },
   { value: "warning", label: "Warning", severity: "warning" },
   { value: "weakWarning", label: "Weak Warning", severity: "info" },
@@ -59,9 +58,7 @@ export const INSPECTION_LEVELS: readonly { value: InspectionLevel; label: string
   { value: "none", label: "No highlighting", severity: "hint" },
 ];
 
-export const PROFILE_LABELS: Record<"default" | "project", string> = { default: "Default", project: "Project Default" };
-
-export function levelSeverity(level: InspectionLevel): Severity {
+function levelSeverity(level: InspectionLevel): Severity {
   return INSPECTION_LEVELS.find((l) => l.value === level)?.severity ?? "warning";
 }
 
@@ -126,7 +123,7 @@ function customOf(s: InspectionSettingsValid, id: ProfileId): CustomProfile | un
 }
 
 /** Whether profile `id` exists (project-level ones only with a project open). */
-export function profileExists(s: InspectionSettingsValid, id: ProfileId, hasProject: boolean): boolean {
+function profileExists(s: InspectionSettingsValid, id: ProfileId, hasProject: boolean): boolean {
   if (id === "default") return true;
   if (profileLocation(id).level === "project" && !hasProject) return false;
   return id === "project" || !!customOf(s, id);
@@ -137,54 +134,11 @@ export function effectiveProfileId(s: InspectionSettingsValid, hasProject: boole
   return profileExists(s, s.profile, hasProject) ? s.profile : "default";
 }
 
-export function profileLabel(s: InspectionSettingsValid, id: ProfileId): string {
-  if (id === "default" || id === "project") return PROFILE_LABELS[id];
-  return customOf(s, id)?.name ?? id;
-}
-
 /** Overrides of profile `id` (empty when it does not exist). */
-export function overridesOf(s: InspectionSettingsValid, id: ProfileId): ProfileOverrides {
+function overridesOf(s: InspectionSettingsValid, id: ProfileId): ProfileOverrides {
   if (id === "default") return s.default;
   if (id === "project") return s.project;
   return customOf(s, id)?.overrides ?? {};
-}
-
-export interface ProfileEntry {
-  id: ProfileId;
-  label: string;
-  level: ProfileLevel;
-}
-
-/** Profiles to choose from: project level first (with a project), then IDE level; copies by name. */
-export function listProfiles(s: InspectionSettingsValid, hasProject: boolean): ProfileEntry[] {
-  const copies = (level: ProfileLevel, map: CustomProfiles): ProfileEntry[] =>
-    Object.entries(map)
-      .map(([key, p]) => ({ id: customProfileId(level, key), label: p.name, level }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  const project: ProfileEntry[] = hasProject
-    ? [{ id: "project", label: PROFILE_LABELS.project, level: "project" }, ...copies("project", s.projectProfiles)]
-    : [];
-  return [...project, { id: "default", label: PROFILE_LABELS.default, level: "ide" }, ...copies("ide", s.ideProfiles)];
-}
-
-/** Error text for a proposed profile name, or null when valid (names are unique per level). */
-export function validateProfileName(
-  name: string,
-  level: ProfileLevel,
-  s: InspectionSettingsValid,
-  ownId?: ProfileId,
-): string | null {
-  const n = name.trim();
-  if (!n) return "Profile name cannot be empty";
-  const taken = listProfiles(s, true).some((p) => p.level === level && p.id !== ownId && p.label === n);
-  return taken ? `A profile named '${n}' already exists` : null;
-}
-
-/** `<name> copy`, numbered when taken at `level`. */
-export function copyProfileName(name: string, level: ProfileLevel, s: InspectionSettingsValid): string {
-  const base = `${name} copy`;
-  if (!validateProfileName(base, level, s)) return base;
-  for (let i = 2; ; i++) if (!validateProfileName(`${base} ${i}`, level, s)) return `${base} ${i}`;
 }
 
 /** A fresh storage key for a copy named `name` among `existing`. */
@@ -201,13 +155,13 @@ export function newProfileKey(name: string, existing: CustomProfiles): string {
 // --- inspection identity -----------------------------------------------------
 
 /** A checkbox in the inspection's Options (Settings › Editor › Inspections). */
-export interface InspectionOptionSpec {
+interface InspectionOptionSpec {
   key: string;
   label: string;
   default: boolean;
 }
 
-export interface BuiltinInspection {
+interface BuiltinInspection {
   id: string;
   /** Producer key the diagnostics arrive under. */
   producer: string;
@@ -229,46 +183,46 @@ export interface BuiltinInspection {
 export const JAVA_SERIAL_VERSION_INSPECTION = "java:missing-serial-version";
 
 /** Producer key of the Typo inspection's diagnostics. */
-export const SPELLING_PRODUCER = "spelling";
+const SPELLING_PRODUCER = "spelling";
 export const SPELLING_INSPECTION = "builtin:spelling";
 
 /** Syntax errors of the built-in parser, for files no language server checks. */
 export const SYNTAX_ERRORS_PRODUCER = "syntax";
 
-export const DEPENDENCY_PRODUCER = "dependency-versions";
-export const DEPENDENCY_INSPECTION = "builtin:dependency-versions";
-export const PYTHON_REQUIREMENTS_PRODUCER = "python-requirements";
+const DEPENDENCY_PRODUCER = "dependency-versions";
+const DEPENDENCY_INSPECTION = "builtin:dependency-versions";
+const PYTHON_REQUIREMENTS_PRODUCER = "python-requirements";
 export const PYTHON_REQUIREMENTS_INSPECTION = "builtin:python-requirements";
 /** C / C++ prototypes clangd finds no definition for (`editor/lsp/semantic/cpp/unimplemented.ts`). */
-export const CPP_UNIMPLEMENTED_PRODUCER = "cpp-unimplemented";
-export const CPP_UNIMPLEMENTED_INSPECTION = "builtin:cpp-unimplemented";
+const CPP_UNIMPLEMENTED_PRODUCER = "cpp-unimplemented";
+const CPP_UNIMPLEMENTED_INSPECTION = "builtin:cpp-unimplemented";
 /** C# types no code outside themselves uses (`features/dotnet/unusedTypes.ts`). */
-export const CSHARP_UNUSED_TYPES_PRODUCER = "csharp-unused-types";
-export const CSHARP_UNUSED_TYPES_INSPECTION = "builtin:csharp-unused-types";
+const CSHARP_UNUSED_TYPES_PRODUCER = "csharp-unused-types";
+const CSHARP_UNUSED_TYPES_INSPECTION = "builtin:csharp-unused-types";
 
 /** Conflict markers left in a file by a merge, rebase, cherry-pick or stash that stopped on conflicts. */
 export const CONFLICT_MARKERS_PRODUCER = "merge-conflict-markers";
-export const CONFLICT_MARKERS_INSPECTION = "builtin:merge-conflict-markers";
+const CONFLICT_MARKERS_INSPECTION = "builtin:merge-conflict-markers";
 
 /** Invalid JSON request bodies in `.http` / `.rest` files (`features/http-client/jsonValidation.ts`). */
-export const HTTP_JSON_BODY_PRODUCER = "http-json-body";
-export const HTTP_JSON_BODY_INSPECTION = "builtin:http-json-body";
+const HTTP_JSON_BODY_PRODUCER = "http-json-body";
+const HTTP_JSON_BODY_INSPECTION = "builtin:http-json-body";
 
 /** Gherkin steps no step definition of the project matches. */
-export const CUCUMBER_UNDEFINED_STEP_PRODUCER = "cucumber-undefined-step";
+const CUCUMBER_UNDEFINED_STEP_PRODUCER = "cucumber-undefined-step";
 export const CUCUMBER_UNDEFINED_STEP_INSPECTION = "builtin:cucumber-undefined-step";
 
 /** Python inheritance checks the IDE computes from its own inheritance graph (no server offers one). */
-export const PYTHON_CIRCULAR_BASES_PRODUCER = "python-circular-bases";
-export const PYTHON_CIRCULAR_BASES_INSPECTION = "builtin:python-circular-bases";
-export const PYTHON_OVERRIDE_PRODUCER = "python-override";
-export const PYTHON_OVERRIDE_INSPECTION = "builtin:python-override";
-export const PYTHON_ABSTRACT_METHOD_PRODUCER = "python-abstract-method";
-export const PYTHON_ABSTRACT_METHOD_INSPECTION = "builtin:python-abstract-method";
-export const PYTHON_REDUNDANT_OVERRIDE_PRODUCER = "python-redundant-override";
-export const PYTHON_REDUNDANT_OVERRIDE_INSPECTION = "builtin:python-redundant-override";
-export const PYTHON_METHOD_MAY_BE_STATIC_PRODUCER = "python-method-may-be-static";
-export const PYTHON_METHOD_MAY_BE_STATIC_INSPECTION = "builtin:python-method-may-be-static";
+const PYTHON_CIRCULAR_BASES_PRODUCER = "python-circular-bases";
+const PYTHON_CIRCULAR_BASES_INSPECTION = "builtin:python-circular-bases";
+const PYTHON_OVERRIDE_PRODUCER = "python-override";
+const PYTHON_OVERRIDE_INSPECTION = "builtin:python-override";
+const PYTHON_ABSTRACT_METHOD_PRODUCER = "python-abstract-method";
+const PYTHON_ABSTRACT_METHOD_INSPECTION = "builtin:python-abstract-method";
+const PYTHON_REDUNDANT_OVERRIDE_PRODUCER = "python-redundant-override";
+const PYTHON_REDUNDANT_OVERRIDE_INSPECTION = "builtin:python-redundant-override";
+const PYTHON_METHOD_MAY_BE_STATIC_PRODUCER = "python-method-may-be-static";
+const PYTHON_METHOD_MAY_BE_STATIC_INSPECTION = "builtin:python-method-may-be-static";
 
 /** IDEA's Typo options: which parts of source files are checked (plain text always is). */
 export const SPELLING_OPTIONS = {
@@ -472,15 +426,8 @@ const BUILTIN_BY_PRODUCER = new Map(BUILTIN_INSPECTIONS.map((b) => [b.producer, 
 const BUILTIN_BY_ID = new Map(BUILTIN_INSPECTIONS.map((b) => [b.id, b]));
 
 /** Whether inspection `id` is on when a profile doesn't say. */
-export function enabledByDefault(id: string): boolean {
+function enabledByDefault(id: string): boolean {
   return BUILTIN_BY_ID.get(id)?.defaultEnabled ?? true;
-}
-
-/** Option `key` of inspection `id` under `profile` (its default when unset). */
-export function inspectionOption(profile: ProfileOverrides, id: string, key: string): boolean {
-  const value = profile[id]?.options?.[key];
-  if (typeof value === "boolean") return value;
-  return BUILTIN_BY_ID.get(id)?.options?.find((o) => o.key === key)?.default ?? true;
 }
 
 /** The inspection a diagnostic of `producer` belongs to: its code's own when it has one. */
@@ -501,11 +448,6 @@ export function diagnosticInspection(producer: string, d: Pick<Diagnostic, "code
   return d.code ? { id: codeInspectionId(base, d.code), name: `${name} ${d.code}` } : { id: base, name };
 }
 
-/** The `# noinspection` id of inspection `id`, if it can be suppressed that way. */
-export function suppressIdOf(id: string): string | undefined {
-  return BUILTIN_BY_ID.get(id)?.suppressId;
-}
-
 /** Inspection id of everything a producer reports. */
 export function producerInspectionId(producer: string): string {
   return BUILTIN_BY_PRODUCER.get(producer)?.id ?? `lsp:${producer}`;
@@ -514,12 +456,12 @@ export function producerInspectionId(producer: string): string {
 export const codeInspectionId = (base: string, code: string) => `${base}:${code}`;
 
 /** Producer of a diagnostic: the reporting server, else the event's producer, else its `source`. */
-export function producerOf(d: Diagnostic, fallback?: string): string {
+function producerOf(d: Diagnostic, fallback?: string): string {
   return d.server ?? fallback ?? d.source ?? "";
 }
 
 /** Set on diagnostics shown at the Typo level (rendered as a typo, not a weak warning). */
-export interface TypoStyled {
+interface TypoStyled {
   typo?: boolean;
 }
 
@@ -599,11 +541,6 @@ export function activeProfileId(): ProfileId {
   return current().id;
 }
 
-/** Overrides of a named profile from the effective settings. */
-export function profileOverrides(id: ProfileId): ProfileOverrides {
-  return overridesOf(inspectionSettings(), id);
-}
-
 /** Validated inspection settings (effective). */
 export function inspectionSettings(): InspectionSettingsValid {
   return validateInspections(obj(useProject.getState().settings).inspections);
@@ -624,7 +561,7 @@ export function subscribeInspectionProfile(listener: () => void): () => void {
 // --- diagnostic codes seen ----------------------------------------------------
 
 /** A diagnostic code met at runtime, offered as its own inspection in Settings. */
-export interface SeenCode {
+interface SeenCode {
   producer: string;
   code: string;
   source: string;
@@ -660,12 +597,6 @@ function loadSeen(): Map<string, SeenCode> {
   return seen;
 }
 
-/**
- * Names of the producers that aren't language servers, for Settings ›
- * Inspections: plugins (`plugin:<id>`) by their names.
- */
-export const useProducerNames = create<{ names: ReadonlyMap<string, string> }>(() => ({ names: new Map() }));
-
 /** Records the codes of a producer's diagnostics (persisted, shared with the Settings window). */
 export function noteDiagnosticCodes(producer: string, items: readonly Diagnostic[]) {
   if (!producer) return;
@@ -688,13 +619,4 @@ export function noteDiagnosticCodes(producer: string, items: readonly Diagnostic
       // Ignored: see loadSeen.
     }
   }, 1000);
-}
-
-/** Codes seen in any window (re-read from storage, merged with this window's unsaved ones). */
-export function seenDiagnosticCodes(): SeenCode[] {
-  const mine = seen;
-  seen = null;
-  const map = loadSeen();
-  for (const [k, v] of mine ?? []) if (!map.has(k)) map.set(k, v);
-  return [...map.values()];
 }

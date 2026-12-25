@@ -23,7 +23,6 @@ import {
   registerEditorKind,
   registerFileEditorProvider,
   registerMenuGroup,
-  registerTextEditorWrapper,
   setProjectViewLead,
   useProjectViewLead,
 } from "@/workbench/contributions";
@@ -35,8 +34,7 @@ import { hideContextMenu, resolveMenuItems, useContextMenuStore } from "@/ui";
 import { evaluateWhen, getContext, setContext } from "@/platform/context";
 import { installKeyboardDispatcher } from "@/platform/keymap";
 import { TEXT_WHEN } from "./actions";
-import { EDITOR_WHEN } from "@/editor/lsp/actions";
-import { registerEditorContribution, setShownLine } from "@/editor/api";
+import { registerEditorContribution } from "@/editor/api";
 import { vimExtension } from "@/features/vim/engine";
 import { registerProjectActions } from "@/features/project-tree/actions";
 import { beginFeaturesReady, finishFeaturesReady } from "@/platform/startupReadiness";
@@ -614,54 +612,6 @@ describe("EditorController", () => {
     expect(ctrl.manager.get("/p/source.txt")?.getMeta()).toMatchObject({ path: "/p/source.txt", dirty: true });
     expect(ctrl.manager.get("/p/copy.txt")).toBeUndefined();
     await expect(ctrl.copyAs("/p/source.txt", "/p/copy.txt")).rejects.toMatchObject({ kind: "alreadyExists" });
-  });
-
-  it("goes back to the line a stand-in view shows (Markdown Preview only), not the hidden caret", async () => {
-    const text = Array.from({ length: 50 }, (_, i) => `line ${i}`).join("\n");
-    ctrl = new EditorController(createMemoryBackend({ "/p/a.md": text, "/p/b.md": "b\n" }));
-    ctrl.start();
-    await ctrl.openFile("/p/a.md", { selection: { line: 45, col: 0 }, focus: false });
-    // The preview was scrolled after the file opened; then a link opens another file.
-    setShownLine("/p/a.md", 20);
-    try {
-      await ctrl.openFile("/p/b.md", { focus: false });
-      await ctrl.back();
-      const slot = ctrl.activeSlot!;
-      expect(slot.model.path).toBe("/p/a.md");
-      expect(slot.caret().line).toBe(20);
-    } finally {
-      setShownLine("/p/a.md", null);
-    }
-  });
-
-  it("preserves explicitly clicked Markdown preview lines over subsequent passive shownLine scroll updates", async () => {
-    const text = Array.from({ length: 80 }, (_, i) => `line ${i}`).join("\n");
-    ctrl = new EditorController(createMemoryBackend({ "/p/a.md": text }));
-    ctrl.start();
-    await ctrl.openFile("/p/a.md", { focus: false });
-    const slot = ctrl.activeSlot!;
-    const host = document.createElement("div");
-    const view = slot.mount(host);
-    try {
-      setShownLine("/p/a.md", 15);
-      view.dispatch({
-        selection: EditorSelection.cursor(view.state.doc.line(21).from),
-        userEvent: "select.pointer",
-      });
-      setShownLine("/p/a.md", 50);
-      view.dispatch({
-        selection: EditorSelection.cursor(view.state.doc.line(56).from),
-        userEvent: "select.pointer",
-      });
-      // Passive scroll after clicking must not overwrite the clicked entry on Back/Forward.
-      setShownLine("/p/a.md", 50);
-      await ctrl.back();
-      expect(slot.caret().line).toBe(20);
-      await ctrl.forward();
-      expect(slot.caret().line).toBe(55);
-    } finally {
-      setShownLine("/p/a.md", null);
-    }
   });
 
   it("goes back to the file whose last tab was just closed, then to the place before it", async () => {
@@ -1498,24 +1448,6 @@ describe("EditorController", () => {
     }
   });
 
-  it("switches an open image tab to a text tab when a matching text editor wrapper registers", async () => {
-    ctrl = new EditorController(createMemoryBackend({ "/p/arch.diagram.svg": "<svg/>" }));
-    ctrl.start();
-    await ctrl.openInput({ kind: "image", key: "image:/p/arch.diagram.svg", path: "/p/arch.diagram.svg" });
-    expect(openFilePaths(useTabs.getState())).toEqual([]);
-    const offWrapper = registerTextEditorWrapper({
-      id: "plugin.acme.diagram.canvas",
-      matches: (p) => p.endsWith(".diagram.svg"),
-      component: () => null,
-    });
-    try {
-      expect(openFilePaths(useTabs.getState())).toEqual(["/p/arch.diagram.svg"]);
-      await vi.waitFor(() => expect(ctrl?.activeSlot?.model.path).toBe("/p/arch.diagram.svg"));
-    } finally {
-      offWrapper();
-    }
-  });
-
   it("opens inputs at explicit strip indices or split edges and never clones singleton kinds", async () => {
     let seq = 1;
     const dispose = registerEditorKind({
@@ -1564,24 +1496,18 @@ describe("EditorController", () => {
 describe("editor action when clauses", () => {
   const editorBehind = { textEditorActive: true, editorTextFocus: false, editorFocus: false, popupOpen: true };
 
-  it.each([
-    ["TEXT_WHEN", TEXT_WHEN],
-    ["EDITOR_WHEN", EDITOR_WHEN],
-  ])("%s runs on the editor from a popup such as Find Action", (_, when) => {
+  it.each([["TEXT_WHEN", TEXT_WHEN]])("%s runs on the editor from a popup such as Find Action", (_, when) => {
     expect(evaluateWhen(when, { ...editorBehind, toolWindowFocus: false })).toBe(true);
   });
 
-  it.each([
-    ["TEXT_WHEN", TEXT_WHEN],
-    ["EDITOR_WHEN", EDITOR_WHEN],
-  ])("%s leaves keys to a tool window's speed search, e.g. ⌘⌫ to Delete Line", (_, when) => {
-    expect(evaluateWhen(when, { ...editorBehind, toolWindowFocus: true })).toBe(false);
-  });
+  it.each([["TEXT_WHEN", TEXT_WHEN]])(
+    "%s leaves keys to a tool window's speed search, e.g. ⌘⌫ to Delete Line",
+    (_, when) => {
+      expect(evaluateWhen(when, { ...editorBehind, toolWindowFocus: true })).toBe(false);
+    },
+  );
 
-  it.each([
-    ["TEXT_WHEN", TEXT_WHEN],
-    ["EDITOR_WHEN", EDITOR_WHEN],
-  ])("%s leaves keys to a focused preview, e.g. ⌥⌘L in Find in Files", (_, when) => {
+  it.each([["TEXT_WHEN", TEXT_WHEN]])("%s leaves keys to a focused preview, e.g. ⌥⌘L in Find in Files", (_, when) => {
     expect(evaluateWhen(when, { ...editorBehind, toolWindowFocus: false, embeddedEditorFocus: true })).toBe(false);
   });
 });

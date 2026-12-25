@@ -32,7 +32,7 @@ export type OptionSpec =
   /** Custom control; `label` is still indexed for search. */
   | { kind: "custom"; label: string; keywords?: string[]; component: ComponentType };
 
-export interface SectionSpec {
+interface SectionSpec {
   title?: string;
   options: OptionSpec[];
 }

@@ -29,7 +29,7 @@ export function insertPastCmdGuard<T>(insert: () => T): T {
   }
 }
 
-export interface MacCmdInputGuardOptions {
+interface MacCmdInputGuardOptions {
   target?: Window;
   now?: () => number;
   /** Tests dispatch untrusted events; production only cancels browser-dispatched events. */

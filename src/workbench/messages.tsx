@@ -14,7 +14,7 @@ import { t, VerbatimTextContext } from "@/platform/i18n";
 import { Checkbox, Dialog, Given, selectableText, type DialogButton, type MessageIconKind } from "@/ui";
 import styles from "./messages.module.css";
 
-export interface MessageButton {
+interface MessageButton {
   id: string;
   label: string;
   /** The default button (Enter); at most one. */

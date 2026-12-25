@@ -6,7 +6,7 @@
  * player on the Linux lock screen (#10891).
  */
 
-export interface ToneOptions {
+interface ToneOptions {
   /** Oscillator frequency in Hz (default 880). */
   frequency?: number;
   /** Starting gain before the exponential fade (default 0.08). */

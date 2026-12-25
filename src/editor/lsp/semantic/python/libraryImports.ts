@@ -31,7 +31,7 @@ export function undefinedNameAt(state: EditorState, pos: number): string | null 
 }
 
 /** The statement a candidate adds. */
-export function importStatement(c: PythonImportCandidate): string {
+function importStatement(c: PythonImportCandidate): string {
   return c.name ? `from ${c.module} import ${c.name}` : `import ${c.module}`;
 }
 

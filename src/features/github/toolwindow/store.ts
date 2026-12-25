@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { setContext } from "@/platform/context";
 
-export type GhTab = { kind: "pr"; number: number } | { kind: "create" };
+type GhTab = { kind: "pr"; number: number } | { kind: "create" };
 export type GhTabId = "list" | `pr:${number}` | "create";
 
 interface TabsState {

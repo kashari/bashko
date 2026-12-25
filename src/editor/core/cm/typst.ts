@@ -16,7 +16,7 @@ type Frame =
   | { kind: "expr" }
   | { kind: "math" };
 
-export interface TypstState {
+interface TypstState {
   stack: Frame[];
   strong: boolean;
   emph: boolean;

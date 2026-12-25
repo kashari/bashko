@@ -15,20 +15,20 @@ import styles from "./app.module.css";
 
 const useOpen = create<{ open: boolean }>(() => ({ open: false }));
 
-export function openInvalidateCaches() {
+function openInvalidateCaches() {
   useOpen.setState({ open: true });
 }
 
 const close = () => useOpen.setState({ open: false });
 
-export const DEFAULT_INVALIDATE_OPTIONS: Required<InvalidateCachesOptions> = {
+const DEFAULT_INVALIDATE_OPTIONS: Required<InvalidateCachesOptions> = {
   localHistory: false,
   languageServers: false,
   buildCaches: false,
 };
 
 /** Schedules the invalidation (or none, for Just Restart) and restarts. */
-export async function invalidateAndRestart(options: InvalidateCachesOptions | null): Promise<void> {
+async function invalidateAndRestart(options: InvalidateCachesOptions | null): Promise<void> {
   if (!isTauri()) {
     notifications().notify({
       level: "info",
@@ -50,7 +50,7 @@ export async function invalidateAndRestart(options: InvalidateCachesOptions | nu
   }
 }
 
-export function InvalidateCachesDialog({ onClose = close }: { onClose?: () => void }) {
+function InvalidateCachesDialog({ onClose = close }: { onClose?: () => void }) {
   const [options, setOptions] = useState(DEFAULT_INVALIDATE_OPTIONS);
   const set = (key: keyof InvalidateCachesOptions) => (on: boolean) => setOptions((o) => ({ ...o, [key]: on }));
   return (

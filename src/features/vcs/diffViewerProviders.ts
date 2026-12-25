@@ -65,7 +65,7 @@ export interface DiffViewerContribution {
   dispose?(): void;
 }
 
-export interface DiffViewerProvider {
+interface DiffViewerProvider {
   id: string;
   /** A contribution for the diff, or null when the provider does not apply. */
   create(data: DiffData): DiffViewerContribution | null;

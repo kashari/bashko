@@ -223,17 +223,6 @@ mod tests {
     }
 
     #[test]
-    fn the_mdx_frame_host_follows_sandbox_frame() {
-        let sandbox = include_str!("../../src/platform/sandboxFrame.ts");
-        let csp = sandbox.split("MDX_FRAME_CSP =").nth(1).and_then(|s| s.split('"').nth(1)).unwrap();
-        assert_eq!(MDX_FRAME_HOST_CSP.strip_prefix("sandbox allow-scripts; ").unwrap(), csp);
-        let tag = sandbox.split("SANDBOX_FRAME_TAG =").nth(1).and_then(|s| s.split('"').nth(1)).unwrap();
-        assert!(FRAME_HOST.contains(&format!("d.tag !== \"{tag}\"")), "{FRAME_HOST}");
-        assert!(sandbox.contains(&format!("MDX_FRAME_HOST_PATH = \"{MDX_FRAME_HOST_PATH}\"")));
-        assert!(FRAME_HOST.contains("allowedOrigin(e.origin)"), "FRAME_HOST must validate e.origin");
-    }
-
-    #[test]
     fn non_html_assets_and_scripts_have_network_free_csp() {
         assert!(ASSET_CSP.contains("sandbox") && !ASSET_CSP.contains("allow-scripts"));
         assert!(ASSET_CSP.contains("default-src 'none'"));

@@ -304,7 +304,7 @@ export class MemoryFs implements ProjectFs {
 }
 
 /** Sample project for plain-browser development (matches the design mock). */
-export function sampleFs(root: string): MemoryFs {
+function sampleFs(root: string): MemoryFs {
   const f = (rel: string, content: string | null = "") => [joinPath(root, rel), content] as const;
   const fs = new MemoryFs(
     Object.fromEntries([

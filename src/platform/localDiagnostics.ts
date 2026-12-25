@@ -13,8 +13,3 @@ const listeners = new Set<Listener>();
 export function publishLocalDiagnostics(path: string, producer: string, items: readonly Diagnostic[]) {
   notifyEach(listeners, (l) => l(path, producer, items), "local diagnostics");
 }
-
-export function onLocalDiagnostics(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}

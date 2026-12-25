@@ -63,7 +63,7 @@ const literalHighlighter = tagHighlighter([
 ]);
 const stringHighlighter = tagHighlighter([{ tag: t.string, class: "string" }]);
 
-export interface BraceBlock {
+interface BraceBlock {
   /** Start of the opening `{` line. */
   from: number;
   /** End of the typed `}` (`head`). */
@@ -72,7 +72,7 @@ export interface BraceBlock {
   closeLine: number;
 }
 
-export interface ReformatOnBraceOptions {
+interface ReformatOnBraceOptions {
   path: string;
   language?: string;
   guard: FormatGuardOptions;
@@ -298,7 +298,7 @@ function streamStringContinuationLines(state: EditorState, tree: Tree, from: num
  * strings, and `StreamLanguage` multi-line strings) and `@formatter:off` protected
  * regions untouched.
  */
-export function reindentBlockRange(
+function reindentBlockRange(
   state: EditorState,
   from: number,
   to: number,

@@ -441,11 +441,7 @@ function isFolded(state: EditorState, r: { from: number; to: number }): boolean 
 }
 
 /** Every foldable region (nested ones included) of the lines in `[from, to]`, kept within `[from, to]`. */
-export function foldableRegions(
-  state: EditorState,
-  from = 0,
-  to = state.doc.length,
-): Array<{ from: number; to: number }> {
+function foldableRegions(state: EditorState, from = 0, to = state.doc.length): Array<{ from: number; to: number }> {
   const out: Array<{ from: number; to: number }> = [];
   for (let pos = state.doc.lineAt(from).from; pos <= to;) {
     const line = state.doc.lineAt(pos);
@@ -514,7 +510,7 @@ function setFoldedEffects(
     .map(({ from, to }) => (collapse ? foldEffect : unfoldEffect).of({ from, to }));
 }
 
-export function expandAllEffects(state: EditorState): StateEffect<unknown>[] {
+function expandAllEffects(state: EditorState): StateEffect<unknown>[] {
   const all: Array<{ from: number; to: number }> = [];
   foldedRanges(state).between(0, state.doc.length, (from, to) => void all.push({ from, to }));
   const scope = regionScope(state);

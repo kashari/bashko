@@ -5,7 +5,7 @@ import { call, commands } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
 import { useContributions, type StatusItemContribution } from "./contributions";
 
-export type WidgetOverrides = Partial<Record<string, boolean>>;
+type WidgetOverrides = Partial<Record<string, boolean>>;
 
 export function isStatusItemVisible(
   item: Pick<StatusItemContribution, "id" | "title" | "defaultVisible">,
@@ -21,23 +21,13 @@ export function isStatusItemVisible(
  */
 const useUnavailable = create<{ ids: ReadonlySet<string> }>(() => ({ ids: new Set() }));
 
-export function setStatusWidgetAvailable(id: string, available: boolean): void {
-  useUnavailable.setState((s) => {
-    if (s.ids.has(id) !== available) return s;
-    const ids = new Set(s.ids);
-    if (available) ids.delete(id);
-    else ids.add(id);
-    return { ids };
-  });
-}
-
-export const isStatusWidgetAvailable = (id: string) => !useUnavailable.getState().ids.has(id);
+const isStatusWidgetAvailable = (id: string) => !useUnavailable.getState().ids.has(id);
 
 export function useUnavailableStatusWidgets(): ReadonlySet<string> {
   return useUnavailable((s) => s.ids);
 }
 
-export interface StatusWidgetRow {
+interface StatusWidgetRow {
   id: string;
   title: string;
   /** Plugin widgets are named by their plugin, not translated. */
@@ -76,7 +66,7 @@ export function statusBarMenu(
 }
 
 /** Persists the choice in the global settings (the whole map, since widget ids contain dots). */
-export async function setStatusWidgetVisible(id: string, visible: boolean): Promise<void> {
+async function setStatusWidgetVisible(id: string, visible: boolean): Promise<void> {
   const current = useProject.getState().settings?.appearance?.statusBarWidgets ?? {};
   const next = { ...current, [id]: visible };
   const settings = await call(commands.settingsSet("global", "appearance.statusBarWidgets", JSON.stringify(next)));

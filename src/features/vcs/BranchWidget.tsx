@@ -96,7 +96,7 @@ function pickActive<R>(
   return firstSelectable(rows, isSection);
 }
 
-export function headLabel(branch: { head: string | null; headCommit: string | null } | null): string {
+function headLabel(branch: { head: string | null; headCommit: string | null } | null): string {
   if (!branch) return "";
   if (branch.head) return branch.head;
   return branch.headCommit ? branch.headCommit.slice(0, 8) : tx("No commits");

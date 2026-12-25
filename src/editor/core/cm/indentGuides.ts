@@ -35,14 +35,14 @@ const GUIDE_SHIFT = 2;
 export const GUIDE_COLORS = 5;
 
 /** Whether guides are coloured by depth (Settings › Editor › General › Appearance › Rainbow indent guides). */
-export const rainbowGuides = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
+const rainbowGuides = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
 
 /**
  * Whether each rainbow guide is drawn as a faint stripe as wide as one indent step
  * instead of a 1px line (Rainbow indent guides › Fill indent levels), the step before
  * the first guide included. Only meaningful together with `rainbowGuides`.
  */
-export const rainbowGuidesFill = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
+const rainbowGuidesFill = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
 
 /**
  * Values of `--openidea-guide-images` / `--openidea-guide-positions` for an

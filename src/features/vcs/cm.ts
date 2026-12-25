@@ -162,7 +162,7 @@ function lineDeco(view: EditorView): DecorationSet {
 }
 
 /** A piece of an inner fragment within one line, in the colour of its type. */
-export interface DiffWordPiece {
+interface DiffWordPiece {
   from: number;
   to: number;
   kind: DiffKind;
@@ -313,7 +313,7 @@ const changedLines = chunkDecorations(lineDeco);
 const stripeColor = byKind((kind) => `var(--diff-${kind}-stripe)`);
 
 /** The diff viewer's layouts, as the overview lane sees them. */
-export type DiffLayout = "split" | "unified";
+type DiffLayout = "split" | "unified";
 
 /**
  * The changes on the overview lane as marks across its width, after IDEA's diff error stripe

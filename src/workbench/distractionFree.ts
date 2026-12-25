@@ -19,8 +19,8 @@ import { enterDistractionFreeLayout, exitDistractionFreeLayout, useToolWindowLay
 
 /** Kept from the original id so keymaps (VS Code's ⌘K Z, user bindings) stay bound. */
 export const DISTRACTION_FREE_ACTION = "editor.toggleZen";
-export const DISTRACTION_FREE_CONTEXT = "distractionFree";
-export const DEFAULT_DISTRACTION_FREE_WIDTH = 80;
+const DISTRACTION_FREE_CONTEXT = "distractionFree";
+const DEFAULT_DISTRACTION_FREE_WIDTH = 80;
 const STORAGE_KEY = "openidea.distractionFree";
 export const DISTRACTION_FREE_HINT_KEY = "distractionFree.hint";
 
@@ -37,7 +37,7 @@ export function distractionFreeWidth(raw: unknown): number {
     : DEFAULT_DISTRACTION_FREE_WIDTH;
 }
 
-export function distractionFreeTitle(active: boolean): string {
+function distractionFreeTitle(active: boolean): string {
   return active ? "Exit Distraction Free Mode" : "Enter Distraction Free Mode";
 }
 
@@ -96,7 +96,7 @@ export function setDistractionFree(active: boolean) {
   else expireNotification(DISTRACTION_FREE_HINT_KEY);
 }
 
-export function toggleDistractionFree() {
+function toggleDistractionFree() {
   setDistractionFree(!isDistractionFree());
 }
 

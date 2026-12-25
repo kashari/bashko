@@ -22,7 +22,7 @@ function kindOf(text: string, i: number): Kind | null {
 const wordy = (k: Kind | null) => k === "upper" || k === "lower" || k === "digit";
 
 /** Whether there is a hump boundary between `text[i-1]` and `text[i]`. */
-export function isHumpBoundary(text: string, i: number): boolean {
+function isHumpBoundary(text: string, i: number): boolean {
   if (i <= 0 || i >= text.length) return true;
   const here = charAround(text, i);
   if (!text.startsWith(here, i)) return false; // between the halves of a surrogate pair

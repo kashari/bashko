@@ -16,7 +16,6 @@ import type {
   GHLabel,
   GHPRTimelineItem,
   GHPullRequest,
-  GHPullRequestBranchMatch,
   GHPullRequestChangedFile,
   GHPullRequestCommit,
   GHPullRequestDraftReviewThread,
@@ -37,7 +36,7 @@ import type {
 } from "./types";
 
 /** IntelliJ's `PR_PAGE_SIZE`: list rows per `issueSearch` page. */
-export const PR_PAGE_SIZE = 50;
+const PR_PAGE_SIZE = 50;
 
 type Pr = { repository: { pullRequest: Record<string, unknown> | null } | null };
 
@@ -92,7 +91,7 @@ interface RestUser {
 }
 
 /** A REST user as the GraphQL `user` fragment shape. */
-export function restUser(u: RestUser): GHUser {
+function restUser(u: RestUser): GHUser {
   return {
     __typename: "User",
     id: u.node_id,
@@ -164,17 +163,6 @@ export async function organizationTeamsPage(organization: string, cursor: string
   return data.organization?.teams ?? null;
 }
 
-/**
- * A page of the branch protection rules (`getProtectionRules`).
- * @public
- */
-export async function protectionRulesPage(cursor: string | null) {
-  const data = await graphql<{
-    repository: { branchProtectionRules: GHConnection<{ id: string; pattern: string }> } | null;
-  }>(Q.getProtectionRules, { ...repoVariables(), cursor });
-  return data.repository?.branchProtectionRules ?? null;
-}
-
 export async function pullRequestTemplates(): Promise<GHRepositoryPullRequestTemplate[]> {
   const data = await graphql<{ repository: { pullRequestTemplates: GHRepositoryPullRequestTemplate[] | null } | null }>(
     Q.getPullRequestTemplates,
@@ -199,18 +187,6 @@ export async function commitStatusContextsPage(
     } | null;
   }>(Q.getRepositoryCommitStatusContexts, { ...repoVariables(target), oid, pageSize, cursor }, target?.root);
   return data.repository?.object?.statusCheckRollup?.contexts ?? null;
-}
-
-/**
- * The commit's overall status check state (`getRepositoryCommitStatusShort`).
- * @public
- */
-export async function commitStatusShort(oid: string): Promise<string | null> {
-  const data = await graphql<{ repository: { object: { statusCheckRollup: { state: string } | null } | null } }>(
-    Q.getRepositoryCommitStatusShort,
-    { ...repoVariables(), oid },
-  );
-  return data.repository.object?.statusCheckRollup?.state ?? null;
 }
 
 /**
@@ -246,18 +222,6 @@ export async function searchPullRequests(query: string, cursor: string | null, p
   // `type: ISSUE` may return issues (no fields selected for them: empty objects).
   const nodes = data.search.nodes.filter((n): n is GHPullRequestShort => "number" in n);
   return { pageInfo: data.search.pageInfo, nodes };
-}
-
-/**
- * Open pull requests whose head matches the `head:` terms of `query` (`findPullRequestsByHeadBranch`).
- * @public
- */
-export async function searchPullRequestsByHeadBranches(query: string, pageSize = 100) {
-  const data = await graphql<{ search: GHConnection<GHPullRequestBranchMatch> }>(Q.findPullRequestsByHeadBranch, {
-    query,
-    pageSize,
-  });
-  return data.search.nodes.filter((n) => "number" in n);
 }
 
 export async function findPullRequest(number: number): Promise<GHPullRequest | null> {

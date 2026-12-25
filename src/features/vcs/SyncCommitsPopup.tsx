@@ -54,7 +54,7 @@ function savePopupSize(size: { w: number; h: number }) {
   }
 }
 
-export interface SyncCommitsSource {
+interface SyncCommitsSource {
   repo: string | null;
   branch: SyncBranch;
   /** Only the side whose marker was clicked; `undefined` lists both. */

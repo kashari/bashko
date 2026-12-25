@@ -42,7 +42,6 @@ import { useTreeReorder, type TreeReorder } from "./treeReorder";
 import { startPointerDrag, type DragData } from "./pointerDrag";
 import { useTreeDirectoryContext } from "./treeDirectoryContext";
 import { useCompactMode, useRowHeight } from "./density";
-import { useIconRowHeight } from "./iconAppearance";
 import { useTreeStickyScroll } from "./treeStickyScroll";
 import { currentStickyState, TreeStickyStack } from "./TreeStickyStack";
 import { stickyScrollTarget, uncoveredScrollTarget } from "./treeSticky";
@@ -74,7 +73,7 @@ export interface TreeRowState {
 }
 
 /** Where Next / Previous Occurrence landed: the selected node and its 1-based position among all occurrences. */
-export interface TreeOccurrence {
+interface TreeOccurrence {
   key: string;
   node: unknown;
   index: number;
@@ -451,9 +450,8 @@ export function Tree<T>(props: TreeProps<T>) {
   const indexOfKey = useMemo(() => new Map(rows.map((r, i) => [r.key, i])), [rows]);
   const leadIndex = lead != null ? (indexOfKey.get(lead) ?? -1) : -1;
 
-  const themedRowHeight = useIconRowHeight();
   const defaultRowHeight = useRowHeight();
-  const rowHeight = fixedRowHeight ?? themedRowHeight ?? defaultRowHeight;
+  const rowHeight = fixedRowHeight ?? defaultRowHeight;
   const getItemKey = useCallback((i: number) => rows[i]!.key, [rows]);
   // Tree.border top/bottom 4 (2 in compact); padding the virtual list keeps scrollToIndex exact.
   const padY = useCompactMode() ? 2 : 4;
@@ -1304,7 +1302,7 @@ export function siblingPositions(
 }
 
 /** The occurrence after (`dir` 1) / before (-1) `lead` in tree order over loaded nodes, with its ancestors. */
-export function findOccurrence<T>(
+function findOccurrence<T>(
   roots: readonly T[],
   lead: string | null,
   dir: 1 | -1,

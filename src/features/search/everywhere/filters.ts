@@ -19,7 +19,7 @@ export interface SeFilters {
 
 export type FilterTab = keyof SeFilters;
 
-export const FILTER_TABS: readonly FilterTab[] = ["files", "classes", "symbols", "text"];
+const FILTER_TABS: readonly FilterTab[] = ["files", "classes", "symbols", "text"];
 
 export const isFilterTab = (tab: SeTab): tab is FilterTab => (FILTER_TABS as readonly string[]).includes(tab);
 
@@ -59,8 +59,8 @@ export function filterActive(filters: SeFilters, tab: SeTab): boolean {
 }
 
 /** Symbol kinds offered per tab, in IDEA's order. */
-export const CLASS_KINDS = ["class", "interface", "struct", "enum", "trait", "typeAlias"] as const;
-export const SYMBOL_KINDS = [
+const CLASS_KINDS = ["class", "interface", "struct", "enum", "trait", "typeAlias"] as const;
+const SYMBOL_KINDS = [
   ...CLASS_KINDS,
   "function",
   "method",

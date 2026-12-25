@@ -220,7 +220,7 @@ export function whitespaceMarks(o: { leading: boolean; inner: boolean; trailing:
 // --- right margin / visual guides --------------------------------------------
 
 /** Vertical lines at the hard-wrap column and the visual guides (`ch` columns of the mono font). */
-export function marginGuides(columns: readonly number[]): Extension {
+function marginGuides(columns: readonly number[]): Extension {
   const cols = [...new Set(columns.filter((c) => c > 0 && c < 1000))].sort((a, b) => a - b);
   if (!cols.length) return [];
   // 1px layers placed by position, not hard colour stops: WebKit paints a band's colour over the
@@ -463,7 +463,7 @@ const clipboardHtmlText = (s: string) =>
     .replace(/\r\n?|\n/g, "<br>");
 
 /** HTML of `[from, to)` with the editor's syntax colours inlined (Copy as rich text). */
-export function richTextHtml(view: EditorView, from: number, to: number): string {
+function richTextHtml(view: EditorView, from: number, to: number): string {
   const state = view.state;
   const styleOf = new Map<string, string>();
   const probe = document.createElement("span");
@@ -633,7 +633,7 @@ function setEveryEditorFontZoom(zoom: number): void {
 }
 
 /** Resets one editor's font zoom to 0. */
-export function resetEditorFontZoom(view: EditorView): void {
+function resetEditorFontZoom(view: EditorView): void {
   if (view.state.field(fontZoom, false)) view.dispatch({ effects: setFontZoom.of(0) });
   const listener = fontZoomListeners.get(view);
   if (listener && activeFontZoomListener === listener) {
@@ -650,7 +650,7 @@ export function resetAllEditorsFontZoom(): void {
 }
 
 /** Dismisses whichever editor's font zoom indicator is currently visible. */
-export function dismissActiveEditorFontZoom(): void {
+function dismissActiveEditorFontZoom(): void {
   activeFontZoomListener?.(null);
   activeFontZoomListener = undefined;
 }
@@ -805,7 +805,7 @@ export function effectiveAppearance(
   };
 }
 
-export interface PrefsOptions {
+interface PrefsOptions {
   prefs: EditorExtras;
   path: string;
   /** Rendered doc comments toggled for the file, overriding `appearance.renderDocComments`. */
@@ -832,7 +832,7 @@ function caretOnScreen(view: EditorView, pos: number): boolean {
 }
 
 /** Movement in px that turns an editor press into a drag rather than a click. */
-export const POINTER_DRAG_SLOP = 4;
+const POINTER_DRAG_SLOP = 4;
 
 /** The caret position transitions the glide adds; nothing else on a caret is ours to cancel. */
 const CARET_MOVE_PROPERTIES = new Set(["left", "top", "width", "height"]);

@@ -1,7 +1,6 @@
 import { create } from "zustand";
-import { tx } from "@/platform/i18n";
 
-export type GitBranchActionPlace = "git.branches.popup" | "git.branch.context" | "git.log.context";
+type GitBranchActionPlace = "git.branches.popup" | "git.branch.context" | "git.log.context";
 
 export interface GitActionCommit {
   repository: string;
@@ -60,11 +59,6 @@ export function gitBranchActions(place: GitBranchActionPlace): readonly GitBranc
   return useGitBranchActions.getState()[place];
 }
 
-export function registerGitBranchAction(place: GitBranchActionPlace, action: GitBranchAction): () => void {
-  useGitBranchActions.setState((s) => ({ [place]: [...s[place].filter((item) => item.id !== action.id), action] }));
-  return () => useGitBranchActions.setState((s) => ({ [place]: s[place].filter((item) => item !== action) }));
-}
-
 export interface RevisionComparison {
   repository: string;
   left: string;
@@ -81,10 +75,4 @@ export function provideRevisionComparisonService(open: RevisionComparisonService
   return () => {
     if (comparisonService === open) comparisonService = undefined;
   };
-}
-
-/** Opens the IDE's comparison of two commits, as Compare Versions does. */
-export function openRevisionComparison(comparison: RevisionComparison): void {
-  if (!comparisonService) throw new Error(tx("Could not open comparison"));
-  comparisonService(comparison);
 }

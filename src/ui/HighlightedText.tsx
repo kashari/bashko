@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { indexRuns } from "./match";
 import styles from "./HighlightedText.module.css";
 
-export interface HighlightedTextProps {
+interface HighlightedTextProps {
   text: string;
   /** Matched UTF-16 indices (sorted). */
   indices?: readonly number[] | null;

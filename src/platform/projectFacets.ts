@@ -1,17 +1,7 @@
 import { call, commands, IpcError } from "./ipc";
 import { ipcPath, isSameOrInside } from "./paths";
 import { toBase64 } from "./base64";
-import type { FacetConfigValid, FacetKind } from "./languageSettings";
-
-export const FACET_LABELS: Record<FacetKind, string> = {
-  groovy: "Groovy",
-  hibernate: "Hibernate",
-  jpa: "JPA",
-  javaee: "JavaEE Application",
-  kotlin: "Kotlin",
-  spring: "Spring",
-  web: "Web",
-};
+import type { FacetConfigValid } from "./languageSettings";
 
 /** Absolute Web resource roots, resolved against each facet's module. */
 export function webResourceRoots(
@@ -49,25 +39,6 @@ export function webResourceRoots(
       const web = facet.webRoot?.trim() || "src/main/webapp";
       return clean(absolute(web) ? web : `${module.replace(/\/+$/, "")}/${web.replace(/\\/g, "/")}`);
     });
-}
-
-export function newFacet(kind: FacetKind, module = "."): FacetConfigValid {
-  const descriptors: Record<FacetKind, string> = {
-    groovy: "",
-    hibernate: "src/main/resources/hibernate.cfg.xml",
-    jpa: "src/main/resources/META-INF/persistence.xml",
-    javaee: "src/main/application/META-INF/application.xml",
-    kotlin: "",
-    spring: "src/main/resources/applicationContext.xml",
-    web: "web/WEB-INF/web.xml",
-  };
-  return {
-    kind,
-    module,
-    descriptor: descriptors[kind],
-    webRoot: kind === "web" ? "web" : "",
-    ...(kind === "web" ? { descriptorVersion: "6.1" } : {}),
-  };
 }
 
 /** The namespace changed at Servlet 2.5, 3.1 and Jakarta Servlet 5.0. */

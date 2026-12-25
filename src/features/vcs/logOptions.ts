@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { useContext } from "react";
 import { LogOptionsContext } from "./logContext";
 
-export type LogSort = "date" | "topo" | "standard";
+type LogSort = "date" | "topo" | "standard";
 
 export type DiffLocation = "editor" | "right" | "bottom";
 
@@ -98,7 +98,7 @@ export const DEFAULT_LOG_OPTIONS: LogOptions = {
 };
 
 /** Options that change which commits the backend returns (a reload is needed). */
-export const QUERY_OPTIONS: ReadonlyArray<keyof LogOptions> = ["sort", "firstParent", "noMerges"];
+const QUERY_OPTIONS: ReadonlyArray<keyof LogOptions> = ["sort", "firstParent", "noMerges"];
 
 const APPLICATION_LOG_OPTION_KEYS = [
   "compactRefs",

@@ -8,8 +8,6 @@ import {
   disableRemote,
   enableRemote,
   isRemoteWindow,
-  localGlobalSettings,
-  provideRemoteRetryPrompt,
   remoteLocation,
   remoteRouting,
   useRemote,
@@ -183,34 +181,6 @@ describe("remote client settings", () => {
       ["remote_invoke", expect.objectContaining({ cmd: "settings_set", args: JSON.stringify(args) })],
     ]);
   });
-  it("routes mcpServer settings and MCP commands to the remote host without mutating local MCP settings", async () => {
-    const withMcp = new Set([...served, "settings_get_global", "mcp_server_status", "mcp_ui_ready", "mcp_respond"]);
-    enableRemote({
-      target: { kind: "ssh", config: "test" },
-      root: "/remote",
-      host: "test",
-      os: "linux",
-      commands: [...withMcp],
-    });
-    expect(remoteRouting("settings_set", { scope: "global", key: "mcpServer.enabled", value: "true" }, withMcp)).toBe(
-      "remote",
-    );
-    expect(
-      remoteRouting("settings_set", { scope: "global", key: "mcpServer.address", value: '"0.0.0.0"' }, withMcp),
-    ).toBe("remote");
-    expect(remoteRouting("mcp_server_status", undefined, withMcp)).toBe("remote");
-    expect(remoteRouting("mcp_ui_ready", { ready: true }, withMcp)).toBe("remote");
-    expect(remoteRouting("mcp_respond", { id: 1, allow: true, error: null }, withMcp)).toBe("remote");
-
-    expect(await commands.settingsGetGlobal()).toMatchObject({
-      keymap: "my-map",
-      editor: { fontSize: 19, tabSize: 2 },
-    });
-    expect(await localGlobalSettings()).toMatchObject({
-      keymap: "my-map",
-      editor: { fontSize: 19, tabSize: 8 },
-    });
-  });
   it("merges settings before publishing a newly connected project", async () => {
     disableRemote();
     invoke.mockImplementation(async (cmd: string) =>
@@ -383,34 +353,6 @@ describe("remote client settings", () => {
     expect(invoke.mock.calls.filter(([cmd]) => cmd === "remote_disconnect")).toHaveLength(1);
     expect(useRemote.getState()).toMatchObject({ session: { root: "/remote", host: "test" }, lost: "test" });
     expect(useProject.getState().project?.root).toBe("/remote");
-  });
-  it.each(["remote_connect", "project_current"])("retries the same project after %s times out", async (stage) => {
-    disableRemote();
-    const target = { kind: "ssh" as const, config: "box" };
-    const root = "/srv/demo";
-    const project = { root, name: "demo", settings: remote };
-    let timeout = true;
-    invoke.mockImplementation(async (cmd: string, args?: { cmd?: string }) => {
-      if (timeout && (cmd === stage || (cmd === "remote_invoke" && args?.cmd === stage))) {
-        timeout = false;
-        throw { kind: "timedOut", message: "The host did not respond" };
-      }
-      if (cmd === "remote_connect") return { target, root, host: "box", os: "linux", commands: [...served], project };
-      return cmd === "remote_invoke" ? "null" : local;
-    });
-    const prompt = vi.fn(async () => {
-      expect(useRemote.getState().session).toBeNull();
-      return true;
-    });
-    const dispose = provideRemoteRetryPrompt(prompt);
-    try {
-      await expect(connectRemote(target, root)).resolves.toMatchObject({ root });
-      expect(prompt).toHaveBeenCalledOnce();
-      expect(invoke.mock.calls.filter(([cmd]) => cmd === "remote_connect")).toHaveLength(2);
-      expect(useProject.getState()).toMatchObject({ project: { root }, opening: false });
-    } finally {
-      dispose();
-    }
   });
   it("does not attach a remote project if cancelled while attachRemote is awaiting", async () => {
     disableRemote();

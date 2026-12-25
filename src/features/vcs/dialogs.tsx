@@ -53,7 +53,7 @@ export function VcsDialogHost() {
   );
 }
 
-export interface PromptOptions {
+interface PromptOptions {
   title: string;
   label?: string;
   labelPlacement?: "inline";

@@ -26,7 +26,7 @@ import { isTeam, reviewerKey } from "../data/model";
 // Merging (`GHPRTimelineMergingModel`)
 
 /** Events from one actor within this time are shown as one item. */
-export const MERGE_THRESHOLD_MS = 2 * 60_000;
+const MERGE_THRESHOLD_MS = 2 * 60_000;
 
 type Item<T extends GHPRTimelineItem["__typename"]> = Extract<GHPRTimelineItem, { __typename: T }>;
 
@@ -43,7 +43,7 @@ type SimpleEvent = Item<
   | "RenamedTitleEvent"
 >;
 /** `GHPRTimelineEvent.State`. */
-export type StateEvent = Item<"ClosedEvent" | "ReopenedEvent" | "MergedEvent">;
+type StateEvent = Item<"ClosedEvent" | "ReopenedEvent" | "MergedEvent">;
 /** `GHPRTimelineEvent.Branch` and `.Complex`: never merged. */
 export type ComplexEvent = Item<
   | "BaseRefChangedEvent"
@@ -184,7 +184,7 @@ function stateGroup(e: StateEvent, key: string): StateGroup {
 const later = (a: string, b: string) => (Date.parse(b) > Date.parse(a) ? b : a);
 
 /** `GHPRTimelineMergedSimpleEvents.hasAnyChanges`. */
-export function simpleHasChanges(g: SimpleGroup): boolean {
+function simpleHasChanges(g: SimpleGroup): boolean {
   return (
     g.addedLabels.length > 0 ||
     g.removedLabels.length > 0 ||
@@ -317,9 +317,9 @@ export function presentableName(a: GHActor | GHPullRequestRequestedReviewer | nu
 // ---------------------------------------------------------------------------
 // Diff hunks (`PatchHunk`)
 
-export type HunkLineType = "CONTEXT" | "ADD" | "REMOVE";
+type HunkLineType = "CONTEXT" | "ADD" | "REMOVE";
 
-export interface HunkLine {
+interface HunkLine {
   type: HunkLineType;
   text: string;
 }
@@ -367,7 +367,7 @@ export function truncateHunkBefore(hunk: PatchHunk, start: number): PatchHunk {
 }
 
 /** Lines of the timeline's thread diffs around the anchor (`TimelineDiffComponentFactory.DIFF_CONTEXT_SIZE`). */
-export const DIFF_CONTEXT_SIZE = 3;
+const DIFF_CONTEXT_SIZE = 3;
 
 /**
  * The thread's diff (the end of its hunk, where GitHub anchors the comment) and the
@@ -415,7 +415,7 @@ export function hunkLineNumbers(hunk: PatchHunk): Array<[number | null, number |
 // ---------------------------------------------------------------------------
 // Suggested changes
 
-export const SUGGESTION_BLOCK_START = "```suggestion";
+const SUGGESTION_BLOCK_START = "```suggestion";
 const SUGGESTION_BLOCK_END = "```";
 
 /**
@@ -425,7 +425,7 @@ const SUGGESTION_BLOCK_END = "```";
 export const containsSuggestedChange = (markdown: string) =>
   markdown.split(/\r?\n/).some((l) => l.startsWith(SUGGESTION_BLOCK_START));
 
-export type BodyBlock = { type: "markdown"; text: string } | { type: "suggestion"; lines: string[] };
+type BodyBlock = { type: "markdown"; text: string } | { type: "suggestion"; lines: string[] };
 
 /**
  * A comment body split into Markdown and ```` ```suggestion ```` blocks (`getSuggestions`:
@@ -462,7 +462,7 @@ export function splitSuggestions(body: string): BodyBlock[] {
   return out;
 }
 
-export type SuggestionApplicability = "APPLICABLE" | "RESOLVED" | "OUTDATED";
+type SuggestionApplicability = "APPLICABLE" | "RESOLVED" | "OUTDATED";
 
 /** Where a suggestion applies: 0-based line indexes of the current and original code. */
 export interface SuggestionTarget {
@@ -586,7 +586,7 @@ export const REACTIONS: ReadonlyArray<{ content: GHReactionContent; emoji: strin
   { content: "EYES", emoji: "👀", name: "eyes" },
 ];
 
-export interface ReactionInfo {
+interface ReactionInfo {
   content: GHReactionContent;
   users: GHUser[];
   isReactedByCurrentUser: boolean;

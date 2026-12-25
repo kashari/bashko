@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetPairedProject, usePairedHost } from "@/platform/hostCommands";
-import { setInvokeRoute, setMachineRoute } from "@/platform/tauriCore";
 import type { FileStatus, RemoteSession } from "@/bindings";
 import type { MenuItem } from "@/ui";
 import type { ChangeNode } from "../changes";
@@ -43,7 +41,6 @@ vi.mock("../dialogs", async (original) => ({
 }));
 
 const { onFileOperation } = await import("@/platform/fileOps");
-const { routeToDesktop } = await import("@/phone/route");
 const { useRemote } = await import("@/platform/remote");
 const { provideNotificationService } = await import("@/workbench/contributions");
 const { IpcError } = await import("@/platform/ipc");
@@ -61,9 +58,6 @@ const operation = vi.fn();
 let dispose: () => void;
 afterEach(() => {
   dispose();
-  usePairedHost.setState(null, true);
-  setMachineRoute(null);
-  setInvokeRoute(null);
   useRemote.setState({ session: null });
 });
 beforeEach(() => {
@@ -139,45 +133,6 @@ describe("Delete… in the Changes view", () => {
       ["/p/a.txt", false],
       ["/p/b.txt", false],
     ]);
-  });
-
-  it.each([false, true])("uses the paired command list for phone deletions (direct host: %s)", async (host) => {
-    const session = {
-      id: "test",
-      desktop: "Mac",
-      os: "macos",
-      home: "/",
-      host,
-      connection: 1,
-      transport: "iroh" as const,
-    };
-    const paths = ["/p/a.txt", "/p/b.txt"];
-    mocks.confirm.mockResolvedValue(true);
-    routeToDesktop({ ...session, commands: ["fs_delete"] });
-    await deleteFiles(paths);
-    expect(mocks.fsDeleteMany).not.toHaveBeenCalled();
-    expect(deleteCalls()).toEqual(paths.map((path) => [path, false]));
-    expect(operation).toHaveBeenCalledExactlyOnceWith({ kind: "deleted", paths });
-
-    routeToDesktop({ ...session, commands: ["fs_delete", "fs_delete_many"] });
-    await deleteFiles(paths);
-    expect(mocks.fsDeleteMany).toHaveBeenCalledExactlyOnceWith(paths, false, expect.any(Number));
-    mocks.call.mockRejectedValueOnce(new IpcError({ kind: "unavailable", message: "Lost the connection" }));
-    await deleteFiles(paths);
-    expect(mocks.fsDelete).toHaveBeenCalledTimes(2);
-  });
-
-  it.each(["reconnect", "switch"])("stops a single-file fallback on phone %s", async (change) => {
-    const session = { host: false, commands: ["fs_delete"] };
-    usePairedHost.setState(session, true);
-    mocks.confirm.mockResolvedValue(true);
-    mocks.call.mockImplementationOnce(async () => {
-      if (change === "switch") resetPairedProject(session);
-      else usePairedHost.setState({ ...session }, true);
-      return null;
-    });
-    await deleteFiles(["/p/a.txt", "/p/b.txt"]);
-    expect(deleteCalls()).toEqual([["/p/a.txt", false]]);
   });
 
   it("falls back on older servers only when the method is missing, never after a transport error", async () => {

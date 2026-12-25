@@ -21,13 +21,11 @@ import {
   type RemoteSession,
   type RemoteStage,
   type RemoteTarget,
-  type RemoteUpgradeResult,
 } from "./ipc";
 import { isClientSetting, overlayClientSettings } from "./clientSettings";
 import type { Settings } from "./ipc";
 import { usePlatform } from "./platformInfo";
 import { basename, useProject } from "./project";
-import { useActiveWorkspace } from "./phoneWorkspace";
 
 interface RemoteState {
   session: RemoteSession | null;
@@ -121,11 +119,6 @@ export function remoteRouting(cmd: string, args: InvokeArgs | undefined, served:
   }
   if (cmd === "settings_set" && (args as { scope?: string } | undefined)?.scope === "global") return "both";
   return "remote";
-}
-
-/** This machine's own global settings (for desktop SSH configurations even in a remote window). */
-export function localGlobalSettings(): Promise<Settings> {
-  return isTauri() ? invokeLocal<Settings>("settings_get_global") : commands.settingsGetGlobal();
 }
 
 /** All effective settings responses use the same client overlay, including writes and project snapshots. */
@@ -334,24 +327,9 @@ async function attachRemote(
 let connectAttempt = 0;
 let attachingRemote = false;
 
-let retryOpenPrompt: (() => Promise<boolean>) | null = null;
+const retryOpenPrompt: (() => Promise<boolean>) | null = null;
 
-export function provideRemoteRetryPrompt(value: () => Promise<boolean>): () => void {
-  retryOpenPrompt = value;
-  return () => {
-    if (retryOpenPrompt === value) retryOpenPrompt = null;
-  };
-}
-
-let backendBusyPrompt: ((target: RemoteTarget) => Promise<boolean>) | null = null;
-
-/** Asks whether to stop another build's backend that still holds the project (#6119). */
-export function provideBackendBusyPrompt(value: (target: RemoteTarget) => Promise<boolean>): () => void {
-  backendBusyPrompt = value;
-  return () => {
-    if (backendBusyPrompt === value) backendBusyPrompt = null;
-  };
-}
+const backendBusyPrompt: ((target: RemoteTarget) => Promise<boolean>) | null = null;
 
 /** Connects; when another build's backend still holds the project, stops it once the user agrees. */
 async function connectOrReplace(target: RemoteTarget, path: string, onProgress: Channel<RemoteProgress>) {
@@ -421,80 +399,6 @@ export async function connectRemote(target: RemoteTarget, path: string): Promise
   }
 }
 
-const noop = () => {};
-
-type SessionReconnect = { key: string; attempt: number; promise: Promise<void> };
-
-/** The in-flight reconnect, transport switch, or server upgrade for one remote session. */
-let sessionReconnect: SessionReconnect | null = null;
-let sessionReconnectSerial = 0;
-
-function sessionReconnectKey(session: RemoteSession): string {
-  return remoteLocation(session.target, session.root);
-}
-
-function sessionReconnectCurrent(attempt: number): boolean {
-  return sessionReconnect?.attempt === attempt;
-}
-
-function sessionReconnectGuard(attempt: number) {
-  return {
-    isCurrent: () => sessionReconnectCurrent(attempt),
-    isSuperseded: () => !sessionReconnectCurrent(attempt),
-    previousSession: null,
-  };
-}
-
-function abandonIfStale(attempt: number): void {
-  if (sessionReconnectCurrent(attempt)) return;
-  throw new IpcError({ kind: "cancelled", message: "Remote connection cancelled" });
-}
-
-/**
- * One connect at a time per session. A reconnect joins the attempt in flight; an explicit transport
- * switch or upgrade (`join` false) supersedes it and starts once it has settled. A newer session
- * does not let the old attempt finish.
- */
-function beginSessionReconnect(
-  session: RemoteSession,
-  run: (attempt: number) => Promise<void>,
-  join = true,
-): Promise<void> {
-  const key = sessionReconnectKey(session);
-  const previous = sessionReconnect?.key === key ? sessionReconnect : null;
-  if (previous && join) return previous.promise;
-  const attempt = ++sessionReconnectSerial;
-  const flight: SessionReconnect = { key, attempt, promise: Promise.resolve() };
-  sessionReconnect = flight;
-  // The superseded attempt stops at its next check; never connect alongside it.
-  const settled = previous ? previous.promise.then(noop, noop) : Promise.resolve();
-  flight.promise = settled
-    .then(() => run(attempt))
-    .finally(() => {
-      if (!sessionReconnectCurrent(attempt)) return;
-      sessionReconnect = null;
-      useRemote.setState({ reconnecting: false });
-    });
-  useRemote.setState({ reconnecting: true });
-  return flight.promise;
-}
-
-/**
- * Opens the project again, reattaching to its existing backend if it is still running.
- * Overlapping callers, including a background retry, join this attempt.
- */
-export function reconnectRemote(): Promise<void> {
-  const session = useRemote.getState().session;
-  if (!session) return Promise.resolve();
-  return beginSessionReconnect(session, async (attempt) => {
-    const r = await connectOrReplace(session.target, session.root, new Channel<RemoteProgress>());
-    abandonIfStale(attempt);
-    useProject.setState({ project: null });
-    abandonIfStale(attempt);
-    await attachRemote(r, session.root, sessionReconnectGuard(attempt));
-  });
-}
-
 let transportSwitchSource: string | null = null;
 
 /** Consumes the previous project location when an SSH ↔ P2P transport switch is carrying editor layout across scopes. */
@@ -502,74 +406,6 @@ export function takeTransportSwitchSource(): string | null {
   const from = transportSwitchSource;
   transportSwitchSource = null;
   return from;
-}
-
-/**
- * Switches this remote window live between transports (SSH ↔ P2P iroh) on the same remote host
- * and project root, preserving the running host daemon, terminals, LSPs, agent sessions, and open editor layout.
- */
-export function switchRemoteTransport(nextTarget: RemoteTarget): Promise<void> {
-  const session = useRemote.getState().session;
-  if (!session) return Promise.resolve();
-  return beginSessionReconnect(
-    session,
-    async (attempt) => {
-      const previousLocation = remoteLocation(session.target, session.root);
-      const r = await call(
-        commands.remoteConnect(nextTarget, session.root, false, true, new Channel<RemoteProgress>()),
-      );
-      abandonIfStale(attempt);
-      transportSwitchSource = previousLocation;
-      try {
-        await attachRemote(r, session.root, sessionReconnectGuard(attempt));
-      } finally {
-        transportSwitchSource = null;
-      }
-    },
-    false,
-  );
-}
-
-/**
- * Updates `openidea-server` on the active P2P remote host (via host-side signed release fetch,
- * direct P2P binary upload, or linked SSH fallback) and reconnects this window over P2P.
- */
-export async function upgradeRemoteServer(
-  onProgress?: (progress: RemoteProgress) => void,
-): Promise<RemoteUpgradeResult | null> {
-  const session = useRemote.getState().session;
-  if (!session || session.target.kind !== "iroh") return null;
-  let upgraded: RemoteUpgradeResult | null = null;
-  await beginSessionReconnect(
-    session,
-    async (attempt) => {
-      const channel = new Channel<RemoteProgress>();
-      if (onProgress) channel.onmessage = onProgress;
-      upgraded = await call(commands.remoteUpgradeServer(channel));
-      abandonIfStale(attempt);
-      const r = await connectOrReplace(session.target, session.root, new Channel<RemoteProgress>());
-      abandonIfStale(attempt);
-      useProject.setState({ project: null });
-      abandonIfStale(attempt);
-      await attachRemote(r, session.root, sessionReconnectGuard(attempt));
-    },
-    false,
-  );
-  return upgraded;
-}
-
-export async function disconnectRemote() {
-  if (!isRemoteWindow()) return;
-  await commands.closeProject();
-  disableRemote();
-  useProject.setState({ project: null });
-}
-
-/** Shuts down the remote `openidea-server` daemon and its processes, then closes the window's project. */
-export async function stopRemoteBackend() {
-  if (!isRemoteWindow()) return;
-  await shutdownRemoteBackend();
-  await disconnectRemote();
 }
 
 /** Stops the backend without deciding what to do with the desktop window. */
@@ -669,13 +505,11 @@ export async function resolveRemoteLocation(location: string): Promise<{ target:
 export function projectLocation(root: string | null | undefined): string | null {
   if (!root) return null;
   // Editor tabs, terminal attachments and draft storage must not collide across machines.
-  const workspace = useActiveWorkspace.getState().current;
-  if (workspace) return `phone:${JSON.stringify([workspace.key, root])}`;
   const session = useRemote.getState().session;
   return session && session.root === root ? remoteLocation(session.target, root) : root;
 }
 
-export interface RecentRemote {
+interface RecentRemote {
   target: RemoteTarget;
   path: string;
   name: string;
@@ -707,7 +541,7 @@ function normalize(entry: RecentRemote & { sshConfig?: string }): RecentRemote |
 }
 
 /** Whether `path` on SSH `target` was remembered before the trust prompt existed (WSL never was). */
-export function takeLegacyRemoteTrust(target: RemoteTarget, path: string, host: string): boolean {
+function takeLegacyRemoteTrust(target: RemoteTarget, path: string, host: string): boolean {
   if (target.kind !== "ssh") return false;
   try {
     const value: unknown = JSON.parse(localStorage.getItem(TRUST_MIGRATION_KEY) ?? "[]");
@@ -759,7 +593,7 @@ export function syncRemoteRecentMenu() {
 const sameRemote = (a: Pick<RecentRemote, "target" | "path">, b: Pick<RecentRemote, "target" | "path">) =>
   sameTarget(a.target, b.target) && a.path === b.path;
 
-export function rememberRemote(entry: RecentRemote) {
+function rememberRemote(entry: RecentRemote) {
   saveRemotes([entry, ...recentRemotes().filter((r) => !sameRemote(r, entry))]);
 }
 

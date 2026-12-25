@@ -17,7 +17,7 @@ import {
 } from "../contributions";
 import { focusEditor } from "../focus";
 
-export const ANCHORS: readonly ToolWindowAnchor[] = ["left", "bottom", "right"];
+const ANCHORS: readonly ToolWindowAnchor[] = ["left", "bottom", "right"];
 
 /** Where a window docks: a side's primary area, or its split area (IDEA's `isSplit`). */
 export type ToolWindowSlot = ToolWindowAnchor | `${ToolWindowAnchor}-split`;
@@ -31,9 +31,9 @@ export const SLOTS: readonly ToolWindowSlot[] = [
 ];
 export type SlotRecord = Record<ToolWindowSlot, string | null>;
 
-export const DEFAULT_SIZES: Record<ToolWindowAnchor, number> = { left: 240, right: 300, bottom: 280 };
+const DEFAULT_SIZES: Record<ToolWindowAnchor, number> = { left: 240, right: 300, bottom: 280 };
 /** Share of a side taken by its primary area when both areas show (IDEA's sideWeight). */
-export const DEFAULT_SPLIT = 0.5;
+const DEFAULT_SPLIT = 0.5;
 const DEFAULT_SPLITS: Record<ToolWindowAnchor, number> = {
   left: DEFAULT_SPLIT,
   right: DEFAULT_SPLIT,
@@ -64,7 +64,7 @@ export function isDetachedMode(mode: ToolWindowViewMode): mode is "float" | "win
 }
 
 /** User placement of a tool window (dragged on the stripes / "Move To"), overriding the contribution. */
-export interface ToolWindowPlacement {
+interface ToolWindowPlacement {
   anchor: ToolWindowAnchor;
   /** Split area; unset: the contribution's `secondary` when on its own side, else primary. */
   split?: boolean;
@@ -81,11 +81,11 @@ export function slotAnchor(slot: ToolWindowSlot): ToolWindowAnchor {
   return slot.replace("-split", "") as ToolWindowAnchor;
 }
 
-export function isSplitSlot(slot: ToolWindowSlot): boolean {
+function isSplitSlot(slot: ToolWindowSlot): boolean {
   return slot.endsWith("-split");
 }
 
-export interface ToolWindowLayoutState {
+interface ToolWindowLayoutState {
   scope: string;
   detached: readonly string[];
   stashedDetached: readonly string[];
@@ -1048,13 +1048,13 @@ export function setToolWindowSize(anchor: ToolWindowAnchor, px: number) {
   update({ sizes: { ...s.sizes, [anchor]: v }, windowSizes, maximizedWindows });
 }
 
-export type ResizeDirection = "left" | "right" | "up" | "down";
+type ResizeDirection = "left" | "right" | "up" | "down";
 
 /** Pixels per Resize Tool Window step. */
 export const RESIZE_STEP = 24;
 
 /** Size change of a window docked at `anchor` for an arrow: moving its inner edge outwards grows it. */
-export function resizeDelta(anchor: ToolWindowAnchor, dir: ResizeDirection): number {
+function resizeDelta(anchor: ToolWindowAnchor, dir: ResizeDirection): number {
   const grow = { left: "right", right: "left", bottom: "up" } as const;
   const shrink = { left: "left", right: "right", bottom: "down" } as const;
   return dir === grow[anchor] ? RESIZE_STEP : dir === shrink[anchor] ? -RESIZE_STEP : 0;

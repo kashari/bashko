@@ -25,7 +25,7 @@ import layout from "./LocalHistory.module.css";
 import styles from "./SelectionHistory.module.css";
 import { tx } from "@/platform/i18n";
 
-export type HistoryRow =
+type HistoryRow =
   | { kind: "local"; head: string; current: string }
   | { kind: "revision"; revision: BlockRevisionSummary; index: number };
 

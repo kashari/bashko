@@ -9,7 +9,7 @@
 // Common
 
 /** `pageInfo` fragment. */
-export interface GHPageInfo {
+interface GHPageInfo {
   startCursor: string | null;
   hasPreviousPage: boolean;
   endCursor: string | null;
@@ -21,7 +21,7 @@ export interface GHConnection<T> {
   nodes: T[];
 }
 
-export interface GHNodes<T> {
+interface GHNodes<T> {
   nodes: T[];
 }
 
@@ -80,12 +80,12 @@ export interface GHReaction {
 }
 
 /** `reactions` fragment (first 25). */
-export interface GHReactable {
+interface GHReactable {
   reactions: GHConnection<GHReaction>;
 }
 
 /** `gitActorInfo`: commit author / committer. */
-export interface GHGitActor {
+interface GHGitActor {
   name: string | null;
   email: string | null;
   avatarUrl: string;
@@ -94,21 +94,21 @@ export interface GHGitActor {
 }
 
 /** `commitHash` fragment. */
-export interface GHCommitHash {
+interface GHCommitHash {
   id: string;
   oid: string;
   abbreviatedOid: string;
 }
 
 /** `commitShort` fragment. */
-export interface GHCommitShort extends GHCommitHash {
+interface GHCommitShort extends GHCommitHash {
   url: string;
   messageHeadline: string;
   author: GHGitActor | null;
 }
 
 /** `commit` fragment. */
-export interface GHCommit extends GHCommitShort {
+interface GHCommit extends GHCommitShort {
   committer: GHGitActor | null;
   messageBody: string;
   committedDate: string;
@@ -164,8 +164,8 @@ export interface GHRepositoryPullRequestTemplate {
 // Pull requests
 
 export type GHPullRequestState = "OPEN" | "CLOSED" | "MERGED";
-export type GHPullRequestMergeableState = "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
-export type GHPullRequestReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED";
+type GHPullRequestMergeableState = "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+type GHPullRequestReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED";
 export type GHPullRequestReviewState = "PENDING" | "COMMENTED" | "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED";
 export type GHPullRequestReviewEvent = "COMMENT" | "APPROVE" | "REQUEST_CHANGES" | "DISMISS";
 export type GHPullRequestMergeStateStatus =
@@ -228,19 +228,11 @@ export interface GHPullRequest extends GHPullRequestShort {
   viewerCanDeleteHeadRef: boolean;
 }
 
-/** `pullRequestBranchMatch` fragment. */
-export interface GHPullRequestBranchMatch {
-  id: string;
-  number: number;
-  title: string;
-  headRefName: string;
-}
-
 // ---------------------------------------------------------------------------
 // Mergeability (`findPullRequestMergeability`)
 
 /** `refUpdateRule` fragment. */
-export interface GHRefUpdateRule {
+interface GHRefUpdateRule {
   allowsDeletions: boolean;
   allowsForcePushes: boolean;
   pattern: string;
@@ -264,7 +256,7 @@ export type GHCommitCheckSuiteConclusion =
   | "TIMED_OUT";
 
 /** `commitStatusContext` fragment. */
-export interface GHCommitStatusContext {
+interface GHCommitStatusContext {
   context: string;
   state: GHCommitStatusContextState;
   isRequired: boolean;
@@ -272,7 +264,7 @@ export interface GHCommitStatusContext {
 }
 
 /** `checkRun` fragment. */
-export interface GHCheckRun {
+interface GHCheckRun {
   name: string;
   conclusion: GHCommitCheckSuiteConclusion | null;
   isRequired: boolean;
@@ -281,7 +273,7 @@ export interface GHCheckRun {
 }
 
 /** `commitWithCheckStatuses` fragment. */
-export interface GHCommitWithCheckStatuses extends GHCommitHash {
+interface GHCommitWithCheckStatuses extends GHCommitHash {
   status: { contexts: GHCommitStatusContext[] } | null;
   checkSuites: GHConnection<{ checkRuns: GHConnection<GHCheckRun> | null }> | null;
 }
@@ -353,7 +345,7 @@ export interface GHComment extends GHReactable {
   createdAt: string;
 }
 
-export type GHPullRequestReviewCommentState = "PENDING" | "SUBMITTED";
+type GHPullRequestReviewCommentState = "PENDING" | "SUBMITTED";
 
 /** `pullRequestReviewComment` fragment. */
 export interface GHPullRequestReviewComment extends GHComment {

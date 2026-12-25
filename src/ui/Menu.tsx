@@ -791,7 +791,7 @@ export function MenuList({
   );
 }
 
-export interface MenuProps {
+interface MenuProps {
   open: boolean;
   onClose: () => void;
   anchor: PopupAnchor;

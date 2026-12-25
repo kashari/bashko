@@ -103,14 +103,14 @@ export function uniqueName(name: string, taken: (candidate: string) => boolean, 
   }
 }
 
-export interface NameCheck {
+interface NameCheck {
   /** Error message, or null when the name is acceptable. */
   error: string | null;
   /** Non-fatal hint (e.g. leading/trailing spaces). */
   warning?: string;
 }
 
-export interface ValidateOptions {
+interface ValidateOptions {
   /** Names already present in the target directory. */
   siblings: Iterable<string>;
   /** Allow `a/b/c` (creates intermediate directories). */

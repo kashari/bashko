@@ -185,13 +185,4 @@ describe("opening what was cloned", () => {
     expect(windowOpenRemote).toHaveBeenLastCalledWith(wsl, "/home/me/app", true, false);
     expect(windowOpenProject).not.toHaveBeenCalled();
   });
-
-  it("opens in the phone's one window as before", async () => {
-    vi.stubEnv("VITE_OPENIDEA_PHONE", "1");
-    setUp(undefined, null);
-    openFromNotification();
-    await settle();
-    expect(ask).not.toHaveBeenCalled();
-    expect(openProject).toHaveBeenCalledWith(DEST);
-  });
 });

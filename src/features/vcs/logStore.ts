@@ -41,7 +41,7 @@ import { chooseRepositoryRevision } from "./RevisionChooser";
 import { expandLogAuthors, fetchLogUsers, forgetLogUsers } from "./log/logUsers";
 
 /** Date filter: commits made (committer time) after / before the given times (epoch ms). */
-export interface LogDateFilter {
+interface LogDateFilter {
   after: number | null;
   before: number | null;
   label: string;
@@ -57,7 +57,7 @@ interface LogBranchTarget {
   fullRef?: string;
 }
 
-export interface LogFilters {
+interface LogFilters {
   /** Branches / revisions to show; empty = all. */
   branches: string[];
   /** Refs activated in the Branches pane; a missing repo targets all repositories. */
@@ -167,7 +167,7 @@ export function toggleRepository(selected: readonly string[] | undefined, repo: 
   return cur.includes(repo) ? cur.filter((r) => r !== repo) : [...cur, repo];
 }
 
-export function logPathRepository(path: string, roots: readonly string[]): string | null {
+function logPathRepository(path: string, roots: readonly string[]): string | null {
   const normalized = stripSlash(path);
   return roots.includes(normalized) ? normalized : repoOf(normalized, roots);
 }
@@ -204,12 +204,6 @@ export function hasFilters(f: LogFilters): boolean {
 export function resolveAuthors(authors: readonly string[], me: string | null): string[] {
   const out = authors.map((a) => (a === ME ? (me ?? "") : a).trim()).filter(Boolean);
   return [...new Set(out)];
-}
-
-/** The commit's time falls inside the date filter. */
-export function inDateRange(timeMs: number, d: LogDateFilter | null): boolean {
-  if (!d) return true;
-  return (d.after == null || timeMs >= d.after) && (d.before == null || timeMs < d.before);
 }
 
 /** Label of a custom date range: `after 2024-01-01`, `until …`, or `a – b` (`before` is exclusive). */
@@ -2088,4 +2082,10 @@ export async function goToRef(rev: string, repository?: string | null): Promise<
   if (!hit) return false;
   selectCommit(commitKey(hit), true);
   return true;
+}
+
+/** The commit's time falls inside the date filter. */
+export function inDateRange(timeMs: number, d: LogDateFilter | null): boolean {
+  if (!d) return true;
+  return (d.after == null || timeMs >= d.after) && (d.before == null || timeMs < d.before);
 }

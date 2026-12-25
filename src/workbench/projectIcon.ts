@@ -10,7 +10,7 @@ import { parseRemoteLocation } from "@/platform/remote";
 import { subscribeTheme } from "@/platform/themeWatch";
 
 const FOLDERS = [".openidea", ".idea"];
-export const PROJECT_ICON_EXTENSIONS = ["svg", "png"] as const;
+const PROJECT_ICON_EXTENSIONS = ["svg", "png"] as const;
 
 /** `root/parts…`, with the separator `root` uses (a Windows path keeps its backslashes). */
 function childPath(root: string, ...parts: string[]): string {

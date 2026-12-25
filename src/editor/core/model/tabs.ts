@@ -31,7 +31,7 @@ export type LayoutNode =
   | { kind: "pane"; paneId: string }
   | { kind: "split"; id: string; dir: "row" | "column"; children: LayoutNode[] };
 
-export interface ClosedTab {
+interface ClosedTab {
   input: EditorInput;
   paneId: string;
   index: number;
@@ -163,7 +163,7 @@ function pinnedCount(pane: Pane) {
   return n;
 }
 
-export interface OpenTabOptions {
+interface OpenTabOptions {
   preview?: boolean;
   pinned?: boolean;
   /** Insert at this index instead of after the active tab. */
@@ -637,7 +637,7 @@ export function adjacentPane(layout: LayoutNode, paneId: string, dir: SplitEdge)
   return null;
 }
 
-export type SplitSizeMap = Readonly<Record<string, Readonly<Record<string, number>>>>;
+type SplitSizeMap = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
 /** Normalized child fractions summing to 1 for `split`, using mounted percentages when valid. */
 function childFractions(split: Extract<LayoutNode, { kind: "split" }>, splitLayouts?: SplitSizeMap): number[] {

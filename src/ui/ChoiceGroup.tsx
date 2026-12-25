@@ -2,7 +2,7 @@
 import { useId, useRef, type KeyboardEvent } from "react";
 import clsx from "clsx";
 import { useGivenTx } from "@/platform/i18n";
-import { Checkbox, Radio } from "./Checkbox";
+import { Radio } from "./Checkbox";
 import { Icon, type IconName } from "./icons";
 import { tooltipAttrs } from "./Tooltip";
 import styles from "./ChoiceGroup.module.css";
@@ -24,23 +24,16 @@ interface ChoiceGroupProps<V extends string> {
   "aria-label"?: string;
 }
 
-export interface RadioGroupProps<V extends string> extends ChoiceGroupProps<V> {
+interface RadioGroupProps<V extends string> extends ChoiceGroupProps<V> {
   value: V | null;
   onChange: (value: V) => void;
   /** In a wrapping row instead of one option per line. */
   inline?: boolean;
 }
 
-export interface SegmentedControlProps<V extends string> extends ChoiceGroupProps<V> {
+interface SegmentedControlProps<V extends string> extends ChoiceGroupProps<V> {
   value: V | null;
   onChange: (value: V) => void;
-}
-
-export interface CheckboxGroupProps<V extends string> extends ChoiceGroupProps<V> {
-  /** The checked values; `onChange` gets them in the order of `options`. */
-  values: readonly V[];
-  onChange: (values: V[]) => void;
-  inline?: boolean;
 }
 
 function OptionLabel({ option }: { option: ChoiceOption }) {
@@ -149,46 +142,6 @@ export function SegmentedControl<V extends string>({
           </button>
         );
       })}
-    </div>
-  );
-}
-
-/** A checkbox per option, for choosing any number of them. */
-export function CheckboxGroup<V extends string>({
-  values,
-  options,
-  onChange,
-  inline,
-  disabled,
-  className,
-  ...aria
-}: CheckboxGroupProps<V>) {
-  const id = useId();
-  const tx = useGivenTx();
-  const toggle = (value: V, on: boolean) =>
-    onChange(options.map((o) => o.value).filter((v) => (v === value ? on : values.includes(v))));
-  return (
-    <div
-      role="group"
-      aria-label={tx(aria["aria-label"])}
-      className={clsx(styles.group, inline && styles.inline, className)}
-    >
-      {options.map((o, i) => (
-        <div key={o.value} className={styles.choice}>
-          <Checkbox
-            checked={values.includes(o.value)}
-            disabled={disabled || o.disabled}
-            label={<OptionLabel option={o} />}
-            aria-describedby={o.detail ? `${id}-${i}` : undefined}
-            onChange={(on) => toggle(o.value, on)}
-          />
-          {o.detail && (
-            <div id={`${id}-${i}`} className={styles.detail}>
-              {tx(o.detail)}
-            </div>
-          )}
-        </div>
-      ))}
     </div>
   );
 }

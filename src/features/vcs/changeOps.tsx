@@ -1146,7 +1146,7 @@ function StashDialog({
   );
 }
 
-export interface UnstashOptions {
+interface UnstashOptions {
   index: number;
   /** Drop the stash after applying it. */
   pop: boolean;

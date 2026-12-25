@@ -49,7 +49,7 @@ function patchTab(id: number, patch: Partial<FindTab>) {
   useFindWindow.setState((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
 }
 
-export interface OpenInFindWindowOptions {
+interface OpenInFindWindowOptions {
   replacement?: string | null;
   preserveCase?: boolean;
   /** IDEA's "Open results in new tab": keep the active tab instead of replacing it. */
@@ -155,7 +155,7 @@ export function disposeFindWindow() {
 
 const OPTIONS_KEY = "openidea.find.view.v1";
 
-export interface FindViewOptions {
+interface FindViewOptions {
   /** Code preview beside the results (IDEA: on). */
   preview: boolean;
   /** Group files by directory; off lists files flat (IDEA's default). */

@@ -6,7 +6,7 @@
 import { reducedMotion } from "@/platform/motion";
 
 const STEPS = 8;
-export const STEP_MS = 1000 / STEPS;
+const STEP_MS = 1000 / STEPS;
 
 const nodes = new Set<SVGElement>();
 let timer: number | null = null;

@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import type { CommitSelection, FileStatus } from "@/bindings";
 import type { CommitSettingsValid, GitSettingsValid } from "@/platform/workflowSettings";
 
-export type CommitCheckSeverity = "error" | "warning" | "info";
+type CommitCheckSeverity = "error" | "warning" | "info";
 
 /** The result's "Review" / "Show details" link. */
 export interface CommitFix {

@@ -95,11 +95,7 @@ function location(path: string): { name: string; dir: string } {
 }
 
 /** One list's nodes: folders, then files (bookmarked files and files with line bookmarks), by path. */
-export function groupBookmarks(
-  items: readonly Bookmark[],
-  paths: readonly PathBookmark[] = [],
-  listId?: string,
-): Node[] {
+function groupBookmarks(items: readonly Bookmark[], paths: readonly PathBookmark[] = [], listId?: string): Node[] {
   const list = listId ?? "";
   const files = new Map<string, Node & { kind: "file" }>();
   const folders: Array<Node & { kind: "folder" }> = [];

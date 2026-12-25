@@ -381,7 +381,7 @@ export function highlightPopupWords(view: EditorView, marks: readonly Range<Deco
 }
 
 /** Popup opener, injected by `HunkPopup.tsx` (avoids a React import here). */
-export interface HunkPopupHooks {
+interface HunkPopupHooks {
   /** `at` is the offset of the clicked line, when a click on the lane opened the popup. */
   open(view: EditorView, hunk: EditorHunk, path: string, at?: number): void;
   /** The document of `view` changed (an open popup for it is stale). */
@@ -498,11 +498,11 @@ class HunkFetcher implements PluginValue {
 }
 
 /** The lane markers, unless Settings › Editor › General › Gutter turns them off. */
-export function laneMarkers(state: EditorState): RangeSet<GutterMarker> {
+function laneMarkers(state: EditorState): RangeSet<GutterMarker> {
   return state.facet(changeMarkerDisplay).gutter ? visibleMarkers(state) : RangeSet.empty;
 }
 
-export function scrollMarks(state: EditorState): ScrollbarMark[] {
+function scrollMarks(state: EditorState): ScrollbarMark[] {
   if (!state.facet(changeMarkerDisplay).scrollbar) return [];
   return editorHunks(state).map((h) => ({
     from: h.from,
@@ -543,7 +543,7 @@ const laneTheme = EditorView.baseTheme({
  * lives outside `contentDOM`, where `EditorView.domEventHandlers` never see
  * events, so the listener sits on `scrollDOM` (capture, ahead of gutter handlers).
  */
-export function laneMouseDown(view: EditorView, event: MouseEvent, path: string): boolean {
+function laneMouseDown(view: EditorView, event: MouseEvent, path: string): boolean {
   if (event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
   const deletedMarker = event.target instanceof Element ? event.target.closest(".cm-openidea-laneDeleted") : null;
   const lane = view.dom.querySelector(".cm-openidea-lane");

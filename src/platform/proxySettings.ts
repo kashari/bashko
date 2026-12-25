@@ -18,7 +18,7 @@ export interface ProxySettingsValid {
   password: string;
 }
 
-export const PROXY_DEFAULT_PORT: Record<ProxyKindValid, number> = {
+const PROXY_DEFAULT_PORT: Record<ProxyKindValid, number> = {
   http: 80,
   socks: 1080,
 };

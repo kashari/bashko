@@ -20,7 +20,7 @@ import {
   type ContributedScheme,
 } from "./themes";
 
-export type SchemeId = BuiltinThemeId;
+type SchemeId = BuiltinThemeId;
 
 export const SCHEMES: ReadonlyArray<{ id: SchemeId; name: string }> = BUILTIN_THEMES.map((t) => ({
   id: t.id,
@@ -744,15 +744,6 @@ const SCHEME_VARS = new Set<string>([
   "--bg-matched-tag",
 ]);
 
-/**
- * Whether a theme's tokens paint the editor: the variables a colour scheme declares (`--syn-*`
- * and the attribute variables). A theme contributing only interface colours has no scheme to offer.
- */
-export function isEditorPalette(tokens: Record<string, string> | undefined): boolean {
-  if (!tokens) return false;
-  return Object.keys(tokens).some((name) => name.startsWith("--syn-") || SCHEME_VARS.has(name));
-}
-
 type Vars = Map<string, string>;
 
 /** Top-level `selector { decls }` blocks of a stylesheet (nested at-rules skipped). */
@@ -835,13 +826,6 @@ function themeSelectors(id: SchemeId): string[] {
 let source: string = tokensCss;
 let parsed: ReturnType<typeof blocks> | null = null;
 const resolvedCache = new Map<string, Vars>();
-
-/** Replaces the token source (tests: CSS `?raw` imports are empty under vitest). */
-export function _setSchemeSource(css: string) {
-  source = css;
-  parsed = null;
-  resolvedCache.clear();
-}
 
 /**
  * All tokens of a theme with `var()` references resolved (so they survive under another theme);
@@ -1269,20 +1253,6 @@ export function fileLanguageAttributes(
   return withCustom(builtInDefaults(LANGUAGE_DEFAULTS, id, customs, useThemePalette), customs[id]);
 }
 
-/**
- * Every language-scoped attribute the scheme's CSS carries: {@link fileLanguageAttributes} and, for the SQL
- * fragment of a C# string, Rider's SQL colours under the imported scheme's own.
- */
-export function schemeLanguageAttributes(
-  id: string,
-  customs: CustomColorSchemes = {},
-  useThemePalette = false,
-): LanguageAttributes | undefined {
-  const defaults = builtInDefaults(LANGUAGE_DEFAULTS, id, customs, useThemePalette);
-  const sql = builtInDefaults(EMBEDDED_SQL_DEFAULTS, id, customs, useThemePalette);
-  return withCustom(defaults || sql ? { ...defaults, ...sql } : undefined, customs[id]);
-}
-
 /** Rider's SQL colours are its look of SQL injected into a C# string: the fragment, not SQL files or consoles. */
 const EMBEDDED_SQL = '.cm-editor .cm-embedded-sql[data-language="SQL"]';
 
@@ -1400,7 +1370,7 @@ export function customSchemes(raw: unknown): CustomColorSchemes {
   return out;
 }
 
-export interface SchemeListItem {
+interface SchemeListItem {
   id: string;
   name: string;
   /** A theme plugin's scheme: the contributing plugin, so a picker can group by it. */
@@ -1687,4 +1657,25 @@ function languageRule(selectors: string[], decls: Array<[string, string]>): stri
     .filter(([k, v]) => /^--[\w-]+$/.test(k) && SAFE.test(v))
     .map(([k, v]) => `  ${k}: ${v} !important;`);
   return body.length ? `${selectors.join(", ")} {\n${body.join("\n")}\n}\n` : "";
+}
+
+/** Replaces the token source (tests: CSS `?raw` imports are empty under vitest). */
+export function _setSchemeSource(css: string) {
+  source = css;
+  parsed = null;
+  resolvedCache.clear();
+}
+
+/**
+ * Every language-scoped attribute the scheme's CSS carries: {@link fileLanguageAttributes} and, for the SQL
+ * fragment of a C# string, Rider's SQL colours under the imported scheme's own.
+ */
+export function schemeLanguageAttributes(
+  id: string,
+  customs: CustomColorSchemes = {},
+  useThemePalette = false,
+): LanguageAttributes | undefined {
+  const defaults = builtInDefaults(LANGUAGE_DEFAULTS, id, customs, useThemePalette);
+  const sql = builtInDefaults(EMBEDDED_SQL_DEFAULTS, id, customs, useThemePalette);
+  return withCustom(defaults || sql ? { ...defaults, ...sql } : undefined, customs[id]);
 }

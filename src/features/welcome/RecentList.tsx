@@ -113,7 +113,7 @@ async function resetProjectIcon(root: string) {
  * IDEA's project widget and Welcome screen: Change Project Color…, and for a local project
  * Change Project Icon… (with Reset Project Icon once it has one).
  */
-export function projectAppearanceMenu(project: Pick<RecentProject, "path" | "name">): MenuItem[] {
+function projectAppearanceMenu(project: Pick<RecentProject, "path" | "name">): MenuItem[] {
   const items: MenuItem[] = [
     { id: "color", label: "Change Project Color…", run: () => openProjectColorPicker(project.path, project.name) },
   ];
@@ -155,7 +155,7 @@ export function unavailableTitle(project: Pick<RecentProject, "path" | "missing"
 }
 
 /** New Project Group…: asks for a name; with `path`, that project moves into the new group. */
-export async function askNewGroup(path?: string) {
+async function askNewGroup(path?: string) {
   const name = await promptInput({
     title: "New Project Group",
     label: "Group name:",
@@ -343,7 +343,7 @@ function RecentRow({
   );
 }
 
-export interface RecentListProps {
+interface RecentListProps {
   /** Hide the current project (the popup while a project is open). */
   exclude?: string | null;
   compact?: boolean;

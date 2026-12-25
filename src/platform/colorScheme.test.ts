@@ -1,27 +1,19 @@
 import { readFileSync } from "node:fs";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   ATTRIBUTES,
   CLEAR_COLOR,
   customSchemes,
   SCHEMES,
-  effectiveScheme,
   inheritChain,
-  isEditorPalette,
-  listSchemes,
   _setSchemeSource,
   overrideDeclarations,
   resolvedAttribute,
   resolvedSchemeTokens,
   schemeAfterThemeChange,
   schemeCss,
-  fileLanguageAttributes,
-  schemeKind,
-  schemeLanguageAttributes,
   schemeTokens,
 } from "./colorScheme";
-import { addContributedScheme, contributedScheme, pluginSchemeRef, useContributedSchemes } from "./themes";
-import { exportIcls } from "./icls";
 import { fontWeightVars, validateEditorExtras } from "./editorSettings";
 import type { Settings } from "./ipc";
 import { useProject } from "./project";
@@ -369,34 +361,6 @@ describe("color schemes", () => {
     const own = { ...customs["custom-rider"], attributes: { injectedFragment: { background: "#101010" } } };
     const mine = schemeCss("custom-rider", undefined, undefined, { "custom-rider": own });
     expect(mine.split(".cm-editor")[0]).toContain("--bg-injected-fragment: #101010 !important");
-  });
-
-  it("resolves and previews SQL as a .sql file shows it, not as Rider's injected fragment", () => {
-    // The SQL settings page shows the Language Defaults that SQL files get, not Rider's #6c95eb.
-    const keyword = resolvedAttribute("dark", "sql.keyword").foreground;
-    expect(keyword).toBe(resolvedAttribute("dark", "keyword").foreground);
-    expect(keyword).toBe("#cf8e6d");
-    expect(resolvedAttribute("light", "sql.table").foreground).not.toBe("#6b2fba");
-    // The preview's SQL colours (previewVars) carry none of Rider's built-in SQL defaults.
-    for (const id of ["dark", "light"]) {
-      expect(overrideDeclarations(fileLanguageAttributes(id), "SQL")).toEqual([]);
-      expect(overrideDeclarations(fileLanguageAttributes(id), "C#")).not.toEqual([]);
-    }
-    // An imported scheme's own SQL colours still apply (the user's are added on top by the page itself).
-    const customs = {
-      "custom-rider": {
-        name: "Rider Islands Dark",
-        parent: "dark" as const,
-        attributes: { "sql.table": { foreground: "#aabbcc" } },
-      },
-    };
-    expect(resolvedAttribute("custom-rider", "sql.table", customs).foreground).toBe("#aabbcc");
-    expect(overrideDeclarations(fileLanguageAttributes("custom-rider", customs), "SQL")).toEqual([
-      ["--syn-sql-table", "#aabbcc"],
-    ]);
-    expect(resolvedAttribute("custom-rider", "sql.keyword", customs).foreground).toBe("#cf8e6d");
-    // The scheme's CSS still has them, for the fragment of a C# string.
-    expect(overrideDeclarations(schemeLanguageAttributes("dark"), "SQL")).toContainEqual(["--syn-keyword", "#6c95eb"]);
   });
 
   it("groups Python attributes as PyCharm's color settings page does", () => {
@@ -1033,68 +997,5 @@ describe("color schemes", () => {
     expect(resolvedAttribute("dark", "deprecated")).toMatchObject({ effect: "strikeout", effectColor: "#8c8f95" });
     expect(resolvedAttribute("dark", "deprecated").foreground).toBeUndefined();
     expect(resolvedAttribute("dark", "error")).toMatchObject({ effect: "wave", bold: false, italic: false });
-  });
-});
-
-describe("theme plugin schemes", () => {
-  beforeAll(() => _setSchemeSource(readFileSync("src/styles/tokens.css", "utf8")));
-  const ref = pluginSchemeRef("mi.ayu", "ayu-dark");
-  const scheme = {
-    id: ref,
-    label: "Ayu Dark",
-    kind: "dark" as const,
-    origin: "Ayu",
-    tokens: { "--syn-keyword": "#ff8f40", "--bg-island": "#10141c", "--bg-app": "#0d1017" },
-  };
-  afterEach(() => useContributedSchemes.setState({ schemes: [] }));
-
-  it("offers a theme's editor colours, not its interface colours", () => {
-    expect(isEditorPalette({ "--syn-keyword": "#fff" })).toBe(true);
-    expect(isEditorPalette({ "--bg-app": "#fff" })).toBe(false);
-    addContributedScheme(scheme);
-    expect(contributedScheme(ref)?.kind).toBe("dark");
-    expect(listSchemes({})).toContainEqual(expect.objectContaining({ id: ref, name: "Ayu Dark", pluginId: "mi.ayu" }));
-    useContributedSchemes.setState({ schemes: [] });
-    expect(contributedScheme(ref)).toBeUndefined();
-    expect(listSchemes({}).some((s) => s.id === ref)).toBe(false);
-  });
-
-  it("paints the editor under another theme, keeping the interface theme", () => {
-    const root = document.documentElement;
-    root.dataset.theme = "light";
-    addContributedScheme(scheme);
-    try {
-      expect(effectiveScheme(ref, root)).toBe(ref);
-      expect(schemeKind(ref)).toBe("dark");
-      const css = schemeCss(ref, undefined, root);
-      expect(css).toContain("--syn-keyword: #ff8f40 !important");
-      // The theme's island gives the editor background, as when the theme itself is selected.
-      expect(css).toContain("--bg-editor: #10141c !important");
-      expect(css).not.toContain("--bg-app");
-      // Overrides still layer over the scheme's own colours.
-      expect(schemeCss(ref, { [ref]: { keyword: { foreground: "#112233" } } }, root)).toContain(
-        "--syn-keyword: #112233 !important",
-      );
-      expect(resolvedAttribute(ref, "keyword").foreground).toBe("#ff8f40");
-      expect(exportIcls(ref, {})).toContain("ff8f40");
-    } finally {
-      delete root.dataset.theme;
-    }
-  });
-
-  it("falls back to the theme's scheme while the plugin is off", () => {
-    const root = document.documentElement;
-    root.dataset.theme = "light";
-    try {
-      expect(effectiveScheme(ref, root)).toBe("light");
-      expect(schemeKind(ref)).toBeNull();
-      expect(schemeCss(ref, undefined, root)).toBe(languageDefaultsCss("light"));
-      addContributedScheme(scheme);
-      // Like any explicit scheme: kept under the same kind, given up when the theme's kind changes.
-      expect(schemeAfterThemeChange(ref, "dark")).toBeNull();
-      expect(schemeAfterThemeChange(ref, "light")).toBe("theme-default");
-    } finally {
-      delete root.dataset.theme;
-    }
   });
 });

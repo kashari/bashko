@@ -20,10 +20,10 @@ type Theme = ThemeChoiceId;
 
 const DEFAULT_UI_FONT_SIZE = 13;
 const DEFAULT_UI_FONT = "Inter";
-export const UI_FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18];
+const UI_FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18];
 
 /** Writes one global settings key and publishes the new effective settings. */
-export async function setGlobalSetting(key: string, value: unknown): Promise<void> {
+async function setGlobalSetting(key: string, value: unknown): Promise<void> {
   if (!isTauri()) return;
   try {
     useProject.setState({ settings: await call(commands.settingsSet("global", key, JSON.stringify(value))) });

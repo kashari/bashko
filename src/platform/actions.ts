@@ -239,7 +239,7 @@ export function allActions(): Action[] {
 }
 
 /** Context keys an action's argument implies (the paths or commits it acts on). */
-export type ArgContext = (arg: unknown) => Partial<ContextKeys> | null;
+type ArgContext = (arg: unknown) => Partial<ContextKeys> | null;
 const argContexts: ArgContext[] = [];
 
 /**
@@ -307,23 +307,9 @@ let currentSource: ActionSource = "other";
 /** Actions running synchronously inside another action's `run`. */
 let nesting = 0;
 
-/**
- * Called before each action the user runs (keyboard, menus, Find Action), not
- * for the actions an action runs itself. Macro recording listens here.
- */
-export function onActionExecuted(listener: ActionListener): () => void {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-}
-
 /** Runs an action if registered and enabled. Returns whether it ran. */
 export function executeAction(id: string, arg?: unknown): Promise<boolean> {
   return runAction(id, arg, false);
-}
-
-/** Host requests need the launch error before acknowledging an operation. */
-export async function executeActionOrThrow(id: string, arg?: unknown): Promise<void> {
-  if (!(await runAction(id, arg, true))) throw new Error(`Action unavailable: ${id}`);
 }
 
 async function runAction(id: string, arg: unknown, propagateError: boolean): Promise<boolean> {

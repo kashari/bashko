@@ -58,7 +58,7 @@ vi.mock("@/platform/ipc", async (importOriginal) => {
   };
 });
 
-import { _resetI18nForTests, setLocale, txTemplate } from "@/platform/i18n";
+import { _resetI18nForTests } from "@/platform/i18n";
 import { registerActions } from "@/platform/actions";
 import { provideNotificationService } from "@/workbench/contributions";
 import { useProject } from "@/platform/project";
@@ -335,12 +335,6 @@ describe("push result notification", () => {
     expect(await runRemote(op, undefined, ["/p"])).toBe(true);
     expect(notes.at(-1)!.title).toMatch(/successful$/);
   });
-
-  it.skip("is translated as a whole, count included", async () => {
-    await setLocale("zh");
-    branch = { upstream: "origin/main", ahead: 3 };
-    expect(await pushTitle()).toBe("已推送 3 个提交到 origin/main");
-  });
 });
 
 const updateTitle = async () => {
@@ -355,13 +349,6 @@ describe("Update Project result notification", () => {
     branch = {};
     pulled = { files: 1, commits: 1 };
     expect(await updateTitle()).toBe("1 file updated in 1 commit");
-  });
-
-  it.skip("translates the counts inside the sentence", async () => {
-    await setLocale("zh");
-    pulled = { files: 3, commits: 2 };
-    // Notification titles are translated as they are shown.
-    expect(txTemplate(await updateTitle())).toBe("已在 2 个提交中更新 3 个文件");
   });
 
   it("skips the descendants of a failed repository and updates other roots", async () => {

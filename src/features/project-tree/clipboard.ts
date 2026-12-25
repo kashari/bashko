@@ -8,7 +8,7 @@
 import { hasDesktopClipboard } from "@/platform/clipboard";
 import { call, commands } from "@/platform/ipc";
 
-export interface OsClipboard {
+interface OsClipboard {
   /** Files Explorer copied; empty when the clipboard holds none. */
   files(): Promise<string[]>;
   /** Whether the clipboard holds files: cheap, for the Paste item's enabled state. */

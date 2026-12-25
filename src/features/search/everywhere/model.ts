@@ -4,12 +4,7 @@
  */
 import type { Action } from "@/platform/actions";
 import type { FileMatch, LineMatch, SymbolMatch, TypeFlavor, WorkspaceSymbol } from "@/platform/ipc";
-import {
-  type DatabaseSearchObject,
-  searchCategories,
-  type SearchCategoryId,
-  type SettingsSearchEntry,
-} from "@/workbench/contributions";
+import { searchCategories, type SearchCategoryId, type SettingsSearchEntry } from "@/workbench/contributions";
 import { tx } from "@/platform/i18n";
 import { basename, isTypeKind, relDir, symbolDisplayName } from "../common/open";
 import { byScore, matchText } from "../common/rank";
@@ -17,7 +12,7 @@ import { wordMatch } from "@/ui";
 import { materializedLibraryContainer } from "@/platform/libraryOrigin";
 import { isVirtualUri, virtualContainer } from "@/platform/virtualDocs";
 
-export type SeTab = "all" | "classes" | "files" | "symbols" | "endpoints" | "actions" | "text" | SearchCategoryId;
+export type SeTab = "all" | "classes" | "files" | "symbols" | "actions" | "text" | SearchCategoryId;
 export const isCustomTab = (tab: string): tab is SearchCategoryId => tab.startsWith("plugin:");
 export function searchTabs(): ReadonlyArray<{ id: SeTab; label: string }> {
   return [...TABS, ...searchCategories().map((c) => ({ id: c.id, label: c.title }))];
@@ -31,42 +26,35 @@ export type SectionId =
   | "classes"
   | "files"
   | "symbols"
-  | "database"
-  | "endpoints"
   | "actions"
   | "text"
   | SearchCategoryId;
 
-export const TABS: ReadonlyArray<{ id: SeTab; label: string }> = [
+const TABS: ReadonlyArray<{ id: SeTab; label: string }> = [
   { id: "all", label: "All" },
   { id: "classes", label: "Classes" },
   { id: "files", label: "Files" },
   { id: "symbols", label: "Symbols" },
-  { id: "endpoints", label: "Endpoints" },
   { id: "actions", label: "Actions" },
   { id: "text", label: "Text" },
 ];
 
-export const SECTION_ORDER: readonly SectionId[] = [
+const SECTION_ORDER: readonly SectionId[] = [
   "recent",
   "recentActions",
   "classes",
   "files",
   "symbols",
-  "database",
-  "endpoints",
   "actions",
   "text",
 ];
 
-export const SECTION_TITLES: Record<Exclude<SectionId, SearchCategoryId>, string> = {
+const SECTION_TITLES: Record<Exclude<SectionId, SearchCategoryId>, string> = {
   recent: "Recent Files",
   recentActions: "Recent Actions",
   classes: "Classes",
   files: "Files",
   symbols: "Symbols",
-  database: "Database",
-  endpoints: "Endpoints",
   actions: "Actions",
   text: "Text",
 };
@@ -86,7 +74,6 @@ export function sectionsFor(tab: SeTab, emptyQuery: boolean): SectionId[] {
         return [];
     }
   }
-  if (tab === "symbols") return ["symbols", "database"];
   return tab === "all" ? [...MIXED] : [tab];
 }
 
@@ -96,7 +83,7 @@ export const MORE_STEP_ALL = 15;
 export const MORE_STEP_TAB = 50;
 export const RECENT_LIMIT = 15;
 
-export interface FileItem {
+interface FileItem {
   kind: "file";
   key: string;
   path: string;
@@ -128,33 +115,9 @@ export interface SymbolItem {
   indices: number[];
   /** From the language server rather than the index. */
   lsp?: boolean;
-  /** Pre-computed relevance (endpoints: the request path matched `n` segments up). */
-  score?: number;
 }
 
-export function matchDatabaseObjects(objects: readonly DatabaseSearchObject[], query: string): ActionItem[] {
-  const items: ActionItem[] = [];
-  for (const object of objects) {
-    const match = matchText(object.name, query);
-    if (!match) continue;
-    const key = `db:${object.key}`;
-    items.push({
-      kind: "action",
-      key,
-      id: key,
-      title: object.name,
-      category: object.container,
-      description: `${object.name} · ${object.container}`,
-      icon: object.icon,
-      enabled: true,
-      run: object.open,
-      ...match,
-    });
-  }
-  return byScore(items);
-}
-
-export interface ActionItem {
+interface ActionItem {
   kind: "action";
   key: string;
   id: string;
@@ -183,7 +146,7 @@ export interface TextItem {
 }
 
 /** A settings page or option, listed among actions ("Settings: Editor | General"). */
-export interface SettingItem {
+interface SettingItem {
   kind: "setting";
   key: string;
   pageId: string;
@@ -535,7 +498,7 @@ export function textItems(path: string, rel: string, matches: readonly LineMatch
 // Rows
 
 /** Sections the All tab mixes into one relevance-ordered list. */
-const MIXED: readonly SectionId[] = ["classes", "files", "symbols", "database", "endpoints", "actions", "text"];
+const MIXED: readonly SectionId[] = ["classes", "files", "symbols", "actions", "text"];
 
 /**
  * Weight of a text hit: a literal substring in a line ranks below name
@@ -574,7 +537,6 @@ export function itemWeight(item: SeItem, query: string): number {
       return weigh(query) ?? (bare === null ? undefined : weigh(bare)) ?? -200;
     }
     case "symbol": {
-      if (item.score !== undefined) return item.score;
       const weigh = (q: string) =>
         matchText(item.name, q)?.score ??
         (item.container ? matchText(`${item.container}.${item.name}`, q)?.score : undefined);
@@ -600,7 +562,7 @@ interface Mixed {
  * order wins (the index already ranks with recency etc.), so weights are
  * clamped to be non-increasing; ties keep the section order.
  */
-export function mixItems(sections: ReadonlyMap<SectionId, SectionState>, query: string): Mixed[] {
+function mixItems(sections: ReadonlyMap<SectionId, SectionState>, query: string): Mixed[] {
   const out: Array<Mixed & { rank: number }> = [];
   MIXED.forEach((id, rank) => {
     let cap = Infinity;
@@ -668,7 +630,7 @@ export const COMMANDS: ReadonlyArray<{ name: string; tab: SeTab; label: string }
   (t) => t.id !== "all",
 ).map((t) => ({ name: `/${t.id}`, tab: t.id, label: t.label }));
 
-export type ParsedCommand = { kind: "list"; rows: SeRow[] } | { kind: "run"; tab: SeTab; rest: string };
+type ParsedCommand = { kind: "list"; rows: SeRow[] } | { kind: "run"; tab: SeTab; rest: string };
 
 /**
  * `/` or `/fi` lists the matching scope commands; `/files foo` switches to

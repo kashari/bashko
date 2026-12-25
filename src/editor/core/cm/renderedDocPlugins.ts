@@ -38,16 +38,6 @@ const MAX_ENTRIES = 512;
 
 const keyOf = (q: RenderedDocQuery) => `${q.path}\u0000${q.language}\u0000${q.style}\u0000${q.text}\u0000${q.html}`;
 
-/** Marks cached answers for `path` (or every file) stale and asks again. */
-export function notifyRenderedDocsChanged(path: string | null, languages: readonly string[]) {
-  for (const entry of entries.values()) {
-    if (path !== null && path !== entry.query.path) continue;
-    if (!languages.includes("*") && !languages.includes(entry.query.language)) continue;
-    entry.stale = true;
-    if (entry.listeners.size) request(entry);
-  }
-}
-
 async function fetchHtml(q: RenderedDocQuery): Promise<string | null> {
   try {
     if (!useProject.getState().project?.trusted) return null;

@@ -10,9 +10,9 @@ import { Prec, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from "@codemirror/view";
 import { docCommentMarkup, docCommentTag, docCommentTagValue } from "./highlight";
 
-export type DocCommentTagKind = "tag" | "value" | "markup";
+type DocCommentTagKind = "tag" | "value" | "markup";
 
-export interface DocCommentTagRange {
+interface DocCommentTagRange {
   from: number;
   to: number;
   kind: DocCommentTagKind;
@@ -146,7 +146,7 @@ export function docCommentTagRanges(
  * node for `/* *\/` and `/** *\/` alike, so the highlighter gives a doc comment the plain
  * comment colour; IntelliJ gives it the doc comment colour, and these ranges carry it.
  */
-export function docCommentBodies(
+function docCommentBodies(
   state: EditorState,
   language: string,
   from: number,

@@ -13,7 +13,7 @@ import type { ContributedIntention } from "@/editor/api";
 import { tx } from "@/platform/i18n";
 import { docOf } from "../../lsp";
 
-export interface StringConversion {
+interface StringConversion {
   kind: "fString" | "format";
   from: number;
   to: number;
@@ -88,7 +88,7 @@ function escapeLength(body: string, i: number): number {
 const PERCENT = /%(?:\((\w+)\))?([#0 +-]*)(\d+)?(?:\.(\d+))?[hlL]?([diouxXeEfFgGrsa%])/y;
 
 /** The fields of a `%` format string; null when a conversion has no f-string equivalent. */
-export function percentParts(body: string, raw = false): Part[] | null {
+function percentParts(body: string, raw = false): Part[] | null {
   const parts: Part[] = [];
   let text = "";
   for (let i = 0; i < body.length;) {
@@ -139,7 +139,7 @@ export function percentParts(body: string, raw = false): Part[] | null {
 const FIELD = /^(\d+|[A-Za-z_]\w*)?((?:\.[A-Za-z_]\w*|\[\d+\])*)(![rsa])?(:[^{}]*)?$/;
 
 /** The fields of a `str.format` string; null for nested or malformed fields. */
-export function formatParts(body: string, raw = false): Part[] | null {
+function formatParts(body: string, raw = false): Part[] | null {
   const parts: Part[] = [];
   let text = "";
   for (let i = 0; i < body.length;) {

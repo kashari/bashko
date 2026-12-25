@@ -66,7 +66,7 @@ export function clipboardDiffData(path: string, clipboard: string, selection: st
   };
 }
 
-export interface TextsArg {
+interface TextsArg {
   path: string;
   title?: string;
   left: { text: string; label: string };
@@ -96,7 +96,7 @@ export function parseTextsArg(arg: unknown): TextsArg | null {
 let blankDiffs = 0;
 
 /** Open Blank Diff Window: two empty sides to type or paste into; the editor's selection fills the left one. */
-export function blankDiffData(selection: string | null): DiffData {
+function blankDiffData(selection: string | null): DiffData {
   return {
     // A path of its own, so each blank diff gets a new tab.
     path: `blank-diff:${++blankDiffs}`,

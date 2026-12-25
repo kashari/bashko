@@ -10,7 +10,7 @@ import type { RootFolder } from "@/platform/languageSettings";
 import { useProject } from "@/platform/project";
 import { attachedProjectOf, currentRoots, projectRelative } from "@/platform/projectRoots";
 
-export interface PackageSegment {
+interface PackageSegment {
   /** The package named up to the segment: `java` on the first one of `java.util.List`. */
   name: string;
   /** The whole package of the line: `java.util`. */
@@ -22,13 +22,13 @@ export interface PackageSegment {
  * `a.b.*`, ends the package too): the first capitalised one, else the last when `lastIsType`
  * (an import, a class name), else none (-1).
  */
-export function firstTypeSegment(segments: readonly string[], lastIsType: boolean): number {
+function firstTypeSegment(segments: readonly string[], lastIsType: boolean): number {
   const type = segments.findIndex((part) => !part || /^[A-Z]/.test(part));
   return type >= 0 ? type : lastIsType ? segments.length - 1 : -1;
 }
 
 /** The package segment at `col` of a `package` / `import` line; null on a type. */
-export function packageSegmentAt(line: string, col: number): PackageSegment | null {
+function packageSegmentAt(line: string, col: number): PackageSegment | null {
   const m = /^\s*(package|import)(\s+static)?\s+([\w.]+)/.exec(line);
   if (!m) return null;
   const name = m[3]!;
@@ -47,7 +47,7 @@ export function packageSegmentAt(line: string, col: number): PackageSegment | nu
 }
 
 /** Source roots to look for a package in: the file's own (from its `package` line), then main ↔ test. */
-export function packageRoots(path: string, text: string): string[] {
+function packageRoots(path: string, text: string): string[] {
   const dir = path.slice(0, path.lastIndexOf("/"));
   const own = /^\s*package\s+([\w.]+)\s*;/m.exec(text)?.[1];
   const rel = own?.replace(/\./g, "/");
@@ -65,7 +65,7 @@ export function packageRoots(path: string, text: string): string[] {
  * The roots of `kinds` (by default source and test) of every module of the project, or of
  * `roots` relative to `base` (an attached project's own), as absolute paths.
  */
-export function projectSourceRoots(
+function projectSourceRoots(
   kinds: readonly RootKind[] = ["source", "test"],
   base: string | null = useProject.getState().project?.root ?? null,
   roots: readonly RootFolder[] = currentRoots(),

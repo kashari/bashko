@@ -1,7 +1,7 @@
 /** Ports IntelliJ's `GitRefNameValidator.cleanUpBranchNameOnTyping` (git4idea). */
 
 /** IntelliJ's advanced setting `git.branch.cleanup.symbol` (default `-`). */
-export const BRANCH_CLEANUP_SYMBOL = "-";
+const BRANCH_CLEANUP_SYMBOL = "-";
 
 // Characters and sequences git forbids that cannot be repaired by substitution are dropped.
 const DROP = /^\.|^-|^\/|[~:^?*"[\\]+|(?:@\{)+|\/(?=\/)|(?:\.(?=\.))+|\.(?=\/)/g;

@@ -99,7 +99,7 @@ export function SearchTextField<H>({
 // ---------------------------------------------------------------------------
 // Quick Filters
 
-export interface QuickFilterMenuItem {
+interface QuickFilterMenuItem {
   id: string;
   title: string;
   selected: boolean;

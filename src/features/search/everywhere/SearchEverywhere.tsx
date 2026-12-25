@@ -1,5 +1,5 @@
 import { writeClipboardText } from "@/platform/clipboard";
-import { onSearchCategoriesChanged, onEndpointsChanged } from "@/workbench/contributions";
+import { onSearchCategoriesChanged } from "@/workbench/contributions";
 import { useFilePresentation } from "@/ui/filePresentation";
 import { useRowHeight } from "@/ui/density";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
@@ -225,7 +225,6 @@ function SearchEverywhereDialog() {
   useEffect(() => {
     if (custom && !tabs.some((t) => t.id === tab)) selectSearchEverywhereTab("all");
   }, [custom, tab, tabs]);
-  const [endpointVersion, setEndpointVersion] = useState(0);
   const [filesVersion, setFilesVersion] = useState(0);
   useEffect(
     () =>
@@ -245,14 +244,6 @@ function SearchEverywhereDialog() {
           })
         : undefined,
     [controller, includeNonProject],
-  );
-  useEffect(
-    () =>
-      onEndpointsChanged(() => {
-        controller.invalidateEndpoints();
-        setEndpointVersion((v) => v + 1);
-      }),
-    [controller],
   );
 
   useEffect(() => {
@@ -311,7 +302,6 @@ function SearchEverywhereDialog() {
     fileSet,
     filter,
     extra,
-    endpointVersion,
     filesVersion,
     tabs,
   ]);

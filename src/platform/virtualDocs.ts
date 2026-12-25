@@ -15,7 +15,7 @@ export function isVirtualUri(s: string | null | undefined): boolean {
 }
 
 /** Scheme of an unsaved new-file buffer (File › New File), keyed like a virtual document. */
-export const UNTITLED_SCHEME = "untitled:";
+const UNTITLED_SCHEME = "untitled:";
 
 export function isUntitledUri(s: string | null | undefined): boolean {
   return !!s && s.startsWith(UNTITLED_SCHEME);
@@ -57,13 +57,6 @@ export function bytecodeOf(uri: string): { classFile: string; binaryName: string
 /** The package of a Show Bytecode document's class, `""` in the default package. */
 export function bytecodePackage(binaryName: string): string {
   return binaryName.slice(0, Math.max(0, binaryName.lastIndexOf(".")));
-}
-
-/** Show Bytecode's document of a compiled class: `javap:<hex of its JSON>/<Class>.javap`. */
-export function bytecodeUri(module: string, classFile: string, binaryName: string): string {
-  const bytes = new TextEncoder().encode(JSON.stringify({ module, classFile, binaryName }));
-  const encoded = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `javap:${encoded}/${encodeURIComponent(binaryName.slice(binaryName.lastIndexOf(".") + 1))}.javap`;
 }
 
 /** Last path segment of a URI (without query / fragment), e.g. `SpringApplication.class`. */
@@ -303,7 +296,7 @@ export function parseKotlinTempLibraryPath(path: string): KotlinTempLibraryPath 
   return { stem: parsed[1]!, ext: parsed[2]!.toLowerCase() as KotlinTempLibraryPath["ext"] };
 }
 
-export interface JvmSourceHeader {
+interface JvmSourceHeader {
   /** Declared package name (`java.time`, `kotlin.collections`), or `""` for the default package. */
   pkg: string;
   /** Top-level declared type names and `@file:JvmName(...)` names found near the top of the file. */

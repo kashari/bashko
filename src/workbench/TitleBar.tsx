@@ -49,14 +49,6 @@ import { useProjectGradientAnchor } from "./projectGradient";
 import { useToolbarLabelWidth } from "./toolbarLabelWidth";
 import { useGitEnabled } from "@/platform/gitEnabled";
 
-export function orderTitleItems(items: Iterable<TitleItemContribution>) {
-  const all = [...items];
-  return {
-    left: all.filter((i) => i.align === "left").sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id)),
-    right: all.filter((i) => i.align === "right").sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id)),
-  };
-}
-
 export function TitleItem({ item }: { item: TitleItemContribution }) {
   const C = item.component;
   return (
@@ -469,4 +461,12 @@ export function TitleBar({
       {header}
     </>
   );
+}
+
+export function orderTitleItems(items: Iterable<TitleItemContribution>) {
+  const all = [...items];
+  return {
+    left: all.filter((i) => i.align === "left").sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id)),
+    right: all.filter((i) => i.align === "right").sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id)),
+  };
 }

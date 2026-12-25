@@ -6,7 +6,7 @@ const PATH_CHAR_RE = /[\p{L}\p{N}\p{M}._/-]/u;
 /** A fragment this long is prose, not a path being typed: no list. */
 const MAX_QUERY_LENGTH = 200;
 
-export interface FilePathQuery {
+interface FilePathQuery {
   /** Start of the path fragment before the caret, where the completion is inserted. */
   replaceFrom: number;
   /** The caret (end of the fragment). */
@@ -15,7 +15,7 @@ export interface FilePathQuery {
   query: string;
 }
 
-export interface FilePathSuggestion {
+interface FilePathSuggestion {
   /** The repository-relative path inserted on accept. */
   path: string;
   /** Indices of the matched characters, for highlighting. */

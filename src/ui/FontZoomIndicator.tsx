@@ -3,7 +3,7 @@ import { useTx } from "@/platform/i18n";
 import { IconButton } from "./Button";
 import styles from "./FontZoomIndicator.module.css";
 
-export interface FontZoomIndicatorProps {
+interface FontZoomIndicatorProps {
   /** Accessible name of the indicator group, e.g. "Editor font size". */
   label: string;
   /** Current font size in px, as the user sees it. */

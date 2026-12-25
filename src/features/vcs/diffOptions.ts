@@ -17,7 +17,7 @@ export type HighlightPolicy = "lines" | "words" | "split" | "characters" | "none
  * How the image diff compares revisions: side by side, a swipe divider over both,
  * the after revision faded over the before one, or the two plus a changed-pixels pane.
  */
-export type ImageDiffMode = "sideBySide" | "swipe" | "onion" | "difference";
+type ImageDiffMode = "sideBySide" | "swipe" | "onion" | "difference";
 
 export interface DiffViewOptions {
   mode: DiffMode;

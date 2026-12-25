@@ -16,7 +16,7 @@ import { isQuickListActionId, quickListActionId, validateQuickLists } from "../q
 
 export type Scope = "global" | "project";
 
-export interface StagedChange {
+interface StagedChange {
   scope: Scope;
   key: string;
   /** Literal map segments; dots inside plugin IDs and keys are data. */
@@ -32,14 +32,7 @@ interface ExternalChange {
   apply(): Promise<unknown>;
 }
 
-export type ProjectStructureSection =
-  | "project"
-  | "modules"
-  | "dependencies"
-  | "libraries"
-  | "facets"
-  | "artifacts"
-  | "sdks";
+type ProjectStructureSection = "project" | "modules" | "dependencies" | "libraries" | "facets" | "artifacts" | "sdks";
 
 const PROJECT_STRUCTURE_SECTIONS: readonly ProjectStructureSection[] = [
   "project",
@@ -57,7 +50,7 @@ function parseProjectStructureSection(raw?: string): ProjectStructureSection {
   return PROJECT_STRUCTURE_SECTIONS.includes(clean) ? clean : "project";
 }
 
-export interface SettingsDialogState {
+interface SettingsDialogState {
   open: boolean;
   projectStructureOpen: boolean;
   projectStructureSection: ProjectStructureSection;
@@ -175,7 +168,7 @@ export function openSettings(pageId?: string, opts: { newProjects?: boolean; glo
   if (!opts.globalBase) void loadGlobalBase();
 }
 
-export function openProjectStructure(section?: string, module: string | null = null) {
+function openProjectStructure(section?: string, module: string | null = null) {
   if (useSettingsDialog.getState().projectStructureOpen) {
     if (section) {
       useSettingsDialog.setState({
@@ -221,24 +214,6 @@ export function openModuleSettings(path?: string) {
     else if (p.startsWith(`${r}/`)) rel = p.slice(r.length + 1);
   }
   openProjectStructure("modules", rel);
-}
-
-export function closeProjectStructure() {
-  useSettingsDialog.setState({
-    projectStructureOpen: false,
-    projectStructureQuery: "",
-    projectStructureModule: null,
-    staged: {},
-    stagedSecrets: {},
-    stagedExternal: {},
-    externalApplied: {},
-    error: null,
-    saving: false,
-  });
-}
-
-export function selectProjectStructureSection(section: ProjectStructureSection) {
-  useSettingsDialog.setState({ projectStructureSection: section });
 }
 
 /** With a project open the effective settings include its values; the Global scope shows the global layer. */
@@ -428,20 +403,6 @@ export function stagedValue(s: Bases & Pick<SettingsDialogState, "staged">, scop
 }
 
 /**
- * The value staged for `key` in `scope` by this dialog, when an edit actually covers it;
- * `null` when the edit removes it, `undefined` when nothing is staged, so callers never see
- * the effective fallback `stagedValue` would give them.
- */
-export function stagedOnly(s: Bases & Pick<SettingsDialogState, "staged">, scope: Scope, key: string): unknown {
-  for (const c of mergedChanges(s)) {
-    if (c.scope !== scope) continue;
-    if (c.key === key) return c.value;
-    if (isInside(c.key, key)) return getAt(c.value, key.slice(c.key.length + 1)) ?? undefined;
-  }
-  return undefined;
-}
-
-/**
  * Stages `value` for `key`; `null` removes the key on Apply. An edit inside an
  * entry staged as a whole (a map entry just added) goes into that entry; a new
  * value for `key` drops the edits staged inside it.
@@ -463,16 +424,6 @@ export function stage(page: string, scope: Scope, key: string, value: unknown) {
     if (deepEqual(next ?? undefined, getAt(baseFor(s, scope), key))) delete staged[id];
     else staged[id] = { scope, key, value: next, page };
     return { staged, error: null };
-  });
-}
-
-/** An empty field leaves the stored credential unchanged. */
-export function stageSshSecret(id: string, value: string) {
-  useSettingsDialog.setState((s) => {
-    const stagedSecrets = { ...s.stagedSecrets };
-    if (value) stagedSecrets[id] = value;
-    else delete stagedSecrets[id];
-    return { stagedSecrets, error: null };
   });
 }
 
@@ -522,7 +473,7 @@ const defaultDeps = (): PersistDeps => ({
   backend: isTauri(),
 });
 
-export interface PersistResult {
+interface PersistResult {
   /** Stage ids (`scope|key`) that were written. */
   written: string[];
   error: string | null;
@@ -692,4 +643,18 @@ export async function applySettings(deps: PersistDeps = defaultDeps()): Promise<
   }
   useSettingsDialog.setState({ saving: false, error });
   return error === null;
+}
+
+/**
+ * The value staged for `key` in `scope` by this dialog, when an edit actually covers it;
+ * `null` when the edit removes it, `undefined` when nothing is staged, so callers never see
+ * the effective fallback `stagedValue` would give them.
+ */
+export function stagedOnly(s: Bases & Pick<SettingsDialogState, "staged">, scope: Scope, key: string): unknown {
+  for (const c of mergedChanges(s)) {
+    if (c.scope !== scope) continue;
+    if (c.key === key) return c.value;
+    if (isInside(c.key, key)) return getAt(c.value, key.slice(c.key.length + 1)) ?? undefined;
+  }
+  return undefined;
 }

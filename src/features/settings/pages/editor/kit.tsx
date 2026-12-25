@@ -59,7 +59,7 @@ export interface EditorSection {
   items: Item[];
 }
 
-export interface EditorPageDef {
+interface EditorPageDef {
   id: string;
   title: string;
   order: number;
@@ -291,7 +291,7 @@ function TextItem({ item }: { item: Extract<Item, { t: "text" }> }) {
   );
 }
 
-export function ItemView({ item }: { item: Item }) {
+function ItemView({ item }: { item: Item }) {
   switch (item.t) {
     case "check":
       return <CheckItem item={item} />;
@@ -337,7 +337,7 @@ export function EditorSections({ sections, alignFields }: Pick<EditorPageDef, "s
 }
 
 /** Search texts of an item tree (labels, option labels, custom keywords). */
-export function itemLabels(items: readonly Item[]): string[] {
+function itemLabels(items: readonly Item[]): string[] {
   const out: string[] = [];
   for (const it of items) {
     if (it.t === "grid") out.push(...it.columns.flatMap((c) => itemLabels(c)));

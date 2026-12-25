@@ -63,13 +63,13 @@ interface CommonProps<T> {
   "aria-label": string;
 }
 
-export interface SingleChooserProps<T> extends CommonProps<T> {
+interface SingleChooserProps<T> extends CommonProps<T> {
   mode: "single";
   onChoose: (item: T) => void;
   onClose: () => void;
 }
 
-export interface MultiChooserProps<T> extends CommonProps<T> {
+interface MultiChooserProps<T> extends CommonProps<T> {
   mode: "multi";
   /** Chosen when the popup opens; listed first. */
   chosen: readonly T[];
@@ -77,7 +77,7 @@ export interface MultiChooserProps<T> extends CommonProps<T> {
   onClose: (chosen: T[]) => void;
 }
 
-export type ChooserPopupProps<T> = SingleChooserProps<T> | MultiChooserProps<T>;
+type ChooserPopupProps<T> = SingleChooserProps<T> | MultiChooserProps<T>;
 
 const ROW_HEIGHT = 28;
 

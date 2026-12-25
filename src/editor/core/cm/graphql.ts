@@ -19,7 +19,7 @@ interface Frame {
   types?: boolean;
 }
 
-export interface GraphQLState {
+interface GraphQLState {
   stack: Frame[];
   /** The top-level definition being read: `type`, `enum`, `union`, `directive`, `schema` or an operation. */
   definition: string | null;

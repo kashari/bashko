@@ -94,7 +94,7 @@ export function unstagingPaths(files: readonly FileStatus[]): string[] {
 
 export type StagingDropSide = "staged" | "unstaged";
 
-export interface StagingDropPlan {
+interface StagingDropPlan {
   side: StagingDropSide;
   /** Number of distinct files affected (for the operation title). */
   count: number;

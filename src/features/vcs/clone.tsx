@@ -11,7 +11,6 @@ import { logError } from "@/platform/errorLog";
 import { tx } from "@/platform/i18n";
 import { call, callDesktop, commands, isCancelled, isTauri, nextRequestId, onIdeEvent } from "@/platform/ipc";
 import { ipcPath, isAbsolutePath } from "@/platform/paths";
-import { openProject, useProject } from "@/platform/project";
 import { useRemote } from "@/platform/remote";
 import { commandSession } from "@/platform/hostCommands";
 import {
@@ -61,16 +60,6 @@ export function cloneDirName(url: string): string {
       .filter(Boolean)
       .pop() ?? "";
   return name.replace(/[^\w.-]+/g, "-").replace(/^[.-]+/, "");
-}
-
-/** The directory a Subversion checkout of `url` gets: the project, not its `trunk`. */
-export function checkoutDirName(url: string): string {
-  const u = url
-    .trim()
-    .replace(/[?#].*$/, "")
-    .replace(/[/\\]+$/, "");
-  const project = u.replace(/\/(trunk|branches\/[^/]+|tags\/[^/]+)$/, "");
-  return cloneDirName(project);
 }
 
 /** Joins a parent directory and a child name with one separator. */
@@ -214,9 +203,7 @@ async function openCloned(dir: string, remote = useRemote.getState().session?.ta
   try {
     // A folder in a WSL distro's share is that distro's project: the remote host knows it by its Linux path.
     const wsl = remote ? await commands.wslResolve(dir).catch(() => null) : null;
-    // The phone has one window: the clone opens in it.
-    if (import.meta.env.VITE_OPENIDEA_PHONE) await openProject(dir);
-    else if (wsl) await openRemoteProject(wsl.target, wsl.path);
+    if (wsl) await openRemoteProject(wsl.target, wsl.path);
     else if (remote) await openRemoteProject(remote, dir);
     else await executeAction("file.openProjectPath", { path: dir, onFailed: failed });
   } catch (e) {
@@ -249,13 +236,7 @@ export function installCloneFinishedEvents(): () => void {
       actions: [
         {
           label: tx("Open"),
-          run: () => {
-            const { project, lightEdit } = useProject.getState();
-            // On a phone, as a recent project opens there.
-            if (import.meta.env.VITE_OPENIDEA_PHONE && (project || lightEdit))
-              void executeAction("file.openRecentProject", { path: dest, window: "new" });
-            else void openCloned(dest, remote);
-          },
+          run: () => void openCloned(dest, remote),
         },
       ],
     });

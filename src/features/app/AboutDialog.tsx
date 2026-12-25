@@ -11,7 +11,7 @@ import { useAppIcon } from "@/platform/appIcon";
 import { buildInfo, guessOs } from "./host";
 import styles from "./app.module.css";
 
-export const useAbout = create<{ open: boolean }>(() => ({ open: false }));
+const useAbout = create<{ open: boolean }>(() => ({ open: false }));
 
 export const showAbout = () => useAbout.setState({ open: true });
 

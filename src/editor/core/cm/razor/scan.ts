@@ -101,7 +101,7 @@ const isAsciiLetter = (c: string | undefined) => !!c && ((c >= "a" && c <= "z") 
 const isAsciiDigit = (c: string | undefined) => !!c && c >= "0" && c <= "9";
 const IDENT_START = /[\p{L}\p{Nl}_]/u;
 const IDENT_PART = /[\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}\p{Cf}]/u;
-export const isIdentStart = (c: string | undefined) =>
+const isIdentStart = (c: string | undefined) =>
   !!c && (isAsciiLetter(c) || c === "_" || (c > "\x7f" && IDENT_START.test(c)));
 const isIdentPart = (c: string | undefined) =>
   !!c && (isAsciiLetter(c) || isAsciiDigit(c) || c === "_" || (c > "\x7f" && IDENT_PART.test(c)));
@@ -871,46 +871,4 @@ class Scanner {
 /** The Razor layer of `text`. */
 export function scanRazor(text: string): RazorNode {
   return new Scanner(text).run();
-}
-
-export type RazorContext = "markup" | "code" | "comment";
-
-/**
- * What a caret at `pos` of `text` types into: markup, C#, or a Razor comment. Right after a
- * block, section or element in code, it is what is around it; right after `@Model.Na`, still code.
- */
-export function razorContextAt(text: string, pos: number): RazorContext {
-  return contextIn(scanRazor(text), text, pos, "markup");
-}
-
-function contextIn(node: RazorNode, text: string, pos: number, context: RazorContext): RazorContext {
-  // The child holding the character before the caret.
-  const child = node.children.find((c) => c.from < pos && pos <= c.to);
-  if (!child) return context;
-  switch (child.name) {
-    case "Text":
-      return "markup";
-    case "CSharp":
-    case "DirectiveName":
-    case "DirectiveValue":
-      return "code";
-    case "RazorComment":
-      return pos === child.to && text.startsWith("*@", pos - 2) && pos - child.from >= 4 ? context : "comment";
-    case "Markup":
-      return pos === child.to && child.closed ? context : contextIn(child, text, pos, "markup");
-    case "Expression":
-      return contextIn(child, text, pos, "code");
-    case "CodeBlock":
-    case "Statement":
-    case "Directive": {
-      // Past a closed block the caret is back in what holds it; past `@model Foo`, still typing it.
-      const last = child.children[child.children.length - 1];
-      const closed = !!last && (last.name === "}" || last.name === "Block") && last.to === child.to;
-      return pos === child.to && closed ? context : contextIn(child, text, pos, "code");
-    }
-    case "Block":
-      return contextIn(child, text, pos, "code");
-    default:
-      return context;
-  }
 }

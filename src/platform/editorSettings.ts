@@ -27,10 +27,10 @@ export interface CustomColorScheme {
 export type CustomColorSchemes = Record<string, CustomColorScheme>;
 
 /** Python docstring markup formats (PyCharm's Python Integrated Tools › Docstring format). */
-export const DOCSTRING_FORMATS = ["plain", "rest", "epytext", "google", "numpy"] as const;
-export type DocstringFormat = (typeof DOCSTRING_FORMATS)[number];
+const DOCSTRING_FORMATS = ["plain", "rest", "epytext", "google", "numpy"] as const;
+type DocstringFormat = (typeof DOCSTRING_FORMATS)[number];
 
-export interface SqlWrapping {
+interface SqlWrapping {
   keepExistingLineBreaks: boolean;
   wrapColumns: boolean;
   wrapValues: boolean;
@@ -73,33 +73,7 @@ export interface LanguageCodeStyle extends Partial<SqlWrapping> {
 }
 
 /** IDEA's SQL word case: To upper / To lower / Do not change. */
-export type SqlWordCase = "upper" | "lower" | "keep";
-
-export interface SqlCaseStyle {
-  keywords: SqlWordCase;
-  identifiers: SqlWordCase;
-}
-
-/** Older schemes keep compact INSERT lists and inherit the editor margin. */
-export function sqlStyleOf(own: LanguageCodeStyle | undefined, margin: number) {
-  const pick = (v: unknown, def: SqlWordCase): SqlWordCase =>
-    v === "upper" || v === "lower" || v === "keep" ? v : def;
-  const validMargin = (n: number | undefined): n is number =>
-    n !== undefined && Number.isInteger(n) && n >= 1 && n <= 999;
-  return {
-    keywords: pick(own?.keywordCase, "upper"),
-    identifiers: pick(own?.identifierCase, "keep"),
-    hardWrapAt: validMargin(own?.hardWrapAt)
-      ? own.hardWrapAt
-      : validMargin(margin)
-        ? margin
-        : EDITOR_EXTRA_DEFAULTS.codeStyle.hardWrapAt,
-    keepExistingLineBreaks: own?.keepExistingLineBreaks === true,
-    wrapColumns: own?.wrapColumns === true,
-    wrapValues: own?.wrapValues === true,
-    alignColumns: own?.alignColumns !== false,
-  };
-}
+type SqlWordCase = "upper" | "lower" | "keep";
 
 /**
  * IDEA's per-language Comment Code defaults: line comments at the first column
@@ -112,7 +86,7 @@ const LINE_COMMENT_DEFAULTS: Record<string, { atFirstColumn: boolean; addSpace: 
   rust: { atFirstColumn: false, addSpace: true },
 };
 
-export function lineCommentDefaults(language: string | undefined): { atFirstColumn: boolean; addSpace: boolean } {
+function lineCommentDefaults(language: string | undefined): { atFirstColumn: boolean; addSpace: boolean } {
   return (language && LINE_COMMENT_DEFAULTS[language]) || { atFirstColumn: true, addSpace: false };
 }
 
@@ -324,7 +298,7 @@ export const EDITOR_EXTRA_DEFAULTS = {
 export type EditorExtras = typeof EDITOR_EXTRA_DEFAULTS;
 
 /** Gutter icon groups that stay off until turned on, as IDEA's Lambda option. */
-export const OPT_IN_GUTTER_ICON_GROUPS: readonly string[] = ["lambda"];
+const OPT_IN_GUTTER_ICON_GROUPS: readonly string[] = ["lambda"];
 
 /** Whether a group is on in Settings › Gutter Icons, the master switch aside: an opt-in group is off unless enabled. */
 export function gutterIconGroupOn(
@@ -347,7 +321,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Coerces `raw` to the shape of `def`; `{}` defaults are free-form maps kept as given. */
-export function coerceLike<T>(raw: unknown, def: T): T {
+function coerceLike<T>(raw: unknown, def: T): T {
   if (Array.isArray(def)) {
     if (!Array.isArray(raw)) return [...def] as T;
     const sample = def[0];
@@ -448,7 +422,7 @@ export function isPowerSaveMode(settings: unknown = useProject.getState().settin
 }
 
 /** Power Save Mode turns off the editor's automatic popups and background highlighting. */
-export function powerSaveExtras(p: EditorExtras): EditorExtras {
+function powerSaveExtras(p: EditorExtras): EditorExtras {
   return {
     ...p,
     completion: { ...p.completion, autoPopup: false, parameterInfo: false, showDocumentation: false },

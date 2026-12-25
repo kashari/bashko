@@ -45,12 +45,12 @@ export function openSvnRepositoryBrowser(initialUrl?: string, initialRevision?: 
   ));
 }
 
-export interface PickedSvnTarget {
+interface PickedSvnTarget {
   url: string;
   revision: string | null;
 }
 
-export function pickSvnRemoteTarget(initialUrl?: string, initialRevision?: string): Promise<PickedSvnTarget | null> {
+function pickSvnRemoteTarget(initialUrl?: string, initialRevision?: string): Promise<PickedSvnTarget | null> {
   return new Promise((resolve) => {
     let settled = false;
     const finish = (value: PickedSvnTarget | null, close: () => void) => {
@@ -70,10 +70,6 @@ export function pickSvnRemoteTarget(initialUrl?: string, initialRevision?: strin
   });
 }
 
-export async function pickSvnRemoteUrl(initialUrl?: string): Promise<string | null> {
-  return (await pickSvnRemoteTarget(initialUrl))?.url ?? null;
-}
-
 export function openSvnExportDialog(initialSource?: string, initialRevision?: string) {
   openDialog((close) => (
     <SvnExportDialog initialSource={initialSource} initialRevision={initialRevision} onClose={close} />
@@ -82,7 +78,7 @@ export function openSvnExportDialog(initialSource?: string, initialRevision?: st
 
 type DetailTab = "history" | "preview";
 
-export function SvnRepositoryBrowserDialog({
+function SvnRepositoryBrowserDialog({
   initialUrl,
   initialRevision = "",
   onPick,
@@ -404,7 +400,7 @@ export function SvnRepositoryBrowserDialog({
   );
 }
 
-export function SvnExportDialog({
+function SvnExportDialog({
   initialSource = "",
   initialRevision = "",
   onClose,

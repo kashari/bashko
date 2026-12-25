@@ -60,7 +60,7 @@ export type ActionInfo = Pick<
  * belongs. A React body and the buttons that run in the showing window cannot
  * cross, so a notification with a rich body is not forwarded at all.
  */
-export interface ForwardedNotification {
+interface ForwardedNotification {
   level: NotificationLevel;
   title: string;
   body?: string;

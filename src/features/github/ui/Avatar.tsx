@@ -45,7 +45,7 @@ function fallbackColor(key: string): string {
   return `var(--gh-avatar-${Math.abs(h) % FALLBACK_COLORS})`;
 }
 
-export interface AvatarProps {
+interface AvatarProps {
   /** Image URL (`avatarUrl` / `teamAvatarUrl`); none shows the initial. */
   url: string | null | undefined;
   /** Login or name: the fallback initial and the default tooltip. */
@@ -86,7 +86,7 @@ export function Avatar({ url, name, size = AVATAR_SIZE.BASE, ring, title, classN
   );
 }
 
-export interface AvatarStackItem {
+interface AvatarStackItem {
   key: string;
   url: string | null | undefined;
   name: string;

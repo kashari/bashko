@@ -35,7 +35,7 @@ export interface SemanticToken {
 }
 
 /** Documentation of a language construct that has no source declaration. */
-export interface ConstructDoc {
+interface ConstructDoc {
   from: number;
   to: number;
   markdown: string;

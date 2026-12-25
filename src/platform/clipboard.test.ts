@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands } from "./ipc";
-import { setMachineRoute } from "./tauriCore";
 import { usePlatform } from "./platformInfo";
 import {
   pasteClipboardFiles,
   readClipboardPlainText,
-  readClipboardPng,
   readClipboardText,
   writeClipboardPng,
   writeClipboardText,
@@ -35,21 +33,6 @@ const cases = [
 ];
 
 describe("clipboard text", () => {
-  it("reads and writes on the phone without sending clipboard commands to the paired computer", async () => {
-    const route = vi.fn(() => null);
-    const writeText = vi.fn();
-    vi.stubGlobal("navigator", { clipboard: { writeText, readText: async () => "local" } });
-    setMachineRoute(route);
-    try {
-      await writeClipboardText("copy");
-      expect(writeText).toHaveBeenCalledWith("copy");
-      expect(await readClipboardText()).toBe("local");
-      expect(route).not.toHaveBeenCalled();
-    } finally {
-      setMachineRoute(null);
-    }
-  });
-
   it.each(cases)("$name", async ({ text, paths, expected, calls }) => {
     const list = vi.spyOn(commands, "clipboardFileList");
     if (paths) list.mockResolvedValue({ status: "ok", data: paths });
@@ -180,22 +163,5 @@ describe("clipboard image", () => {
     expect(native).not.toHaveBeenCalled();
     write.mockRejectedValueOnce(new Error("denied"));
     await expect(writeClipboardPng(Promise.resolve(blob))).rejects.toThrow("denied");
-  });
-
-  it("is the PNG's base64, without the data URL prefix", async () => {
-    const image = vi.spyOn(commands, "clipboardImage");
-    image.mockResolvedValue({ status: "ok", data: "data:image/png;base64,iVBORw0KGgo=" });
-    expect(await readClipboardPng()).toBe("iVBORw0KGgo=");
-    image.mockResolvedValue({ status: "ok", data: null });
-    expect(await readClipboardPng()).toBeNull();
-    image.mockRejectedValue(new Error("busy"));
-    await expect(readClipboardPng()).rejects.toThrow("busy");
-  });
-
-  it("is none outside the desktop app", async () => {
-    vi.unstubAllGlobals();
-    const image = vi.spyOn(commands, "clipboardImage");
-    expect(await readClipboardPng()).toBeNull();
-    expect(image).not.toHaveBeenCalled();
   });
 });

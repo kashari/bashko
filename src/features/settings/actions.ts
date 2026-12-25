@@ -10,7 +10,7 @@ import { nativeToAsciiAction } from "./nativeToAscii";
 /** Java's page first: JDK, Maven and the language server are what new projects most often need. */
 export const NEW_PROJECTS_PAGE = "languages.java";
 
-export async function copySettingsPath(pageId?: string): Promise<boolean> {
+async function copySettingsPath(pageId?: string): Promise<boolean> {
   const state = useSettingsDialog.getState();
   if (!state.open) return false;
   const tree = buildPageTree(useSettingsPages.getState().pages.values());

@@ -40,8 +40,8 @@ import {
 // ---------------------------------------------------------------------------
 // Console (Git tool window → Console tab)
 
-export type ConsoleKind = "cmd" | "out" | "err" | "info";
-export interface ConsoleLine {
+type ConsoleKind = "cmd" | "out" | "err" | "info";
+interface ConsoleLine {
   id: number;
   time: number;
   kind: ConsoleKind;
@@ -111,7 +111,7 @@ export function stoppedText(name: string, completed: readonly string[]): string 
 // ---------------------------------------------------------------------------
 // Local operations
 
-export interface OpOptions<T> {
+interface OpOptions<T> {
   /** Success balloon text. */
   success?: string | ((value: T) => string);
   /** Refresh status afterwards (default true). */
@@ -882,7 +882,7 @@ async function openUpdateInfo(updated: readonly UpdatedRange[]) {
 }
 
 /** What an update of a working copy of another system (`svn update`) changed. */
-export interface WorkingCopyUpdate {
+interface WorkingCopyUpdate {
   root: string;
   files: { path: string; action: string; repoPath?: string | null; fromRevision?: string | null }[];
   from: string | null;

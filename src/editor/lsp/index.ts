@@ -43,12 +43,12 @@ export function lspExtensions(ctx: EditorDocContext): Extension[] {
  * reviewing. Panes without a document (revisions) get
  * nothing from the semantic extension (`docOf` is null).
  */
-export function diffLspExtensions(ctx: EditorDocContext): Extension[] {
+function diffLspExtensions(ctx: EditorDocContext): Extension[] {
   return [lspDoc.of(ctx), lspTheme, hintExtension(), hoverExtension(), navigationExtension(), semanticExtension(ctx)];
 }
 
 /** A pane showing a past revision: ⌘/Ctrl-click and the navigation actions continue in the working copy. */
-export function revisionLspExtensions(target: WorkingCopyResolver): Extension[] {
+function revisionLspExtensions(target: WorkingCopyResolver): Extension[] {
   return [workingCopyTarget.of(target), workingCopyNavigation()];
 }
 

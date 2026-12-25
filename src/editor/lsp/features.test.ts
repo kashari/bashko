@@ -6,10 +6,8 @@ import { Text } from "@codemirror/state";
 import type { CodeAction } from "@/bindings";
 import { RAINBOW_COLORS, rainbowIndex, semanticRanges } from "./semantic";
 import { lineErrorsAwayFromCaret, sortCodeActions } from "./intentions";
-import { splitSignature } from "./signature";
 import { dedupeLocations, usagesStatusText } from "./navigation";
 import { declarationSummary } from "./markdown";
-import { linkedSpans } from "./rename";
 import { definitionSpan } from "./hover";
 
 describe("semanticRanges", () => {
@@ -197,27 +195,6 @@ describe("sortCodeActions", () => {
   });
 });
 
-describe("splitSignature", () => {
-  it("splits around the active parameter", () => {
-    const label = "fn create(req: Request, user: Long) -> Order";
-    expect(
-      splitSignature(
-        label,
-        [
-          [10, 22],
-          [24, 34],
-        ],
-        1,
-      ),
-    ).toEqual({
-      before: "fn create(req: Request, ",
-      param: "user: Long",
-      after: ") -> Order",
-    });
-    expect(splitSignature(label, [], 0).param).toBe("");
-  });
-});
-
 describe("dedupeLocations", () => {
   it("drops duplicate targets", () => {
     const loc = (path: string, line: number) => ({ path, range: { start: { line, col: 0 }, end: { line, col: 1 } } });
@@ -260,22 +237,6 @@ describe("declarationSummary", () => {
   it("falls back to the first paragraph", () => {
     expect(declarationSummary({ kind: "plaintext", value: "fn main()\n\nmore" })).toEqual({ text: "fn main()" });
     expect(declarationSummary({ kind: "markdown", value: "  " })).toBeNull();
-  });
-});
-
-describe("linkedSpans", () => {
-  it("keeps other same-name occurrences, sorted and without the primary or overlaps", () => {
-    const spans = [
-      { from: 20, to: 23 },
-      { from: 4, to: 7 },
-      { from: 10, to: 13 },
-      { from: 11, to: 14 },
-      { from: 30, to: 35 },
-    ];
-    expect(linkedSpans(spans, { from: 4, to: 7 }, (s) => s.to - s.from === 3)).toEqual([
-      { from: 10, to: 13 },
-      { from: 20, to: 23 },
-    ]);
   });
 });
 

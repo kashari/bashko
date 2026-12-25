@@ -8,8 +8,8 @@ import type { GHRepositoryCoordinates } from "../api/types";
 import type { PrSearchSort } from "../data/model";
 import { sortText, type ChipOption } from "../list/model";
 
-export type IssueSearchState = "OPEN" | "CLOSED";
-export type IssueSearchSort = PrSearchSort;
+type IssueSearchState = "OPEN" | "CLOSED";
+type IssueSearchSort = PrSearchSort;
 
 /** The issue list filter: free text (or `#number`) plus chips. Unset = absent. */
 export interface IssueSearchValue {
@@ -39,9 +39,9 @@ const ISSUE_SORT_TERMS: Record<IssueSearchSort, string> = {
   LEAST_RECENTLY_UPDATED: "sort:updated-asc",
 };
 
-export type IssueQuickFilterId = "OPEN" | "YOURS" | "ASSIGNED";
+type IssueQuickFilterId = "OPEN" | "YOURS" | "ASSIGNED";
 
-export interface IssueQuickFilter {
+interface IssueQuickFilter {
   id: IssueQuickFilterId;
   title: string;
   filter: IssueSearchValue;
@@ -102,7 +102,7 @@ export function withIssueQuery(v: IssueSearchValue, text: string): IssueSearchVa
 /** Whether `text` is an exact `#number` issue lookup (e.g. `#42`). */
 export const isExactIssueNumberQuery = (text: string | undefined): boolean => /^#\d+$/.test((text ?? "").trim());
 
-export function issueSearchTerms(v: IssueSearchValue): string | null {
+function issueSearchTerms(v: IssueSearchValue): string | null {
   const terms: string[] = [];
   const text = v.searchQuery?.trim();
   if (text) terms.push(`(${text})`);

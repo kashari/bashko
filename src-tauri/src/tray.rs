@@ -7,30 +7,15 @@ use tauri::{AppHandle, Manager};
 
 const TRAY_ID: &str = "openidea";
 
-/// A `tray.*` catalog label for `locale`, falling back to the English text the key carries.
-/// The tray can appear before any webview exists, so the catalog files are compiled in (the
-/// native menu reads the same files) and the locale comes from the appearance settings.
-fn tray_label(locale: &str, key: &str) -> String {
-    let catalogs: &[(&str, &str)] = &[
-        ("en", include_str!("../../src/platform/locales/en.json")),
-        ("zh", include_str!("../../src/platform/locales/zh.json")),
-    ];
-    for (lang, catalog) in catalogs {
-        if !locale.starts_with(lang) {
-            continue;
-        }
-        if let Ok(map) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(catalog)
-            && let Some(label) = map.get(key).and_then(|v| v.as_str())
-        {
-            return label.to_owned();
-        }
-    }
-    // Other locales keep the English text until a translator adds the key, so an unknown
-    // locale never shows a raw key.
-    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(catalogs[0].1)
-        .ok()
-        .and_then(|en| en.get(key).and_then(|v| v.as_str()).map(str::to_owned))
-        .unwrap_or_else(|| key.to_owned())
+/// A `tray.*` label. The tray can appear before any webview exists, so the interface's text file is
+/// compiled in (the native menu reads the same file). Unknown keys show as written.
+fn tray_label(key: &str) -> String {
+    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(include_str!(
+        "../../src/platform/locales/en.json"
+    ))
+    .ok()
+    .and_then(|en| en.get(key).and_then(|v| v.as_str()).map(str::to_owned))
+    .unwrap_or_else(|| key.to_owned())
 }
 
 /// Shows the tray icon while the app runs on without project windows (`keep_alive`), hides
@@ -73,12 +58,8 @@ pub fn refresh_icon(app: &AppHandle) {
 }
 
 fn build(app: &AppHandle) -> tauri::Result<()> {
-    let locale = app
-        .try_state::<crate::state::AppState>()
-        .map(|state| state.host.global_settings.effective().appearance.locale.clone())
-        .unwrap_or_default();
-    let open = MenuItem::with_id(app, "tray-open", tray_label(&locale, "tray.open"), true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "tray-quit", tray_label(&locale, "tray.quit"), true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "tray-open", tray_label("tray.open"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", tray_label("tray.quit"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
     let mut builder =
         TrayIconBuilder::with_id(TRAY_ID).menu(&menu).on_menu_event(|app, event| match event.id().as_ref() {

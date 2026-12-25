@@ -8,7 +8,7 @@ import { call, commands } from "@/platform/ipc";
 import { normalizeSvnUrl } from "./svnUrls";
 
 /** Where the Browse Subversion Repository dialog of earlier versions kept its locations. */
-export const LEGACY_LOCATIONS_KEY = "openidea.svn.repoUrls";
+const LEGACY_LOCATIONS_KEY = "openidea.svn.repoUrls";
 /** IntelliJ's `LimitedStringsList` of typed URLs. */
 const MAX_TYPED_URLS = 20;
 
@@ -76,12 +76,6 @@ export function loadSvnLocations(): Promise<void> {
     useSvnLocations.setState({ urls, typed, loaded: true });
   })();
   return loading;
-}
-
-/** Tests: forget what was read. */
-export function resetSvnLocationsForTests() {
-  loading = null;
-  useSvnLocations.setState({ urls: [], typed: [], loaded: false });
 }
 
 async function update(urls: string[], typedUrl?: string) {

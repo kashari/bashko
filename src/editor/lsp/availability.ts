@@ -12,7 +12,7 @@ import type { LspRefreshKind } from "@/bindings";
 const DEFAULT_BACKOFF_MS = 15_000;
 const all = new Set<Map<number, number>>();
 
-export interface FeatureBackoff {
+interface FeatureBackoff {
   /** Stop asking about `doc` for a while. */
   mark(doc: number): void;
   /** Allow `doc` to ask again right away. */
@@ -118,23 +118,6 @@ function trackSpells() {
       readyAfterStart.delete(e.server);
     }
   });
-}
-
-/**
- * Whether any language server is mid-spell (starting or busy): answers given
- * meanwhile may be partial, so background features keep what they show until
- * it settles instead of replacing it with an empty or incomplete answer.
- */
-export function anyServerBusy(): boolean {
-  trackSpells();
-  return spells.size > 0;
-}
-
-/** Whether one of the servers named `names` is mid-spell (starting or busy), like {@link anyServerBusy} for them only. */
-export function serverBusy(names: readonly string[]): boolean {
-  trackSpells();
-  for (const server of spells.keys()) if (names.includes(serverNames.get(server) ?? "")) return true;
-  return false;
 }
 
 /**

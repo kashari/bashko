@@ -78,7 +78,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   );
 });
 
-export interface SearchToggle {
+interface SearchToggle {
   id: string;
   icon: IconName | (string & {});
   title: string;
@@ -87,7 +87,7 @@ export interface SearchToggle {
   onToggle: (pressed: boolean) => void;
 }
 
-export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "size"> {
+interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "size"> {
   value: string;
   onChange: (value: string) => void;
   leadingIcon?: IconName | (string & {}) | null;

@@ -33,21 +33,6 @@ export interface IdeNotification {
   logged: boolean;
 }
 
-/** Notification groups shown in Settings › Appearance & Behavior › Notifications. */
-export const NOTIFICATION_GROUPS: ReadonlyArray<{ id: string; title: string }> = [
-  { id: "system", title: "System Messages" },
-  { id: "lsp", title: "Language Servers" },
-  { id: "vcs", title: "Version Control" },
-  { id: "run", title: "Run and Debug" },
-  { id: "tools", title: "External Tools" },
-  { id: "search", title: "Find in Files" },
-  { id: "plugins", title: "Plugins" },
-  { id: "terminal", title: "Terminal" },
-  { id: "updates", title: "IDE Updates" },
-  { id: "distractionFree", title: "Distraction Free Mode" },
-  { id: "systemHotkeys", title: "Shortcut Conflicts" },
-];
-
 export type NotificationDisplay = "balloon" | "sticky" | "none";
 
 interface NotificationPrefs {
@@ -66,7 +51,7 @@ export function notificationPrefs(group: string): NotificationPrefs {
 }
 
 /** Stable identifier used when muting a single notification with "Don't Show Again". */
-export function notificationSuppressionId(n: { muteId?: string; key?: string; title?: string }): string {
+function notificationSuppressionId(n: { muteId?: string; key?: string; title?: string }): string {
   return n.muteId ?? n.key ?? n.title ?? "";
 }
 
@@ -78,7 +63,7 @@ export interface MutedNotification {
 }
 
 /** Notifications muted via "Don't Show Again" (Settings › Notifications). */
-export function mutedNotifications(): MutedNotification[] {
+function mutedNotifications(): MutedNotification[] {
   return (useProject.getState().settings?.notifications?.muted ?? []).flatMap((m) =>
     m.id ? [{ id: m.id, title: m.title || m.id, verbatim: m.verbatim === true }] : [],
   );
@@ -110,13 +95,6 @@ function storeProjectMuted(root: string, muted: MutedNotification[]) {
   } catch {
     /* storage unavailable */
   }
-}
-
-/** Shows the notifications `ids` in the project at `root` again; returns the ones still muted there. */
-export function restoreInProject(root: string, ids: ReadonlySet<string>): MutedNotification[] {
-  const muted = projectMutedNotifications(root).filter((m) => !ids.has(m.id));
-  storeProjectMuted(root, muted);
-  return muted;
 }
 
 /** Muted everywhere or in the open project. */
@@ -420,4 +398,11 @@ export function installNotifyEvents(): () => void {
       });
     },
   );
+}
+
+/** Shows the notifications `ids` in the project at `root` again; returns the ones still muted there. */
+export function restoreInProject(root: string, ids: ReadonlySet<string>): MutedNotification[] {
+  const muted = projectMutedNotifications(root).filter((m) => !ids.has(m.id));
+  storeProjectMuted(root, muted);
+  return muted;
 }

@@ -15,7 +15,7 @@ const RESTING_FRAMES = 10;
 /** Input with which the user scrolls on their own, which a scroll still under way gives way to. */
 const USER_SCROLLS = ["wheel", "pointerdown", "touchstart"] as const;
 
-export interface SmoothScrollOptions {
+interface SmoothScrollOptions {
   /** The element that scrolls: the view's own scroller unless the view sits in a taller one. */
   scroller?: HTMLElement;
   /** Called after each animated move, so a synchronized pane can follow in the same frame. */

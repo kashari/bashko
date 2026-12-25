@@ -4,11 +4,8 @@
  */
 import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { onEditorEvent } from "@/editor/api";
 import { isMavenPom } from "@/platform/buildFiles";
-import { commands, IpcError, onIdeEvent, type GotoKind, type Location } from "@/platform/ipc";
-import { useProject } from "@/platform/project";
-import { onServerSettled } from "./availability";
+import { commands, IpcError, type GotoKind, type Location } from "@/platform/ipc";
 import { docOf, lspRequest } from "./lsp";
 import { offsetToPos } from "./positions";
 import { charAround } from "@/platform/codePoints";
@@ -120,17 +117,6 @@ export function navigationWord(view: EditorView, offset: number): { from: number
   return from < to ? { from: line.from + from, to: line.from + to } : null;
 }
 
-/** Indexing/refresh can be progress from this very lookup, and file changes the
- * build writing its output after an edit. Do not cancel an explicit click for
- * them; simply don't retain that answer. Source edits/restarts still invalidate
- * the request generation. */
-function refreshConfigurationNavigation() {
-  for (const [key, entry] of results) {
-    entry.retain = false;
-    if (entry.size) results.delete(key);
-  }
-}
-
 export function hasConfigurationNavigation(view: EditorView, offset: number): boolean {
   const doc = docOf(view);
   const word = navigationWord(view, offset);
@@ -201,32 +187,4 @@ export function requestNavigation(
   results.set(key, entry);
   while (results.size > MAX_ENTRIES) results.delete(results.keys().next().value!);
   return entry.pending;
-}
-
-export function installConfigurationNavigationEvents(): () => void {
-  const clear = invalidateConfigurationNavigation;
-  const off = [
-    onIdeEvent("fsChanged", refreshConfigurationNavigation),
-    onIdeEvent("excludedDirsChanged", refreshConfigurationNavigation),
-    onIdeEvent("docPatched", clear),
-    onIdeEvent("docLanguage", clear),
-    onIdeEvent("workspaceEditApplied", clear),
-    onIdeEvent("lspRefresh", refreshConfigurationNavigation),
-    onIdeEvent("languageServer", (e) => {
-      if (e.status === "starting" || e.status === "stopped" || e.status === "crashed") clear();
-    }),
-    onIdeEvent("languageServerRemoved", clear),
-    onServerSettled(refreshConfigurationNavigation),
-    onEditorEvent((e) => {
-      // Closing an unsaved Java buffer restores its on-disk declarations.
-      if (e.type === "docClosed" || e.type === "docSaved") clear();
-    }),
-    useProject.subscribe((s, previous) => {
-      if (s.project?.root !== previous.project?.root) clear();
-    }),
-  ];
-  return () => {
-    off.forEach((dispose) => dispose());
-    clear();
-  };
 }

@@ -18,12 +18,12 @@ export interface LogLine {
   text: string;
 }
 
-export interface LogToggle {
+interface LogToggle {
   id: string;
   label: string;
 }
 
-export interface LogPaneProps {
+interface LogPaneProps {
   /**
    * Starts the source and returns its stop function; called again whenever the toggles or `sourceKey` change.
    * A program's source reports its exit code with `onExit`.

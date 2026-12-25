@@ -7,7 +7,7 @@ import { nodeId, splitPath, type LayoutNode } from "./model/tabs";
 /** The smallest size of an editor group in a split, in px (the panels' `minSize`). */
 export const MIN_SPLIT_SIZE = 120;
 
-export interface SplitSizes {
+interface SplitSizes {
   /** Panel id → percent, as the group has it mounted (empty before its first layout). */
   getLayout(): Record<string, number>;
   setLayout(layout: Record<string, number>): unknown;

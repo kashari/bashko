@@ -80,7 +80,7 @@ async function flush() {
   }
 }
 
-export function invalidateFilePresentations(paths: readonly string[], reindexed = false) {
+function invalidateFilePresentations(paths: readonly string[], reindexed = false) {
   const names = new Set(paths.filter((path) => JVM.test(path)).map((path) => basename(path).replace(JVM, "")));
   if (running) for (const name of names) changedBases.add(name);
   if (reindexed) indexGeneration++;

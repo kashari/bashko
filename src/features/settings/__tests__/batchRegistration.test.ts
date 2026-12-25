@@ -54,20 +54,20 @@ describe("registerSettingsPages", () => {
       updates += 1;
     });
     const disposeBatch = registerSettingsPages([
-      { id: "batch.a", title: "A" },
-      { id: "batch.b", title: "B" },
-      { id: "batch.c", title: "C" },
+      { id: "keymap", title: "A" },
+      { id: "vcs.git", title: "B" },
+      { id: "vcs.log", title: "C" },
     ]);
-    const disposeOverride = registerSettingsPage({ id: "batch.b", title: "B2" });
+    const disposeOverride = registerSettingsPage({ id: "vcs.git", title: "B2" });
     try {
       expect(updates).toBe(2);
-      expect(useSettingsPages.getState().pages.get("batch.a")?.title).toBe("A");
-      expect(useSettingsPages.getState().pages.get("batch.b")?.title).toBe("B2");
+      expect(useSettingsPages.getState().pages.get("keymap")?.title).toBe("A");
+      expect(useSettingsPages.getState().pages.get("vcs.git")?.title).toBe("B2");
       disposeBatch();
       expect(updates).toBe(3);
-      expect(useSettingsPages.getState().pages.has("batch.a")).toBe(false);
-      expect(useSettingsPages.getState().pages.get("batch.b")?.title).toBe("B2");
-      expect(useSettingsPages.getState().pages.has("batch.c")).toBe(false);
+      expect(useSettingsPages.getState().pages.has("keymap")).toBe(false);
+      expect(useSettingsPages.getState().pages.get("vcs.git")?.title).toBe("B2");
+      expect(useSettingsPages.getState().pages.has("vcs.log")).toBe(false);
     } finally {
       disposeOverride();
       off();

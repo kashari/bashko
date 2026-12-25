@@ -3,7 +3,7 @@ import { create } from "zustand";
 /**
  * Settings › Appearance › Sticky folders, as the trees in `src/ui` read them.
  */
-export interface TreeStickyScrollPrefs {
+interface TreeStickyScrollPrefs {
   /**
    * Trees that opt in pin the folders containing the top row while scrolling.
    */

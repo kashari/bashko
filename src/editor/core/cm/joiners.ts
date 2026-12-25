@@ -39,7 +39,7 @@ function shapes(code: number | undefined): boolean {
   return !(code >= 0x200b && code <= 0x200f) && code !== 0xfeff;
 }
 
-export type JoinerKind = "keep" | "split" | "show";
+type JoinerKind = "keep" | "split" | "show";
 
 /** How the joiner between `before` and `after` (UTF-16 code units; undefined at a line edge) is drawn. */
 export function joinerKind(before: number | undefined, after: number | undefined): JoinerKind {

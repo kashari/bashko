@@ -123,7 +123,7 @@ function comment(stream: StringStream, state: ShaderLabState): string {
   return "comment";
 }
 
-export const shaderLabParser: StreamParser<ShaderLabState> = {
+const shaderLabParser: StreamParser<ShaderLabState> = {
   name: "shaderlab",
   startState: () => ({ hlsl: null, inComment: false, depth: 0, base: 0 }),
   // The default copy would share the nested HLSL state between lines.

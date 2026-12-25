@@ -198,7 +198,7 @@ class RazorParser extends Parser {
   }
 }
 
-export const razorLanguage = new Language(razorData, new RazorParser(), [], "razor");
+const razorLanguage = new Language(razorData, new RazorParser(), [], "razor");
 
 // ---- indentation ----
 

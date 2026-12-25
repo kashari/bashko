@@ -41,7 +41,7 @@ import { AddReactionButton, Reactions, useReactionsState } from "./Reactions";
 import { ReviewCommentBody } from "./SuggestedChange";
 import styles from "./comments.module.css";
 
-export interface ThreadViewProps {
+interface ThreadViewProps {
   /** The pull request number. */
   number: number;
   thread: GHPullRequestReviewThread;

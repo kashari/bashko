@@ -5,12 +5,7 @@
  */
 import { create } from "zustand";
 
-export const useLanguageListVersion = create<{ version: number }>(() => ({ version: 0 }));
-
-/** The backend's language list changed. */
-export function languageListChanged() {
-  useLanguageListVersion.setState((s) => ({ version: s.version + 1 }));
-}
+const useLanguageListVersion = create<{ version: number }>(() => ({ version: 0 }));
 
 /** Calls `cb` after each change; returns the unsubscribe function. */
 export function onLanguageListChanged(cb: () => void): () => void {

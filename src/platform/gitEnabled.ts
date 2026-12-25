@@ -59,7 +59,7 @@ export function whileGitEnabled(register: () => () => void): () => void {
  * `menu`: the version control menu's name, as IDEA names it: the project's one system (`git`,
  * `svn`), else `vcs`.
  */
-export type VcsMenuName = "git" | "svn" | "vcs";
+type VcsMenuName = "git" | "svn" | "vcs";
 
 export const useOtherVcsRoots = create<{ present: boolean; menu: VcsMenuName }>(() => ({
   present: false,
@@ -72,7 +72,7 @@ export function setOtherVcsRoots(present: boolean, menu: VcsMenuName = "git"): v
 }
 
 /** Git integration is on, or the project has a working copy of another system. */
-export function vcsEnabled(): boolean {
+function vcsEnabled(): boolean {
   return gitEnabled() || useOtherVcsRoots.getState().present;
 }
 

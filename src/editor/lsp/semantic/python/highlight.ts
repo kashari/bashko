@@ -741,7 +741,7 @@ function numpyDocstring(text: string, base: number, push: DocstringPush) {
 }
 
 /** Marks tags and keywords inside a docstring per the configured markup format. */
-export function docstringMarkup(node: SyntaxNode, doc: Text, format: string, ranges: SemanticRange[]): void {
+function docstringMarkup(node: SyntaxNode, doc: Text, format: string, ranges: SemanticRange[]): void {
   if (format === "plain") return;
   const literal = doc.sliceString(node.from, node.to);
   const opening = /^[ru]?("""|'''|"|')/i.exec(literal);

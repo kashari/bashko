@@ -149,7 +149,7 @@ export const findOpen = StateField.define<boolean>({
 });
 
 /** Start offsets of (up to MAX_COUNT) matches, for the overview lane. */
-export const findMarks = StateField.define<number[]>({
+const findMarks = StateField.define<number[]>({
   create: () => [],
   update(v, tr) {
     for (const e of tr.effects) {
@@ -245,7 +245,7 @@ export interface FindOptions {
 }
 
 /** A bar's query: its options, plus filters that belong to what it searches rather than the last search. */
-export interface FindQueryOptions extends FindOptions {
+interface FindQueryOptions extends FindOptions {
   /** Only matches inside a diff's changed ranges (`findChangedRanges`). */
   inChanges?: boolean;
 }
@@ -318,7 +318,7 @@ export function regexValid(source: string): boolean {
   }
 }
 
-export const MAX_COUNT = 9_999;
+const MAX_COUNT = 9_999;
 
 /**
  * The query's matches that end in `scope`, as IntelliJ's `SearchResults.findInRange` finds them: the

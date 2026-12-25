@@ -4,6 +4,7 @@
  * merge and Local History editors, remote operations.
  */
 import { auxiliaryWindow } from "@/platform/auxWindow";
+import { installDraftRevision } from "./commitSelection";
 import { installInclusionSync } from "./inclusionSync";
 import { onWorkflowSettingsChange, workflowSettings } from "@/platform/workflowSettings";
 import { installBackendChangelists } from "./backendChangelists";
@@ -76,7 +77,6 @@ import { installCommitChecks } from "./commitChecks";
 import { installDiagnosticsTracking } from "./commitAnalysis";
 import { installPostCommitChecks } from "./postCommitChecks";
 import { installCommitMessages, useCommit } from "./commitStore";
-import { installDraftRevision, provideCommit } from "./commitSelection";
 import { activate as activateConflictBanner } from "./conflictBanner";
 import { registerWorktreeIncludeEditor } from "./worktreeInclude";
 import { activate as activateConflictMarkers } from "./conflictMarkers";
@@ -436,7 +436,6 @@ export function activate(): () => void {
     installPostCommitChecks(),
     installCommitMessages(),
     installDraftRevision(),
-    provideCommit(),
     // Deployment shortcuts (and similar) use this while Commit / Local Changes is focused.
     provideChangesViewSelection(() => {
       if (!commitWindowFocused()) return [];

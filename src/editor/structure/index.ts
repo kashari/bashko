@@ -48,7 +48,7 @@ export type {
   SyntaxErrors,
 } from "@/bindings";
 
-export interface QueryOptions {
+interface QueryOptions {
   /** Aborting cancels the backend query (it rejects with `cancelled`). */
   signal?: AbortSignal;
 }
@@ -108,9 +108,9 @@ export const structure = {
 };
 
 /** When `withFallback` switches from the language server to the structure service. */
-export type FallbackWhen = "notReady" | "error" | "empty" | "slow";
+type FallbackWhen = "notReady" | "error" | "empty" | "slow";
 
-export interface FallbackOptions<T> {
+interface FallbackOptions<T> {
   /** Default `["notReady", "error", "empty"]`. */
   when?: FallbackWhen[];
   /** Default: `null` / `undefined` / empty array. */

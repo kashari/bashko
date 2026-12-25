@@ -4,31 +4,24 @@
  * Generate. Refactor This and the Refactor menu live in `@/editor/refactor`.
  */
 import { beginHistoryGroup, endHistoryGroup } from "./historyGroup";
-import { StateEffect, StateField, type Extension, type Text } from "@codemirror/state";
-import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { type Text } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { forEachDiagnostic } from "@codemirror/lint";
 import { indentUnit } from "@codemirror/language";
 import { diff } from "@codemirror/merge";
-import { commands, isCancelled, type CodeAction, type Diagnostic } from "@/platform/ipc";
+import { commands, type CodeAction, type Diagnostic } from "@/platform/ipc";
 import {
-  asyncIntentionProviders,
   contributedIntentions,
   contributedIntentionsAsync,
   contributedQuickFixes,
   inspectionControlProviders,
-  intentionProviders,
-  quickFixProviders,
-  intentionsChanged,
   whenSynced,
   type ContributedIntention,
-  type DocumentAttachment,
 } from "@/editor/api";
-import { shortcutLabel } from "@/platform/keymap";
-import { debounce, docOf, isUnavailable, lspRequest, reportLspError } from "./lsp";
+import { docOf, lspRequest, reportLspError } from "./lsp";
 import { offsetsToRange } from "./positions";
 import { showHint } from "./hint";
 import { formatLines } from "./format";
-import { languageSemantics } from "./semantic";
 import {
   caretAnchor,
   closePopup,
@@ -40,10 +33,7 @@ import {
   type PopupPoint,
 } from "./popupStore";
 import { editPreviewLines } from "./workspaceEdit";
-import { featureBackoff } from "./availability";
 import { foreground } from "./foreground";
-import { iconNode } from "@/ui/iconNode";
-import { editorPrefs } from "@/platform/editorSettings";
 import { spellingIntentions } from "./spelling";
 import { inspectionsAt, type EditorDiagnostic } from "./diagnostics";
 import { SPELLING_INSPECTION, type InspectionRef } from "@/platform/inspections";
@@ -51,12 +41,10 @@ import { editInspectionSettings, intentionControls } from "@/platform/inspection
 import { runInteractiveCodeAction } from "./interactiveCommand";
 import { tx, txPart } from "@/platform/i18n";
 
-const codeActionBackoff = featureBackoff();
-
 const isQuickFix = (a: CodeAction) => !!a.kind && (a.kind === "quickfix" || a.kind.startsWith("quickfix."));
 
 /** The red bulb is reserved for errors; other inspections use the ordinary bulb. */
-export function quickFixIcon(view: EditorView): "bulb" | "bulb-fix" {
+function quickFixIcon(view: EditorView): "bulb" | "bulb-fix" {
   const sel = view.state.selection.main;
   const line = view.state.doc.lineAt(sel.head);
   let error = false;
@@ -69,7 +57,7 @@ export function quickFixIcon(view: EditorView): "bulb" | "bulb-fix" {
 const isFixItem = (item: ListPopupItem) => item.quickFix ?? item.icon === "bulb-fix";
 
 /** Local and language-server fixes share icons and are grouped separately from other actions. */
-export function listedIntentions(view: EditorView, items: ListPopupItem[]): ListPopupItem[] {
+function listedIntentions(view: EditorView, items: ListPopupItem[]): ListPopupItem[] {
   const rank = (item: ListPopupItem) => (item.disabled ? 4 : 0) + (isFixItem(item) ? 0 : 2) + (item.emphasis ? 0 : 1);
   return items
     .map((item) => {
@@ -93,7 +81,7 @@ export function sortCodeActions(actions: readonly CodeAction[]): CodeAction[] {
 }
 
 /** Servers that omit diagnostic tags retain range-based actions. Tagged actions must match the problem. */
-export function actionsForDiagnostic(actions: readonly CodeAction[], problem: Diagnostic): CodeAction[] {
+function actionsForDiagnostic(actions: readonly CodeAction[], problem: Diagnostic): CodeAction[] {
   if (!actions.some((a) => a.diagnostics?.length)) return [...actions];
   return actions.filter((a) =>
     a.diagnostics?.some(
@@ -178,7 +166,7 @@ async function fetchIntentions(view: EditorView): Promise<CodeAction[]> {
   return extra.length ? [...actions, ...extra] : actions;
 }
 
-export type EditorQuickFix = CodeAction | { title: string; run: () => void | Promise<void> };
+type EditorQuickFix = CodeAction | { title: string; run: () => void | Promise<void> };
 
 /** Enabled quick fixes of the problem at `from..to`, including local inspections. */
 export async function quickFixesAt(
@@ -239,13 +227,6 @@ export async function applyQuickFix(view: EditorView) {
  */
 type ClientCommand = (view: EditorView, args: readonly unknown[], action: CodeAction) => Promise<boolean>;
 const clientCommands = new Map<string, ClientCommand>();
-
-export function registerClientCommand(name: string, run: ClientCommand): () => void {
-  clientCommands.set(name, run);
-  return () => {
-    if (clientCommands.get(name) === run) clientCommands.delete(name);
-  };
-}
 
 function parseArgument(arg: string): unknown {
   try {
@@ -314,7 +295,7 @@ async function reformatGenerated(view: EditorView, before: Text) {
  * one level in, keeping its own nesting. Never applies to indentation-based
  * languages, whose blocks don't open with `{`.
  */
-export function indentUnderBrace(
+function indentUnderBrace(
   doc: Text,
   fromLine: number,
   toLine: number,
@@ -363,84 +344,10 @@ export function changedLines(before: Text, after: Text): Array<{ from: number; t
 }
 
 /**
- * Applies the server's `kind` action to the whole document without UI (Actions on Save,
- * Code Cleanup). Fix-all runs once per server that offers it, one after another, each
- * asked again for the document as the previous one left it (VS Code's codeActionsOnSave):
- * vtsls and ESLint both answer `source.fixAll` for a TypeScript file.
- */
-export async function applyKindSilently(target: EditorView | DocumentAttachment, kind: string): Promise<boolean> {
-  const doc = "context" in target ? target.context() : docOf(target);
-  if (!doc || doc.readOnly) return false;
-  const text = () => ("context" in target ? target.contents() : target.state.doc);
-  const fetch = async () => {
-    if (!("context" in target)) return fetchActions(target, [kind], true);
-    if (target.readOnly) return [];
-    await target.synced();
-    const content = target.contents();
-    const range = offsetsToRange(content, 0, content.length);
-    return lspRequest(() => commands.lspCodeActions(doc.doc, range, [kind]));
-  };
-  const matching = (actions: CodeAction[], server?: CodeAction["server"]) =>
-    actions.filter(
-      (a) =>
-        a.kind?.startsWith(kind) &&
-        !a.disabledReason &&
-        !isLazyPluginAction(a) &&
-        (server === undefined || a.server === server),
-    );
-  const pick = (actions: CodeAction[]) => actions.find((a) => a.isPreferred) ?? actions[0];
-  let actions: CodeAction[];
-  try {
-    actions = matching(await fetch());
-  } catch (e) {
-    console.warn(`[lsp] ${kind} on ${doc.path} failed`, e);
-    return false;
-  }
-  const first = pick(actions);
-  if (!first) return false;
-  const servers = kind.startsWith("source.fixAll")
-    ? [first.server, ...new Set(actions.map((a) => a.server).filter((s) => s !== first.server))]
-    : [first.server];
-  let applied = false;
-  for (const [i, server] of servers.entries()) {
-    let action: CodeAction | undefined = first;
-    if (i > 0) {
-      // The previous server's edit changed the document: this one's answer must be fresh.
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- the previous server's edit changed the document; this answer must be fresh
-        action = pick(matching(await fetch(), server));
-      } catch (e) {
-        console.warn(`[lsp] ${kind} on ${doc.path} failed`, e);
-        continue;
-      }
-      if (!action) continue;
-    }
-    const before = text();
-    // A resolved plugin action (server 0) can carry a file to show in its data.
-    // Apply its edit in the background while leaving navigation where it is.
-    const chosen =
-      "context" in target && action.server === 0 && action.edit && !action.command ? { ...action, data: null } : action;
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- each server's edit is applied before the next server is queried
-      await lspRequest(() => commands.lspApplyCodeAction(doc.doc, chosen));
-    } catch (e) {
-      console.warn(`[lsp] applying ${chosen.kind} on ${doc.path} failed`, e);
-      continue;
-    }
-    applied = true;
-    for (let i = 0; i < 25 && text() === before; i++) {
-      // oxlint-disable-next-line no-await-in-loop -- polls for this server's edit before moving to the next server
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  }
-  return applied;
-}
-
-/**
  * Sorted, one action per title: servers can report the same action under two
  * kinds (jdtls: "Generate toString()" as quickassist and source.generate).
  */
-export function listedCodeActions(actions: readonly CodeAction[]): CodeAction[] {
+function listedCodeActions(actions: readonly CodeAction[]): CodeAction[] {
   const seen = new Set<string>();
   return sortCodeActions(actions).filter((a) => !seen.has(a.title) && !!seen.add(a.title));
 }
@@ -486,7 +393,7 @@ function resolveOnce(
 }
 
 /** Intention preview (IDEA's side panel): the diff the action would make to this file. */
-export async function intentionPreview(
+async function intentionPreview(
   view: EditorView,
   action: CodeAction,
   cache: Map<CodeAction, Promise<CodeAction>>,
@@ -523,7 +430,7 @@ export async function intentionPreview(
  * setting, Disable inspection); otherwise each inspection there gets a row of
  * its own. Typo fixes carry theirs already.
  */
-export function withInspectionControls(view: EditorView, items: ListPopupItem[]): ListPopupItem[] {
+function withInspectionControls(view: EditorView, items: ListPopupItem[]): ListPopupItem[] {
   const doc = docOf(view);
   if (!doc) return items;
   const inspections = inspectionsAt(doc.path, view.state.doc, view.state.selection.main.head).filter(
@@ -565,7 +472,7 @@ export function withoutSuperseded(
  * progress row: the answer that arrives sooner appears at once (no flash), a
  * slower one no longer leaves the key without any feedback.
  */
-export const INTENTIONS_POPUP_DELAY_MS = 100;
+const INTENTIONS_POPUP_DELAY_MS = 100;
 
 /** ⌥↵ */
 export async function showIntentions(view: EditorView) {
@@ -660,285 +567,5 @@ export async function showIntentions(view: EditorView) {
   }
 }
 
-/** Runs the single matching action of `kind` (optionally filtered by title), or offers a choice. */
-export async function runKindAction(
-  view: EditorView,
-  /** LSP `CodeActionKind` prefix; `""` for any kind. */
-  kind: string,
-  opts: {
-    title?: RegExp;
-    predicate?: (action: CodeAction) => boolean;
-    whole?: boolean;
-    none: string;
-    label: string;
-    compact?: boolean;
-    actionIcon?: (action: CodeAction) => string;
-    /**
-     * Syntax-based fallback when the server offers no enabled action
-     * (`empty`) or cannot answer; true when it handled the request.
-     */
-    fallback?: (reason: "notReady" | "error" | "empty") => Promise<boolean>;
-    /** Rows listed before the server's actions (a language's own generators). */
-    extraItems?: () => ListPopupItem[];
-  },
-) {
-  let actions: CodeAction[];
-  try {
-    // An empty kind asks for every action (filtered by title only).
-    actions = await foreground(() => fetchActions(view, kind ? [kind] : [], opts.whole));
-  } catch (e) {
-    if (!isCancelled(e) && opts.fallback && (await opts.fallback(isUnavailable(e) ? "notReady" : "error"))) return;
-    reportLspError(view, e, true);
-    return;
-  }
-  try {
-    if (kind) actions = actions.filter((a) => a.kind?.startsWith(kind) ?? false);
-    if (opts.title) actions = actions.filter((a) => opts.title!.test(a.title));
-    if (opts.predicate) actions = actions.filter(opts.predicate);
-    const enabled = actions.filter((a) => !a.disabledReason);
-    const extra = opts.extraItems?.() ?? [];
-    if (!enabled.length && !extra.length) {
-      if (opts.fallback && (await opts.fallback("empty"))) return;
-      showHint(view, actions[0]?.disabledReason ?? noActionReason(view, opts.none));
-      return;
-    }
-    if (enabled.length === 1 && !extra.length) {
-      await applyCodeAction(view, enabled[0]!);
-      return;
-    }
-    openPopup({
-      kind: "list",
-      anchor: caretAnchor(view, view.state.selection.main.head),
-      title: opts.label,
-      compact: opts.compact,
-      items: [...extra, ...actionItems(view, enabled, undefined, opts.actionIcon)],
-    });
-  } catch (e) {
-    reportLspError(view, e, true);
-  }
-}
-
-/** Servers offer no refactorings over broken code; say so instead of a bare "cannot". */
-function noActionReason(view: EditorView, none: string): string {
-  const sel = view.state.selection.main;
-  const from = view.state.doc.lineAt(sel.from).from;
-  const to = view.state.doc.lineAt(sel.to).to;
-  let error: string | null = null;
-  forEachDiagnostic(view.state, (d, a, b) => {
-    if (!error && d.severity === "error" && a <= to && b >= from) error = d.message;
-  });
-  return error ? `${none}: fix the error first (${error})` : none;
-}
-
 // ---------------------------------------------------------------------------
 // Lightbulb
-
-/**
- * Fixes and refactorings light the bulb; source actions (organize imports,
- * generate…) and server extras (gopls "Browse documentation") are offered on
- * almost every line and only appear in the ⌥↵ list.
- */
-export function lightsBulb(a: CodeAction): boolean {
-  const kind = a.kind ?? "";
-  return !kind || kind === "quickassist" || /^(quickfix|refactor)(\.|$)/.test(kind);
-}
-
-interface Bulb {
-  line: number;
-  quickFix: boolean;
-}
-
-const setBulb = StateEffect.define<Bulb | null>();
-
-const bulbField = StateField.define<Bulb | null>({
-  create: () => null,
-  update(value, tr) {
-    for (const e of tr.effects) if (e.is(setBulb)) return e.value;
-    if (value && (tr.docChanged || tr.selection)) {
-      const line = tr.state.doc.lineAt(tr.state.selection.main.head).number;
-      return line === value.line && !tr.docChanged ? value : null;
-    }
-    return value;
-  },
-});
-
-const bulbPlugin = ViewPlugin.fromClass(
-  class {
-    private lookup = debounce(() => void this.run(), 500);
-    private asked: AbortController | null = null;
-    constructor(private view: EditorView) {
-      this.lookup();
-    }
-    update(u: ViewUpdate) {
-      if (
-        u.docChanged ||
-        u.selectionSet ||
-        (u.focusChanged && u.view.hasFocus) ||
-        u.transactions.some((tr) => tr.effects.some((e) => e.is(intentionsChanged)))
-      )
-        this.lookup();
-      else if (u.focusChanged) {
-        this.lookup.cancel();
-        // A blur dispatched from inside the update is not allowed.
-        queueMicrotask(() => {
-          if (!this.view.hasFocus && this.view.state.field(bulbField, false))
-            this.view.dispatch({ effects: setBulb.of(null) });
-        });
-      }
-    }
-    async run() {
-      const doc = docOf(this.view);
-      // As in IDEA, only the focused editor shows the bulb.
-      if (!doc || doc.readOnly || !this.view.dom.isConnected || !this.view.hasFocus) return;
-      const state = this.view.state;
-      const typoFix = spellingIntentions(this.view).length > 0;
-      const selection = state.selection.main;
-      const ownFix = contributedQuickFixes(this.view, selection.from, selection.to).length > 0;
-      this.asked?.abort();
-      const asked = (this.asked = new AbortController());
-      const found = contributedIntentionsAsync(this.view, asked.signal);
-      const backoff = codeActionBackoff.active(doc.doc);
-      let actions: CodeAction[] = [];
-      if (!backoff) {
-        try {
-          actions = await fetchIntentions(this.view);
-        } catch (e) {
-          if (isUnavailable(e)) codeActionBackoff.mark(doc.doc);
-        }
-      }
-      const local = typoFix || ownFix || contributedIntentions(this.view).length > 0 || (await found).length > 0;
-      if (this.view.state.doc !== state.doc || !this.view.state.selection.eq(state.selection) || !this.view.hasFocus)
-        return;
-      const line = state.doc.lineAt(state.selection.main.head).number;
-      const any = actions.some(lightsBulb) || local;
-      this.view.dispatch({
-        effects: setBulb.of(
-          any
-            ? {
-                line,
-                quickFix: (typoFix || ownFix || actions.some(isQuickFix)) && quickFixIcon(this.view) === "bulb-fix",
-              }
-            : null,
-        ),
-      });
-    }
-    destroy() {
-      this.lookup.cancel();
-      this.asked?.abort();
-    }
-  },
-);
-
-/**
- * New-UI bulb: floats at the start of the text on the caret line, or on the
- * line below / above when the caret line's text starts at the left edge; in
- * the gutter when none of them has room.
- */
-const BULB_COLUMNS = 3;
-
-export function bulbLine(
-  state: EditorView["state"],
-  line: number,
-  avoidLine?: number,
-): { line: number; gutter: boolean } {
-  const doc = state.doc;
-  const free = (n: number) => {
-    if (n < 1 || n > doc.lines || n === avoidLine) return false;
-    const text = doc.line(n).text;
-    return text.length - text.trimStart().length >= BULB_COLUMNS || !text.trim();
-  };
-  for (const n of [line, line + 1, line - 1]) if (free(n)) return { line: n, gutter: false };
-  return { line, gutter: true };
-}
-
-class FloatingBulb {
-  dom: HTMLElement;
-  private shown: Bulb | null = null;
-
-  constructor(private view: EditorView) {
-    this.dom = document.createElement("span");
-    this.dom.className = "cm-lsp-bulb";
-    this.dom.setAttribute("role", "button");
-    this.dom.setAttribute("aria-label", "Show intentions");
-    this.dom.style.display = "none";
-    this.dom.appendChild(iconNode("bulb", 16));
-    this.dom.appendChild(iconNode("bulb-fix", 16, "cm-lsp-bulb-fix-icon"));
-    this.dom.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      void showIntentions(this.view);
-    });
-    view.scrollDOM.appendChild(this.dom);
-    view.scrollDOM.addEventListener("openidea-hover-actions", this.onInlineAction);
-    this.place();
-  }
-
-  /** An hover action group asked for the anchor line; use the bulb's fallback. */
-  private readonly onInlineAction = () => this.place();
-
-  update(u: ViewUpdate) {
-    const bulb = u.state.field(bulbField, false) ?? null;
-    if (bulb !== this.shown || u.geometryChanged || u.viewportChanged) this.place();
-  }
-
-  private place() {
-    const bulb = this.view.state.field(bulbField, false) ?? null;
-    this.shown = bulb;
-    if (!bulb || bulb.line > this.view.state.doc.lines || !editorPrefs().appearance.intentionBulb) {
-      this.dom.style.display = "none";
-      return;
-    }
-    const keys = shortcutLabel("code.showIntentions");
-    this.dom.title = `Show intentions${keys ? ` (${keys})` : ""}`;
-    this.dom.classList.toggle("cm-lsp-bulb-fix", bulb.quickFix);
-    this.view.requestMeasure({
-      key: this,
-      read: (view) => {
-        const reserved = Number(view.scrollDOM.dataset.hoverActionLine);
-        const at = bulbLine(view.state, bulb.line, Number.isFinite(reserved) ? reserved : undefined);
-        const line = view.state.doc.line(at.line);
-        const content = view.contentDOM.getBoundingClientRect();
-        const scroller = view.scrollDOM.getBoundingClientRect();
-        // The text row: the line's block also holds inline widgets above it (code vision).
-        const coords = view.coordsAtPos(line.from, 1);
-        const block = view.lineBlockAt(line.from);
-        const textTop = coords ? coords.top - scroller.top : block.top + view.documentTop - scroller.top;
-        return {
-          top: textTop + view.scrollDOM.scrollTop,
-          left: content.left - scroller.left + view.scrollDOM.scrollLeft + (at.gutter ? -20 : 4),
-          height: coords ? coords.bottom - coords.top : block.height,
-          gutter: at.gutter,
-        };
-      },
-      write: ({ top, left, height, gutter }) => {
-        this.dom.style.display = "";
-        this.dom.classList.toggle("cm-lsp-bulb-gutter", gutter);
-        this.dom.style.top = `${top}px`;
-        this.dom.style.left = `${left}px`;
-        this.dom.style.height = `${Math.min(height, this.view.defaultLineHeight)}px`;
-      },
-    });
-  }
-
-  destroy() {
-    this.view.scrollDOM.removeEventListener("openidea-hover-actions", this.onInlineAction);
-    this.dom.remove();
-  }
-}
-
-const floatingBulb = ViewPlugin.fromClass(FloatingBulb);
-
-export function intentionsExtension(): Extension {
-  return [
-    bulbField,
-    bulbPlugin,
-    floatingBulb,
-    intentionProviders.of((view) => languageSemantics(docOf(view)?.language)?.intentions?.(view) ?? []),
-    quickFixProviders.of(
-      (view, from, to) => languageSemantics(docOf(view)?.language)?.quickFixes?.(view, from, to) ?? [],
-    ),
-    asyncIntentionProviders.of(
-      async (view, signal) => (await languageSemantics(docOf(view)?.language)?.asyncIntentions?.(view, signal)) ?? [],
-    ),
-  ];
-}

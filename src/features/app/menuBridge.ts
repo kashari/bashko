@@ -35,16 +35,16 @@ import { useToolWindowLayouts } from "@/workbench/toolwindows/layouts";
 import { toolWindowsRestorable, useToolWindowLayout } from "@/workbench/toolwindows/store";
 import { hostOs, type HostOs } from "./host";
 
-export const MENU_EVENT = "openidea://menu";
+const MENU_EVENT = "openidea://menu";
 
-export interface MenuRoute {
+interface MenuRoute {
   action: string;
   arg?: string | null;
   /** The window in front when the item was chosen, if it is not this one (this window's Settings). */
   returnTo?: string;
 }
 
-export function isMenuRoute(v: unknown): v is MenuRoute {
+function isMenuRoute(v: unknown): v is MenuRoute {
   return typeof v === "object" && v !== null && typeof (v as MenuRoute).action === "string";
 }
 

@@ -7,30 +7,25 @@ import { isTauri } from "@tauri-apps/api/core";
 import { call, commands, type FontFamily } from "@/platform/ipc";
 import { isWebMode } from "./webBridge";
 
-export type FontStatus = "idle" | "loading" | "ready" | "empty" | "error" | "browser";
+type FontStatus = "idle" | "loading" | "ready" | "empty" | "error" | "browser";
 export const bundledFonts: FontFamily[] = [
   { name: BUNDLED_MONO_FAMILY, monospaced: true },
   { name: BUNDLED_UI_FAMILY, monospaced: false },
 ];
-export function mergeFontFamilies(fonts: FontFamily[]): FontFamily[] {
+function mergeFontFamilies(fonts: FontFamily[]): FontFamily[] {
   const unique = new Map<string, FontFamily>();
   for (const font of [...fonts, ...bundledFonts]) {
     if (font.name.trim()) unique.set(font.name.toLocaleLowerCase(), font);
   }
   return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
-export type FontSource = "bundled" | "limited" | "native";
+type FontSource = "bundled" | "limited" | "native";
 export const useSystemFontStore = create<{ fonts: FontFamily[]; status: FontStatus; source: FontSource }>(() => ({
   fonts: bundledFonts,
   status: "idle",
   source: "bundled",
 }));
 let pending: Promise<void> | null = null;
-/** Resets the cached native catalog when switching backends (e.g. a phone connecting to another desktop). */
-export function resetSystemFonts(): void {
-  pending = null;
-  useSystemFontStore.setState({ fonts: bundledFonts, status: "idle", source: "bundled" });
-}
 function fallback(status: "error" | "browser") {
   // Even an empty successful native catalog is authoritative. A failed refresh
   // must never replace it with the old, necessarily incomplete candidate list.

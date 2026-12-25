@@ -5,14 +5,14 @@ import { getContext } from "@/platform/context";
 import { toggleAnnotations } from "./blame";
 
 /** What `git blame` annotates a diff side with. */
-export interface DiffBlameTarget {
+interface DiffBlameTarget {
   /** The file at that side's revision (it may have been renamed since). */
   path: string;
   /** Blame history; unset for the working file, which follows HEAD and edits like the editor's annotations. */
   revision?: string;
 }
 
-export interface DiffBlamePane extends DiffBlameTarget {
+interface DiffBlamePane extends DiffBlameTarget {
   view: EditorView;
 }
 

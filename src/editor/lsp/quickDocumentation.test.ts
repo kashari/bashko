@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import * as completion from "./completion";
 import * as docs from "./docs";
 import * as lsp from "./lsp";
 import { quickDocumentation } from "./hover";
@@ -103,40 +102,4 @@ it("still fills the Documentation tool window after the tab was left", async () 
   answer();
   await pending;
   expect(shown).toHaveBeenCalledOnce();
-});
-
-it("shows a completion item's documentation though the prefix was typed on", async () => {
-  let resolve!: (d: Awaited<ReturnType<typeof completion.selectedLookupDoc>>) => void;
-  vi.spyOn(completion, "showLookupDocs").mockReturnValue("showing");
-  vi.spyOn(completion, "selectedLookupDoc").mockReturnValue(new Promise((r) => (resolve = r)));
-  const view = editor();
-  const pending = quickDocumentation(view);
-  view.dispatch({ changes: { from: 27, insert: "o" }, selection: { anchor: 28 } });
-  resolve({ markup: { kind: "markdown", value: "**foo** docs" }, language: "Java" });
-  await pending;
-  expect(useLspPopup.getState().popup?.kind).toBe("doc");
-});
-
-it("shows a completion item's documentation after the prefix was deleted", async () => {
-  let resolve!: (d: Awaited<ReturnType<typeof completion.selectedLookupDoc>>) => void;
-  vi.spyOn(completion, "showLookupDocs").mockReturnValue("showing");
-  vi.spyOn(completion, "selectedLookupDoc").mockReturnValue(new Promise((r) => (resolve = r)));
-  const view = editor();
-  const pending = quickDocumentation(view);
-  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "x" } });
-  resolve({ markup: { kind: "markdown", value: "**foo** docs" }, language: "Java" });
-  await pending;
-  expect(useLspPopup.getState().popup?.kind).toBe("doc");
-});
-
-it("drops a completion item's documentation once its editor's tab was left", async () => {
-  let resolve!: (d: Awaited<ReturnType<typeof completion.selectedLookupDoc>>) => void;
-  vi.spyOn(completion, "showLookupDocs").mockReturnValue("showing");
-  vi.spyOn(completion, "selectedLookupDoc").mockReturnValue(new Promise((r) => (resolve = r)));
-  const view = editor();
-  const pending = quickDocumentation(view);
-  view.dom.remove();
-  resolve({ markup: { kind: "markdown", value: "**foo** docs" }, language: "Java" });
-  await pending;
-  expect(useLspPopup.getState().popup).toBeNull();
 });

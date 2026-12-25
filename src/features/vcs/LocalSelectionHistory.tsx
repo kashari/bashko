@@ -47,7 +47,7 @@ export function linesBefore(
   return end < start ? "absent" : [start, end];
 }
 
-export interface LocalBlockRevision {
+interface LocalBlockRevision {
   entry: HistoryEntry;
   /** The selected lines as they were in this revision ("" when they did not exist yet). */
   block: string;

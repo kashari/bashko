@@ -109,12 +109,12 @@ const parser: StreamParser<TextprotoState> = {
   },
 };
 
-export const textprotoLanguage = StreamLanguage.define(parser);
+const textprotoLanguage = StreamLanguage.define(parser);
 
 const CLOSE: Record<string, string> = { "{": "}", "<": ">", "[": "]" };
 
 /** A message or list that opens at the end of a line folds to its closing bracket. */
-export function textprotoFold(state: EditorState, lineStart: number, lineEnd: number) {
+function textprotoFold(state: EditorState, lineStart: number, lineEnd: number) {
   const text = state.doc.sliceString(lineStart, lineEnd).replace(/\s*#.*$/, "");
   const open = /[{<[]\s*$/.exec(text);
   if (!open) return null;

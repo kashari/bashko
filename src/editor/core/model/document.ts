@@ -35,7 +35,6 @@ import {
   useEditorRegistry,
   type EditorDocContext,
 } from "@/editor/api";
-import { onPhoneReconnect, usePhoneRecovery } from "@/phone/session";
 import { inLinkedModule, useProjectRoots } from "@/platform/projectRoots";
 import { isUntitledUri, isVirtualUri } from "@/platform/virtualDocs";
 import { DocSync, type Scheduler, frameScheduler } from "../sync/DocSync";
@@ -141,7 +140,7 @@ export interface DocAttachmentTarget {
 const REFRESH_DELAY = 450;
 /** Pacing of the re-asks when a plugin syntax provider missed the ask (#11157: empty answer kept forever). */
 export const HIGHLIGHTS_RETRY_DELAY = 3000;
-export const HIGHLIGHTS_RETRY_MAX = 5;
+const HIGHLIGHTS_RETRY_MAX = 5;
 /**
  * Languages whose stream mode works from word lists, so the grammar's highlights are drawn
  * over it: Kotlin declaration roles, Shell commands, function names and `local`, F#
@@ -1047,10 +1046,6 @@ export class DocModel {
       // `dirty` can lag behind the buffer: a dropped backend event or a reused model. Only a buffer
       // with nothing left to send is a real no-op — otherwise Ctrl+S would silently write nothing.
       if (this.closed || this.meta.readOnly || (!this.meta.dirty && this.sync.idle)) return;
-      if (usePhoneRecovery.getState().current) {
-        if (reason === "auto") return;
-        throw new Error(tx("Server disconnected"));
-      }
       const slot = this.primarySlot();
       if (reason === "explicit") {
         for (const p of _saveParticipants()) {
@@ -1095,10 +1090,6 @@ export class DocModel {
         if (!synced) throw new Error(tx("Untitled files were not saved"));
         await this.manager.saveAs(this);
         return;
-      }
-      if (usePhoneRecovery.getState().current) {
-        if (reason === "auto") return;
-        throw new Error(tx("Server disconnected"));
       }
       const backend = this.manager.backend;
       const version = this.sync.serverVersion;
@@ -1232,12 +1223,6 @@ export class DocumentManager {
 
   start() {
     this.disposers.push(
-      onPhoneReconnect({
-        pause: () => {
-          for (const model of this.byId.values()) model.sync.pause();
-        },
-        resume: (signal) => this.resumeDocuments(signal),
-      }),
       this.workspaceHistory.start(),
       this.backend.onPatched((e) => this.deliver(e.doc, e.version, (m) => m.sync.remote(e))),
       this.backend.onLanguage?.((e) => this.modelsOf(e.doc).forEach((m) => m.setLanguage(e.language, e.uiMode))) ??

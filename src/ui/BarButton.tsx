@@ -4,7 +4,7 @@ import { useGivenTx } from "@/platform/i18n";
 import { tooltipAttrs } from "./Tooltip";
 import styles from "./BarButton.module.css";
 
-export interface BarButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
+interface BarButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
   /** `status`: status bar widget; `title`: main toolbar widget. */
   variant?: "status" | "title";
   mono?: boolean;

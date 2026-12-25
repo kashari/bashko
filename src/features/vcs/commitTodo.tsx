@@ -13,7 +13,7 @@ import {
 } from "@/platform/todo";
 import { todoFilterSelection } from "@/platform/todoFilterSelection";
 import { maybeEditorService } from "@/workbench/contributions";
-import { showTodoReview, type TodoReview, type TodoReviewSkippedFile } from "@/workbench/todoReview";
+import { type TodoReview, type TodoReviewSkippedFile } from "@/workbench/todoReview";
 import type { CommitCheckResult } from "./commitCheckRegistry";
 import {
   collectSnapshotResults,
@@ -258,7 +258,7 @@ export function todoCheckResult(
       label: "Review TODOs",
       opensToolWindow: true,
       run: () => {
-        if (!current() || showTodoReview(review)) return;
+        if (!current()) return;
         const first = review.files[0];
         if (first) return first.open(first.items[0]!, true);
       },

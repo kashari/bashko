@@ -9,7 +9,7 @@ import { call, commands, nextRequestId, type FileMatches, type SearchQuery } fro
 import { streamSearch } from "@/platform/textSearch";
 import type { DeclarationTarget } from "./syntaxFallback";
 
-export interface PropertyKeyRef {
+interface PropertyKeyRef {
   key: string;
   /** Inside `${…}`: a Spring placeholder, also defined in YAML. */
   placeholder: boolean;

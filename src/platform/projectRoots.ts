@@ -88,7 +88,7 @@ const rootFolders = (folders: readonly { path: string; kind: RootFolder["kind"];
 let generation = 0;
 
 /** Re-reads the detected roots of the open project. */
-export async function loadProjectRoots(): Promise<void> {
+async function loadProjectRoots(): Promise<void> {
   const root = useProject.getState().project?.root ?? null;
   const gen = ++generation;
   // The host being connected to may answer: its modules are none of the open project's.
@@ -128,8 +128,6 @@ let dispose: (() => void) | null = null;
 let before: ProjectInfo | null = null;
 /** The roots were read while another project was being opened. */
 let askAgain = false;
-/** Counts the projects that replaced one with the same path (another host's). */
-let replaced = 0;
 
 /** An update of the open project (its trust, its Unity metadata) keeps its settings. */
 const sameProject = (a: ProjectInfo | null, b: ProjectInfo | null) =>
@@ -140,19 +138,6 @@ const sameProject = (a: ProjectInfo | null, b: ProjectInfo | null) =>
  * under the same path, and the one before stays if the connection is cancelled.
  */
 const answersForOther = () => before !== null && sameProject(useProject.getState().project, before);
-
-/** Call before asking for the project's libraries, and what it returns once they are all registered. */
-export function listingLibraries(): () => void {
-  const root = useProject.getState().project?.root ?? null;
-  const at = replaced;
-  const other = answersForOther();
-  // They are registered batch by batch, in place of those listed before.
-  useProjectRoots.setState({ librariesListed: false });
-  return () => {
-    if (!other && at === replaced && root === (useProject.getState().project?.root ?? null) && !answersForOther())
-      useProjectRoots.setState({ librariesListed: true });
-  };
-}
 
 /** Keeps the roots in sync with the open project (reference-counted; returns a disposer). */
 export function initProjectRoots(): () => void {
@@ -168,7 +153,6 @@ export function initProjectRoots(): () => void {
       }
       if (s.project?.root === prev.project?.root) {
         if (!s.opening || sameProject(s.project, prev.project)) return;
-        replaced++;
       }
       useProjectRoots.setState({ linkedModules: [], librariesListed: false });
       void loadProjectRoots();

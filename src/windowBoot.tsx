@@ -90,7 +90,7 @@ export async function installCommonWindowBoot(): Promise<void> {
   installPageSwipeTracking(window);
 }
 
-export function useWindowWarmup(prefetchLazy: boolean) {
+function useWindowWarmup(prefetchLazy: boolean) {
   useEffect(() => {
     hideSplash();
     if (!prefetchLazy) return;

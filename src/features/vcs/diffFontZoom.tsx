@@ -45,7 +45,7 @@ function forgetDiffIndicator(key: object) {
   if (activeDiffIndicator?.key === key) activeDiffIndicator = null;
 }
 
-export interface DiffFontZoomIndicatorState {
+interface DiffFontZoomIndicatorState {
   size: number;
   offset: number;
   reset: () => void;
@@ -128,10 +128,6 @@ export function clearDiffSurfaceFontZoom(surfaceKey: string): void {
     const { [surfaceKey]: _, ...rest } = s.bySurface;
     return { bySurface: rest };
   });
-}
-
-export function resetAllDiffFontZoom(): void {
-  useDiffFontZoom.setState({ shared: getSharedFontZoom(), bySurface: {} });
 }
 
 /** Applies `zoom` to each CodeMirror pane of a diff viewer and schedules re-measurement. */
@@ -280,4 +276,8 @@ export function DiffFontZoomIndicator({ indicator }: { indicator: DiffFontZoomIn
       onDismiss={indicator.dismiss}
     />
   );
+}
+
+export function resetAllDiffFontZoom(): void {
+  useDiffFontZoom.setState({ shared: getSharedFontZoom(), bySurface: {} });
 }

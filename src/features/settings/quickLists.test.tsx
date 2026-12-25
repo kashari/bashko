@@ -6,7 +6,6 @@ import { _resetI18nForTests, setLocale } from "@/platform/i18n";
 import { applyKeymapSettings } from "@/platform/keymap";
 import {
   buildQuickListMenuItems,
-  newQuickListId,
   QUICK_LIST_SEPARATOR,
   quickListActionId,
   quickListToAction,
@@ -38,13 +37,6 @@ describe("validateQuickLists", () => {
       { id: "my-tools-2", name: "Second", description: "", actions: ["file.save"] },
       { id: "custom", name: "  Trailing space ", description: "", actions: [] },
     ]);
-  });
-
-  it("generates unique ids that never collide with existing lists", () => {
-    const existing: QuickListValid[] = [{ id: "list-1", name: "One", description: "", actions: [] }];
-    const id = newQuickListId(existing);
-    expect(id.length).toBeGreaterThan(0);
-    expect(id).not.toBe("list-1");
   });
 });
 

@@ -15,7 +15,7 @@ import {
   type Keymap,
 } from "@/platform/keymap";
 
-export interface ImportedIdeaKeymap {
+interface ImportedIdeaKeymap {
   name: string;
   /** OpenIDEA preset the keymap is based on. */
   parent: string;

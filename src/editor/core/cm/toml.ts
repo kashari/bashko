@@ -9,7 +9,7 @@ import type { StreamParser, StringStream } from "@codemirror/language";
 
 type Delimiter = '"' | "'" | '"""' | "'''";
 
-export interface TomlState {
+interface TomlState {
   /** The string being read; a multi-line one carries over to the next lines. */
   string: Delimiter | null;
   /** Open arrays and inline tables, innermost last. */

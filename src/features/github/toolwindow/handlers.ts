@@ -7,7 +7,7 @@
  */
 import { setContext } from "@/platform/context";
 
-export interface GithubHandlers {
+interface GithubHandlers {
   /** Submit Review… for the pull request (its pending review, if any). */
   submitReview: (number: number) => void;
   /** Toggle viewed/not viewed state of the selected files / the file in the active diff. */
@@ -22,7 +22,7 @@ export interface GithubHandlers {
   isReviewModeOn: () => boolean;
 }
 
-export type GithubHandlerName = keyof GithubHandlers;
+type GithubHandlerName = keyof GithubHandlers;
 
 const handlers: Partial<GithubHandlers> = {};
 

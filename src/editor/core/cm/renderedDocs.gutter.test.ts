@@ -223,18 +223,6 @@ it("does not flip a comment with nothing to render, nor give it an icon", async 
   expect(toggles(v)).toHaveLength(0);
 });
 
-it("draws the section titles and tooltips again in a new UI language", async () => {
-  const v = open(true);
-  const title = () => v.dom.querySelector(".cm-openidea-renderedDocSections dt")?.textContent;
-  expect(title()).toBe("Params:");
-  await act(async () =>
-    useI18n.setState({ locale: "zh", texts: { Params: "参数", "Toggle Rendered View": "切换渲染视图" } }),
-  );
-  expect(title()).toBe("参数:");
-  await hover(v, 1);
-  expect(toggles(v)[0]?.getAttribute("aria-label")).toBe("切换渲染视图");
-});
-
 /** The declarations the editor's theme gives `selector` (ending the rule's selector). */
 function themeRule(selector: string): CSSStyleDeclaration | null {
   for (const sheet of document.styleSheets)

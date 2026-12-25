@@ -34,7 +34,6 @@ import {
   copySelection,
   delegate,
   deleteSelection,
-  findFileUsages,
   folderOf,
   leadNode,
   openCopyDialog,
@@ -239,7 +238,7 @@ export function selectInTargets(path: string, dir?: boolean): MenuItem[] {
  * The New popup for the active editor's directory, at the caret (centred near
  * the top without one); `orRoot` falls back to the project root without a file.
  */
-export function showNewPopupForEditor(orRoot = false): boolean {
+function showNewPopupForEditor(orRoot = false): boolean {
   const editor = activeEditor();
   const path = editor && !editor.ctx.virtual ? editor.ctx.path : null;
   const directory = path ? dirname(path) : orRoot ? (useProject.getState().project?.root ?? null) : null;
@@ -726,17 +725,6 @@ export function registerProjectActions(): () => void {
       run: ({ arg }) => {
         const node = nodesFrom(arg)[0];
         if (node) delegate("vcs.localHistory", node.path);
-      },
-    },
-    {
-      id: "project.findUsages",
-      title: "Find Usages of File",
-      category: "Project View",
-      when: FOCUS,
-      keywords: ["references", "imports"],
-      run: ({ arg }) => {
-        const node = nodesFrom(arg)[0];
-        if (node && !node.dir) void findFileUsages(node.path);
       },
     },
     {

@@ -87,7 +87,7 @@ function phpToken<H>(stream: StringStream, state: State<H>): string | null {
   return "operator";
 }
 
-export function bladeParser<H>(html: StreamParser<H>): StreamParser<State<H>> {
+function bladeParser<H>(html: StreamParser<H>): StreamParser<State<H>> {
   const copy = (state: H): H =>
     html.copyState
       ? html.copyState(state)

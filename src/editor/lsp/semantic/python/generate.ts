@@ -21,7 +21,7 @@ import {
   skipString,
 } from "./members";
 
-export interface PythonField {
+interface PythonField {
   name: string;
   annotation: string | null;
   /** Default value text (a class field's value). */

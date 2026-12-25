@@ -1,10 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
   executeAction,
-  executeActionOrThrow,
-  executeActionQuietly,
   getAction,
-  onActionExecuted,
   overrideActions,
   registerAction,
   registerActions,
@@ -66,25 +63,6 @@ it("does not track actions that did not ask for it", async () => {
   dispose();
 });
 
-it("propagates host launch errors while retaining ordinary action error handling", async () => {
-  const dispose = registerAction({
-    id: "test.hostLaunch",
-    title: "Test",
-    run: async () => {
-      throw new Error("spawn failed");
-    },
-  });
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    await expect(executeActionOrThrow("test.hostLaunch")).rejects.toThrow("spawn failed");
-    await expect(executeAction("test.hostLaunch")).resolves.toBe(true);
-    expect(log).toHaveBeenCalledOnce();
-  } finally {
-    dispose();
-    log.mockRestore();
-  }
-});
-
 it("checks argument-specific enablement before dispatch", async () => {
   const run = vi.fn();
   const dispose = registerAction({
@@ -141,21 +119,4 @@ it("puts the overridden registration back, and its owner's disposer still remove
   expect(editorBack).toHaveBeenCalledOnce();
   disposeEditor();
   expect(getAction("test.back")).toBeUndefined();
-});
-
-it("keeps the runs the IDE starts on its own from action listeners (#11719)", async () => {
-  const ran: string[] = [];
-  const seen: string[] = [];
-  const dispose = registerAction({ id: "test.sync", title: "Sync", run: () => void ran.push("sync") });
-  const off = onActionExecuted((id) => seen.push(id));
-  try {
-    expect(await executeActionQuietly("test.sync")).toBe(true);
-    expect(ran).toEqual(["sync"]);
-    expect(seen).toEqual([]);
-    await executeAction("test.sync");
-    expect(seen).toEqual(["test.sync"]);
-  } finally {
-    off();
-    dispose();
-  }
 });

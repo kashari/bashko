@@ -179,7 +179,7 @@ function label(fix: CreateFix): string {
   return tx`Create method '${name}' in '${owner}'`;
 }
 
-export function createFixes(state: EditorState, from: number, to: number): CreateFix[] {
+function createFixes(state: EditorState, from: number, to: number): CreateFix[] {
   const tree = syntaxTree(state);
   const unit = state.facet(indentUnit);
   const fixes: CreateFix[] = [];

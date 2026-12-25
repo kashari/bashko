@@ -183,7 +183,7 @@ function onClipboard(e: ReactClipboardEvent<HTMLDivElement>, action: string) {
  * find the nested type by name in that document's outline, and reveal it there.
  * Falls back to opening the inner class file when either step is unavailable.
  */
-export async function revealNestedClass(
+async function revealNestedClass(
   node: ProjectNode,
   options: { preview?: boolean; focus?: boolean } = {},
 ): Promise<void> {

@@ -39,7 +39,7 @@ function singleRow(view: EditorView, pos: number): boolean {
 }
 
 /** The head one visual line up / down from `head` at visible column `goal`, or null at the document edge. */
-export function verticalHead(view: EditorView, head: number, forward: boolean, goal: number): number | null {
+function verticalHead(view: EditorView, head: number, forward: boolean, goal: number): number | null {
   const { state } = view;
   const block = view.lineBlockAt(head);
   if (forward ? block.to >= state.doc.length : block.from <= 0) return null;

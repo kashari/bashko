@@ -512,7 +512,7 @@ let gestures = 0;
  * Starts a go-to gesture on `view`, superseding the one before (its pending hint closes): the
  * result is true once a later gesture, an edit or a closed editor outdates this one.
  */
-export function startGesture(view: EditorView): () => boolean {
+function startGesture(view: EditorView): () => boolean {
   const gesture = ++gestures;
   latestGesture.set(view, gesture);
   pendingGestureHints.get(view)?.();
@@ -2035,7 +2035,7 @@ function recentHighlightsAt(view: EditorView, doc: Text, head: number): Highligh
 }
 
 /** IDEA's status bar text while ⌘⇧F7 highlights are shown. */
-export const useUsagesStatus = create<{ text: string | null; owner: EditorView | null }>(() => ({
+const useUsagesStatus = create<{ text: string | null; owner: EditorView | null }>(() => ({
   text: null,
   owner: null,
 }));
@@ -2126,22 +2126,6 @@ export function highlightUsages(view: EditorView) {
     return;
   }
   void fetchHighlights(view, true);
-}
-
-/**
- * ⌃⌥↓ / ⌃⌥↑: the next (previous) highlighted usage of the element at the caret,
- * wrapping, with the caret at the same offset inside it.
- */
-export function gotoHighlightedUsage(view: EditorView, dir: 1 | -1): boolean {
-  const st = view.state.field(highlightField, false);
-  const ranges = [...(st?.ranges ?? [])].sort((a, b) => a.from - b.from);
-  const head = view.state.selection.main.head;
-  const current = ranges.findIndex((r) => r.from <= head && head <= r.to);
-  if (ranges.length < 2 || current < 0) return false;
-  const target = ranges[(current + dir + ranges.length) % ranges.length]!;
-  const pos = Math.min(target.from + (head - ranges[current]!.from), target.to);
-  view.dispatch({ selection: EditorSelection.cursor(pos), scrollIntoView: true, userEvent: "select.navigate" });
-  return true;
 }
 
 const highlightPlugin = ViewPlugin.fromClass(

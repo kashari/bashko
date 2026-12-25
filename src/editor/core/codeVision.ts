@@ -8,7 +8,7 @@ import type { MenuItem } from "@/ui";
 
 type CodeVisionKey = "codeVision" | "codeVisionUsages" | "codeVisionAuthor" | "codeVisionInheritors";
 
-export async function setCodeVisionSetting(key: CodeVisionKey, on: boolean): Promise<void> {
+async function setCodeVisionSetting(key: CodeVisionKey, on: boolean): Promise<void> {
   try {
     useProject.setState({
       settings: await call(commands.settingsSet("global", `editor.inlay.${key}`, JSON.stringify(on))),

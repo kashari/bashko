@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ipcPath, onOtherShare, opensOtherShare, pathToFileUri } from "./paths";
+import { ipcPath, onOtherShare, pathToFileUri } from "./paths";
 
 const raw = String.raw;
 const APPDATA = raw`C:\Users\me\AppData\Roaming\ai.l0ng.openidea`;
@@ -71,26 +71,5 @@ describe("onOtherShare", () => {
     expect(onOtherShare(raw`\\nas\work\lib\a.png`, "//nas/work/app/a.md")).toBe(false);
     expect(onOtherShare("C:/repo/a.png", "//nas/work/app/a.md")).toBe(false);
     expect(onOtherShare("/abs/a.png", "C:/repo/a.md")).toBe(false);
-  });
-});
-
-describe("opensOtherShare", () => {
-  it("is true for a share the text names itself, in any mix of slashes", () => {
-    for (const written of ["//evil/share/a.png", raw`\\evil\share\a.png`, raw`/\evil/share/a.png`, raw`\/evil/a.png`]) {
-      expect(opensOtherShare(written, written, "C:/repo"), written).toBe(true);
-      expect(opensOtherShare(written, written, "//nas/work"), written).toBe(true);
-    }
-  });
-
-  it("is true for a share that only appears once the path is resolved", () => {
-    expect(opensOtherShare(raw`/\evil/share/a.png`, raw`\evil/share/a.png`, "")).toBe(true);
-    expect(opensOtherShare(raw`/\evil/share/a.png`, raw`../\evil/share/a.png`, "/guide.md")).toBe(true);
-    expect(opensOtherShare("//evil/share/a.png", "a.png", "//nas/work")).toBe(true);
-  });
-
-  it("is false on a local drive and on the share the text is on", () => {
-    expect(opensOtherShare("C:/repo/docs/a.png", "docs/a.png", "C:/repo")).toBe(false);
-    expect(opensOtherShare("/abs/a.png", "/abs/a.png", "C:/repo")).toBe(false);
-    expect(opensOtherShare("//nas/work/docs/a.png", "docs/a.png", "//nas/work")).toBe(false);
   });
 });

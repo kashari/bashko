@@ -13,7 +13,7 @@
 import type { FileMatches, RequestId, SearchQuery, SearchSummary } from "@/platform/ipc";
 import { preserveCase } from "@/platform/search";
 
-export type FindStatus = "idle" | "validating" | "invalid" | "searching" | "done" | "error";
+type FindStatus = "idle" | "validating" | "invalid" | "searching" | "done" | "error";
 
 export interface FindState {
   status: FindStatus;

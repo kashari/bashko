@@ -8,7 +8,6 @@ import {
   onEditorEvent,
   registerSaveParticipant,
   remoteChange,
-  setLibraryRoots,
   shownAgain,
 } from "@/editor/api";
 import type { DocId } from "@/platform/ipc";
@@ -895,37 +894,6 @@ describe("DocumentManager + slots", () => {
     }
   });
 
-  it("follows a file made read-only or writable outside the IDE", async () => {
-    const { backend, manager } = setup({ "/p/a.txt": "abc", "/lib/Dep.java": "class Dep {}" });
-    let handler: Parameters<NonNullable<typeof backend.onReadOnly>>[0] = () => {};
-    backend.onReadOnly = (h) => {
-      handler = h;
-      return () => {};
-    };
-    manager.stop();
-    manager.start();
-    const removeLibraryRoots = setLibraryRoots("test", ["/lib"]);
-    const model = await manager.acquire("/p/a.txt");
-    const library = await manager.acquire("/lib/Dep.java");
-    const slot = new EditorSlot(model, "t1", host);
-    try {
-      handler({ doc: model.doc, readOnly: true });
-      expect(useDocMeta.getState()["/p/a.txt"]).toMatchObject({ readOnly: true, banner: "readOnly" });
-      expect(slot.currentState().readOnly).toBe(true);
-      handler({ doc: model.doc, readOnly: false });
-      expect(useDocMeta.getState()["/p/a.txt"]).toMatchObject({ readOnly: false, banner: null });
-      expect(slot.currentState().readOnly).toBe(false);
-      // Library sources stay read-only whatever their files allow, as when they open.
-      handler({ doc: library.doc, readOnly: false });
-      expect(library.getMeta().readOnly).toBe(true);
-    } finally {
-      slot.dispose();
-      removeLibraryRoots();
-      manager.releaseProjectDocuments();
-      manager.stop();
-    }
-  });
-
   describe("a library source whose module is linked to the project", () => {
     const path = "/linked/src/Foo.java";
     const link = (linkedModules: string[], librariesListed = true) =>
@@ -992,36 +960,6 @@ describe("DocumentManager + slots", () => {
       expect(model.getMeta()).toMatchObject({ readOnly: true, banner: "readOnly" });
     });
 
-    it("is read-only again once its folder is listed as a library, but not over unsaved edits", async () => {
-      const { manager } = setup({ [path]: "class Foo {}" });
-      const model = await manager.acquire(path);
-      link(["/linked"]);
-      model.setMeta({ dirty: true });
-      const dispose = setLibraryRoots("test", ["/linked/src"]);
-      try {
-        expect(model.getMeta().readOnly).toBe(false);
-        await model.save("explicit");
-        // Nothing is left to save: it is read-only at once.
-        expect(model.getMeta()).toMatchObject({ dirty: false, readOnly: true, banner: null });
-      } finally {
-        dispose();
-      }
-      expect(model.getMeta().readOnly).toBe(false);
-    });
-
-    it("stays writable after the save when the user made it so meanwhile", async () => {
-      const { manager } = setup({ [path]: "class Foo {}" });
-      link(["/linked"]);
-      const model = await manager.acquire(path);
-      model.setMeta({ dirty: true });
-      const dispose = setLibraryRoots("test", ["/linked/src"]);
-      model.setReadOnly(true);
-      model.setReadOnly(false);
-      await model.save("explicit");
-      expect(model.getMeta()).toMatchObject({ dirty: false, readOnly: false });
-      dispose();
-    });
-
     it("waits for both lists before it releases the file", async () => {
       const { manager } = setup({ [path]: "class Foo {}" });
       const model = await manager.acquire(path);
@@ -1046,26 +984,6 @@ describe("DocumentManager + slots", () => {
       expect(model.getMeta()).toMatchObject({ dirty: false, readOnly: true });
     });
 
-    it.each([
-      ["outside the modules", []],
-      ["in a module", ["/linked"]],
-    ])("leaves a library file %s writable that was made so", async (_, modules) => {
-      const dispose = setLibraryRoots("test", ["/linked/src"]);
-      const { manager } = setup({ [path]: "class Foo {}" });
-      link(modules);
-      const model = await manager.acquire(path);
-      expect(model.getMeta().readOnly).toBe(true);
-      model.setReadOnly(false);
-      link([...modules]);
-      expect(model.getMeta().readOnly).toBe(false);
-      model.setMeta({ dirty: true });
-      expect(await manager.acquire(path)).toBe(model);
-      await model.save("explicit");
-      expect(await manager.acquire(path)).toBe(model);
-      expect(model.getMeta()).toMatchObject({ dirty: false, readOnly: false });
-      dispose();
-    });
-
     it("leaves a file opened by hand editable when a navigation opens it too", async () => {
       const file = "/elsewhere/Direct.java";
       const { manager } = setup({ [file]: "" });
@@ -1073,17 +991,6 @@ describe("DocumentManager + slots", () => {
       markLibraryFile(file);
       expect(await manager.acquire(file)).toBe(model);
       expect(model.getMeta().readOnly).toBe(false);
-    });
-
-    it("leaves the files in the project folder and of an unlinked module as they are", async () => {
-      const files = ["/p/lib/Own.java", "/linked/src/Direct.java"];
-      const { manager } = setup(Object.fromEntries(files.map((f) => [f, ""])));
-      link(["/linked"]);
-      const models = await Promise.all(files.map((f) => manager.acquire(f)));
-      link([]);
-      const dispose = setLibraryRoots("test", ["/p/lib", "/linked/src"]);
-      expect(models.map((m) => m.getMeta().readOnly)).toEqual([false, false]);
-      dispose();
     });
 
     it("configures the editors of a file opened before the module arrived for the project", async () => {

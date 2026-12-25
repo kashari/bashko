@@ -47,14 +47,14 @@ export interface PromptInputOptions {
   verbatim?: boolean;
 }
 
-export interface ChooseItemOptions {
+interface ChooseItemOptions {
   title: string;
   items: readonly string[];
   /** Shown when `items` is empty. */
   empty?: string;
 }
 
-export interface PickItemsOptions {
+interface PickItemsOptions {
   title: string;
   items: readonly { key: string; label: string; description?: string | null }[];
   multiple: boolean;

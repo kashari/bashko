@@ -19,18 +19,10 @@ export { invokeRuntime };
 export type InvokeRoute = (cmd: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<unknown> | null;
 
 let route: InvokeRoute | null = null;
-let machineRoute: InvokeRoute | null = null;
+const machineRoute: InvokeRoute | null = null;
 
 export function setInvokeRoute(next: InvokeRoute | null) {
   route = next;
-}
-
-/**
- * Where this machine's commands (`invokeLocal`) run when this process has no backend of its own:
- * the phone's runs on the paired desktop.
- */
-export function setMachineRoute(next: InvokeRoute | null) {
-  machineRoute = next;
 }
 
 /** Whether even this machine's commands run on a paired backend. */

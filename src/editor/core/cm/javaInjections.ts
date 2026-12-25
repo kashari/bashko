@@ -10,15 +10,7 @@
  *
  * A `// language=…` comment (`languageComments.ts`) names the language of the literal after it.
  */
-import {
-  ensureSyntaxTree,
-  LanguageSupport,
-  LRLanguage,
-  StreamLanguage,
-  syntaxTree,
-  type StringStream,
-} from "@codemirror/language";
-import type { EditorState } from "@codemirror/state";
+import { LanguageSupport, LRLanguage, StreamLanguage, type StringStream } from "@codemirror/language";
 import { literalBounds } from "./javaLiterals";
 import { java, javaLanguage } from "@codemirror/lang-java";
 import {
@@ -28,11 +20,9 @@ import {
   type Parser,
   type SyntaxNode,
   type SyntaxNodeRef,
-  type Tree,
 } from "@lezer/common";
 import { SQLDialect, StandardSQL } from "@codemirror/lang-sql";
 import {
-  commentFragment,
   commentInjection,
   languageIdCompletion,
   LANGUAGE_IDS,
@@ -282,7 +272,7 @@ function annotationValue(ref: SyntaxNodeRef, input: Input) {
 const isScript = (from: number, input: Input) => /^\s*<script>/.test(input.read(from, from + 40));
 
 /** The nested parse for an annotation attribute value (`ElementValuePair`) or a lone value. */
-export function javaInjection() {
+function javaInjection() {
   return (ref: SyntaxNodeRef, input: Input): NestedParse | null => {
     const value = annotationValue(ref, input);
     if (!value) return null;
@@ -293,47 +283,6 @@ export function javaInjection() {
     if (language === "Native SQL" && isScript(overlay[0]!.from, input)) return null;
     return { parser: embeddedParsers()[jpql ? "JPQL" : language], overlay };
   };
-}
-
-/** The `language=` ids that mean SQL. */
-const SQL_IDS = new Set("sql genericsql postgresql mysql mariadb sqlite tsql sqlserver oracle plsql".split(" "));
-
-/** One literal of an SQL statement: the range between its quotes, escapes included. */
-export interface SqlLiteral {
-  from: number;
-  to: number;
-  textBlock: boolean;
-}
-
-const statements = new WeakMap<Tree, SqlLiteral[][]>();
-
-/**
- * The SQL statements of a Java file, each as the literals it is written in: native `@Query`,
- * MyBatis annotations and `language=sql` comments, as they are highlighted. JPQL is not SQL.
- */
-export function javaSqlStatements(state: EditorState): SqlLiteral[][] {
-  const tree = ensureSyntaxTree(state, state.doc.length, 100) ?? syntaxTree(state);
-  let found = statements.get(tree);
-  if (found) return found;
-  const input = { read: (from: number, to: number) => state.doc.sliceString(from, to) } as Input;
-  const out: SqlLiteral[][] = [];
-  const add = (nodes: SyntaxNode[]) => {
-    const list = nodes.map((n) => ({ ...literalBounds(n, input), textBlock: n.name === "TextBlock" }));
-    if (list.length && !isScript(list[0]!.from, input)) out.push(list);
-  };
-  tree.iterate({
-    enter: (ref) => {
-      const comment = commentFragment(ref, input, JAVA_COMMENTS);
-      if (comment) {
-        if (SQL_IDS.has(comment.id.toLowerCase())) add(comment.literals);
-        return;
-      }
-      const value = annotationValue(ref, input);
-      if (value && !value.jpql && (value.language === "SQL" || value.language === "Native SQL")) add(value.literals);
-    },
-  });
-  statements.set(tree, (found = out));
-  return found;
 }
 
 /** IDEA's ids for the embedded languages Java strings have here only, by lowercase id. */

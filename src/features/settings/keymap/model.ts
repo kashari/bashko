@@ -253,7 +253,7 @@ const KEY_ALIASES: Record<string, string> = {
   "→": "right",
 };
 
-export interface QueryStroke {
+interface QueryStroke {
   mods: Set<string>;
   key: string | null;
 }

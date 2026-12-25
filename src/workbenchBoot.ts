@@ -11,7 +11,7 @@ import { mountWindowRoot } from "./windowBoot";
 import { activateWorkbench } from "./workbench/activate";
 import { Workbench } from "./workbench/Workbench";
 
-export async function initializeWorkbenchWindow() {
+async function initializeWorkbenchWindow() {
   markStartup("script");
   // Queue shortcuts from the moment the window starts until features are in.
   const earlyKeys = typeof window === "undefined" ? null : queueEarlyKeys();

@@ -7,14 +7,7 @@ vi.mock("@/workbench/contributions", async (importOriginal) => ({
   maybeEditorService: () => ({ openFile, activePath }),
 }));
 
-import {
-  isLibraryPath,
-  isLibrarySource,
-  libraryNavigationOrigin,
-  markLibraryFile,
-  openCodeLocation,
-  setLibraryRoots,
-} from "./api";
+import { isLibraryPath, isLibrarySource, libraryNavigationOrigin, markLibraryFile, openCodeLocation } from "./api";
 import { useProject } from "@/platform/project";
 import { useProjectRoots } from "@/platform/projectRoots";
 
@@ -159,22 +152,6 @@ describe("openCodeLocation", () => {
       expect(isLibraryPath("/work/linked/src/Before.java")).toBe(true);
     });
 
-    it.each([
-      ["an archive in the module", "/work/linked/lib/dep-sources.jar!/dep/Dep.java"],
-      [
-        "the Java server's copy of a library source",
-        "/work/linked/java-analyzer/sources/src/0123456789abcdef/java/util/List.java",
-      ],
-      ["a JDK's sources below the folder", "/work/linked/jdk/src/java.base/java/util/List.java"],
-    ])("keeps %s read-only", async (_, path) => {
-      const dispose = setLibraryRoots("test", ["/work/linked/jdk/src"]);
-      link("/work/app", []);
-      await openCodeLocation(path);
-      link("/work/app", ["/work/linked"]);
-      expect(isLibraryPath(path)).toBe(true);
-      dispose();
-    });
-
     it("takes no file out of the libraries before they are listed", async () => {
       const path = "/work/linked/src/Early.java";
       link("/work/app", ["/work/linked"]);
@@ -186,15 +163,6 @@ describe("openCodeLocation", () => {
       expect(own(path)).toBe(true);
     });
 
-    it("knows a library in the module in a Windows path of either form", async () => {
-      const dispose = setLibraryRoots("test", ["C:/linked/vendor"]);
-      link("C:/work/app", ["C:/linked"]);
-      const path = "C:\\linked\\vendor\\Foo.java";
-      await openCodeLocation(path);
-      expect(isLibraryPath(path)).toBe(true);
-      dispose();
-    });
-
     it("starts a new origin at a file its module took out of the libraries", async () => {
       link("/work/app", []);
       activePath.mockReturnValue("/work/app/Api/A.cs");
@@ -204,21 +172,6 @@ describe("openCodeLocation", () => {
       await openCodeLocation("/tmp/MetadataAsSource/C.cs");
       expect(libraryNavigationOrigin("/tmp/MetadataAsSource/C.cs")).toBe("/work/linked/Web/B.cs");
       activePath.mockReturnValue(null);
-    });
-
-    it("takes a file for a library source again when its folder is listed as a library later", async () => {
-      const path = "/work/linked/vendor/Vendor.java";
-      link("/work/app", ["/work/linked"]);
-      markLibraryFile(path);
-      expect(own(path)).toBe(true);
-      const dispose = setLibraryRoots("test", ["/work/linked/vendor"]);
-      expect(isLibraryPath(path)).toBe(true);
-      expect(isLibrarySource({ path, virtual: false })).toBe(true);
-      activePath.mockReturnValue("/work/app/src/App.java");
-      await openCodeLocation(path);
-      expect(libraryNavigationOrigin(path)).toBe("/work/app/src/App.java");
-      activePath.mockReturnValue(null);
-      dispose();
     });
 
     it.each([

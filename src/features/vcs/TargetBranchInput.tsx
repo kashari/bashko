@@ -11,7 +11,7 @@ import { useTx } from "@/platform/i18n";
 import { recentPushTargets } from "./pushHistory";
 import styles from "./common.module.css";
 
-export interface RemoteBranchSuggestion {
+interface RemoteBranchSuggestion {
   /** Branch name on the remote, without the remote's prefix. */
   name: string;
   /** Highlighted characters of `name`. */

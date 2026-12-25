@@ -1,7 +1,7 @@
 /** Image viewer zoom: IDEA-like steps, fit-to-window and wheel zoom. */
 
-export const MIN_ZOOM = 1 / 32;
-export const MAX_ZOOM = 64;
+const MIN_ZOOM = 1 / 32;
+const MAX_ZOOM = 64;
 const STEP = 1.25;
 
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));

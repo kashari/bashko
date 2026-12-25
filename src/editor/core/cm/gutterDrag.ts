@@ -16,7 +16,7 @@ export function lineRangeSelection(state: EditorState, start: number, end: numbe
 }
 
 /** Line-number column or empty gutter space; not the fold chevrons, VCS annotations or a gutter's own markers. */
-export function inLineSelectArea(target: EventTarget | null): boolean {
+function inLineSelectArea(target: EventTarget | null): boolean {
   const t = target as HTMLElement | null;
   if (!t?.closest?.(".cm-gutters") || t.closest(".cm-foldGutter, .cm-vcs-blame")) return false;
   if (t.closest(".cm-lineNumbers")) return true;

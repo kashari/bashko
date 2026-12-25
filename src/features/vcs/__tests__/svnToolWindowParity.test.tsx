@@ -113,7 +113,6 @@ vi.mock("../store", async (importOriginal) => ({
 
 import { getAction, isActionEnabled } from "@/platform/actions";
 import { setContext } from "@/platform/context";
-import { setLocale } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
 import { useTasks } from "@/workbench/tasks";
 import { registerVcsActions } from "../actions";
@@ -894,22 +893,6 @@ describe("Incoming", () => {
     mocks.svnIncomingRevisions.mockResolvedValue(ok([revision(A, 7, NOW, "alice")]));
     await act(async () => notifySvnProjectUpdated());
     expect(await screen.findByText("change 7")).toBeInTheDocument();
-  });
-
-  it.skip("M10: follows the UI's language", async () => {
-    // Wednesday noon of last week: "now minus 8 days" falls two weeks back on a Sunday.
-    const today = new Date();
-    const lastWeek = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() - 4, 12);
-    mocks.svnIncomingRevisions.mockResolvedValue(ok([revision(A, 7, lastWeek.getTime())]));
-    render(<SvnIncomingPanel />);
-    await screen.findByText("change 7");
-    expect(screen.getByText("Last Week")).toBeInTheDocument();
-    await act(async () => void (await setLocale("zh")));
-    try {
-      expect(await screen.findByText("上周")).toBeInTheDocument();
-    } finally {
-      await act(async () => void (await setLocale("en")));
-    }
   });
 });
 

@@ -11,7 +11,7 @@ const PROPERTY = "--project-gradient-x";
 const placers = new Set<() => void>();
 
 /** Horizontal centre of `icon` in `frame`, in whole pixels. */
-export function gradientCenter(frame: { left: number }, icon: { left: number; width: number }): number {
+function gradientCenter(frame: { left: number }, icon: { left: number; width: number }): number {
   return Math.round(icon.left + icon.width / 2 - frame.left);
 }
 

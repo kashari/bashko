@@ -15,7 +15,7 @@ export interface ChangeModule {
   tool?: "maven" | "gradle";
 }
 
-export interface ChangeModulesInput {
+interface ChangeModulesInput {
   projectRoot: string | null;
   projectName?: string;
   workspaceProjects?: readonly string[];

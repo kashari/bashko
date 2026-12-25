@@ -75,7 +75,7 @@ const FILTERS: { status: DirectoryCompareStatus; title: string; icon: IconName }
   { status: "rightOnly", title: "Show files only on right", icon: "diff-arrow-left" },
 ];
 /** IDEA's "Compare by" choices; the last one picked is kept for the next comparison. */
-export const COMPARE_MODES: ReadonlyArray<{ value: DirectoryCompareMode; label: string }> = [
+const COMPARE_MODES: ReadonlyArray<{ value: DirectoryCompareMode; label: string }> = [
   { value: "content", label: "Binary content" },
   { value: "text", label: "Text" },
   { value: "size", label: "Size" },
@@ -288,7 +288,7 @@ export function directoryDiff(left: string, right: string, entry: DirectoryCompa
 }
 
 /** A separator naming a folder (one present on both sides heads its group as a selectable `folder` row). */
-export type DirectoryRow = { section: string } | { entry: DirectoryCompareEntry; folder?: boolean };
+type DirectoryRow = { section: string } | { entry: DirectoryCompareEntry; folder?: boolean };
 
 /**
  * The table's rows: entries grouped under a row per folder (files at the top level first). A

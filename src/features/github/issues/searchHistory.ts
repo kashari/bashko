@@ -33,7 +33,7 @@ function save(key: string, value: unknown) {
   }
 }
 
-export function withIssueSearch(
+function withIssueSearch(
   history: readonly IssueSearchValue[],
   v: IssueSearchValue,
   defaultSearch: IssueSearchValue = DEFAULT_ISSUE_SEARCH,

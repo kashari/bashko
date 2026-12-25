@@ -16,12 +16,12 @@ export type Antialiasing = "subpixel" | "greyscale" | "none";
 function defaultAntialiasing(): Antialiasing {
   return usePlatform.getState().os === "windows" ? "subpixel" : "greyscale";
 }
-export type OpenProjectIn = "ask" | "new" | "same" | "tab";
-export type CloseRemoteWindow = "ask" | "keep" | "stop";
+type OpenProjectIn = "ask" | "new" | "same" | "tab";
+type CloseRemoteWindow = "ask" | "keep" | "stop";
 export type NotificationDisplay = "balloon" | "sticky" | "none";
 export type NavigationBarPosition = "top" | "statusBar" | "hidden";
 export type BackgroundImageFill = "scale" | "plain" | "tile";
-export const BACKGROUND_IMAGE_ANCHORS = [
+const BACKGROUND_IMAGE_ANCHORS = [
   "top-left",
   "top",
   "top-right",
@@ -34,7 +34,7 @@ export const BACKGROUND_IMAGE_ANCHORS = [
 ] as const;
 export type BackgroundImageAnchor = (typeof BACKGROUND_IMAGE_ANCHORS)[number];
 
-export type BackgroundImageScope = "surfaces" | "window";
+type BackgroundImageScope = "surfaces" | "window";
 
 /** Appearance › Background Image; an empty `path` shows no image. */
 export interface BackgroundImageValid {
@@ -62,8 +62,8 @@ export const DEFAULT_GLASS: GlassSettingsValid = {
   blur: 24,
   saturation: 180,
 };
-export type PresentationAssistantSize = "small" | "medium" | "large";
-export const PRESENTATION_ASSISTANT_POSITIONS = [
+type PresentationAssistantSize = "small" | "medium" | "large";
+const PRESENTATION_ASSISTANT_POSITIONS = [
   "top-left",
   "top",
   "top-right",
@@ -71,11 +71,11 @@ export const PRESENTATION_ASSISTANT_POSITIONS = [
   "bottom",
   "bottom-right",
 ] as const;
-export type PresentationAssistantPosition = (typeof PRESENTATION_ASSISTANT_POSITIONS)[number];
-export const PRESENTATION_ASSISTANT_DURATION = { min: 1, max: 60 } as const;
+type PresentationAssistantPosition = (typeof PRESENTATION_ASSISTANT_POSITIONS)[number];
+const PRESENTATION_ASSISTANT_DURATION = { min: 1, max: 60 } as const;
 
 /** Appearance › Presentation Assistant: the name and shortcut of each action the user runs. */
-export interface PresentationAssistantValid {
+interface PresentationAssistantValid {
   enabled: boolean;
   size: PresentationAssistantSize;
   durationSeconds: number;
@@ -153,7 +153,7 @@ export interface AppearanceExtras {
   presentationAssistant: PresentationAssistantValid;
 }
 
-export interface DateFormatValid {
+interface DateFormatValid {
   overrideSystem: boolean;
   pattern: string;
   use24Hour: boolean;
@@ -179,13 +179,13 @@ export interface GeneralExtras {
   dateFormat: DateFormatValid;
 }
 
-export interface NotificationGroupValid {
+interface NotificationGroupValid {
   display: NotificationDisplay;
   log: boolean;
 }
 
 /** When a finished terminal command notifies (#3712, Settings › Notifications › Terminal). */
-export type TerminalCompletionMode = "off" | "longRunning" | "all";
+type TerminalCompletionMode = "off" | "longRunning" | "all";
 
 export interface NotificationsValid {
   balloons: boolean;
@@ -203,7 +203,7 @@ export interface NotificationsValid {
 }
 
 /** A notification muted with Don't Show Again: matched by `id`, listed by `title`. */
-export interface MutedNotificationValid {
+interface MutedNotificationValid {
   id: string;
   title: string;
   verbatim: boolean;
@@ -219,9 +219,9 @@ function validateMuted(raw: unknown): MutedNotificationValid[] {
   });
 }
 
-export const IDLE_LIMITS = { min: 1, max: 3600 } as const;
-export const RECENT_PROJECTS_LIMIT = { min: 0, max: 200 } as const;
-export const HIBERNATE_TAB_MINUTES_LIMITS = { min: 1, max: 1440 } as const;
+const IDLE_LIMITS = { min: 1, max: 3600 } as const;
+const RECENT_PROJECTS_LIMIT = { min: 0, max: 200 } as const;
+const HIBERNATE_TAB_MINUTES_LIMITS = { min: 1, max: 1440 } as const;
 export const PROJECT_COLOR_STRENGTH = { min: 10, max: 70 } as const;
 /**
  * Range of the "Maximum number of folders" setting for sticky folders in trees.

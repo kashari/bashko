@@ -22,7 +22,7 @@ export async function refreshWindowGroup() {
   setContext("windowGrouped", useWindowGroup.getState().tabs.length > 1);
 }
 
-export async function selectWindowTab(label: string) {
+async function selectWindowTab(label: string) {
   await call(commands.windowGroupSelect(label));
 }
 

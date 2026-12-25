@@ -1033,7 +1033,7 @@ export function showFileAtRevision(commit: Commit, target: string, external = fa
 }
 
 /** Files that differ between `rev` (a commit or branch) and the working tree, in the Compare tool window. */
-export function showDiffWithWorkingTree(rev: string, label = rev) {
+function showDiffWithWorkingTree(rev: string, label = rev) {
   showWorktreeComparison(rev, label);
 }
 

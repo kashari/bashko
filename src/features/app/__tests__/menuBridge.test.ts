@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerAction } from "@/platform/actions";
-import { _resetI18nForTests, setLocale } from "@/platform/i18n";
+import { _resetI18nForTests } from "@/platform/i18n";
 import { useKeymap } from "@/platform/keymap";
 import * as ipc from "@/platform/ipc";
-import { setMachineRoute } from "@/platform/tauriCore";
 import { resetDistractionFree, setDistractionFree } from "@/workbench/distractionFree";
 import { useFullscreen } from "@/workbench/zenMode";
-import { registerMenuSlotItem, registerStatusItem, registerToolWindow } from "@/workbench/contributions";
+import { registerStatusItem, registerToolWindow } from "@/workbench/contributions";
 import { setOtherVcsRoots } from "@/platform/gitEnabled";
 import { useProject } from "@/platform/project";
 import { _reloadLayouts, saveLayout } from "@/workbench/toolwindows/layouts";
@@ -27,39 +26,6 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 }));
 
 describe("menu state from the frontend", () => {
-  it("preserves the plugin's Tools submenu order and uses the localized actions", () => {
-    const slot = "pluginTools/plugin.notes.menu";
-    const offs = ["Write", "Find"].flatMap((title) => {
-      const action = `plugin.notes.${title.toLowerCase()}`;
-      return [
-        registerAction({ id: action, title, run: () => {} }),
-        registerMenuSlotItem(slot, { action, label: action }),
-      ];
-    });
-    try {
-      expect(dynamicMenuItems()[slot]?.map((i) => i.label)).toEqual(["Write", "Find"]);
-    } finally {
-      offs.forEach((off) => off());
-    }
-  });
-
-  it("does not configure the native window menu on a phone paired with the desktop", async () => {
-    vi.useFakeTimers();
-    vi.spyOn(ipc, "isTauri").mockReturnValue(true);
-    const configure = vi.spyOn(ipc.commands, "menuConfigure").mockResolvedValue();
-    setMachineRoute(() => null);
-    const dispose = installMenuBridge();
-    try {
-      await vi.advanceTimersByTimeAsync(120);
-      expect(configure).not.toHaveBeenCalled();
-    } finally {
-      dispose();
-      setMachineRoute(null);
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-    }
-  });
-
   it("refreshes the focused window's enablement even if context changes during the debounce", async () => {
     vi.useFakeTimers();
     vi.spyOn(ipc, "isTauri").mockReturnValue(true);
@@ -347,11 +313,6 @@ describe("menu config", () => {
     expect(buildMenuConfig("macos").labels["menu.app.quit"]).toBe("Quit Bashko");
     expect(buildMenuConfig("windows").labels["menu.app.quit"]).toBe("Exit");
     expect(buildMenuConfig("windows").labels["menu.help.showLog"]).toBe("Show Log in Explorer");
-    await setLocale("zh");
-    const zh = buildMenuConfig("macos");
-    expect(zh.locale).toBe("zh");
-    expect(zh.labels["menu.file"]).toBe("文件");
-    expect(zh.labels["menu.file.save"]).toBe("全部保存");
   });
 
   it("gives keys a native menu can show as they are", () => {
@@ -439,12 +400,6 @@ describe("window-scoped menu labels", () => {
       expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("Recompile");
       setContext("editorPath", "untitled:Untitled-1.java");
       expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("Recompile");
-
-      await setLocale("zh");
-      setContext("editorPath", null);
-      expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("重新编译");
-      setContext("editorPath", "/p/src/Main.java");
-      expect(buildMenuConfig("macos").labels["menu.build.compileFile"]).toBe("重新编译 'Main.java'");
     } finally {
       clearContext("editorPath");
     }

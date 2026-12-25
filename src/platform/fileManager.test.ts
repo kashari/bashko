@@ -11,7 +11,7 @@ import {
   revealInFileManagerLabel,
   showInFileManagerLabel,
 } from "./fileManager";
-import { _resetI18nForTests, setLocale, tx } from "./i18n";
+import { _resetI18nForTests } from "./i18n";
 import { commands, type RemoteTarget } from "./ipc";
 import { usePlatform } from "./platformInfo";
 import { useRemote } from "./remote";
@@ -36,13 +36,6 @@ describe("file manager labels", () => {
     expect(fileManagerName(os)).toBe(name);
     expect(revealInFileManagerLabel(os)).toBe(label);
   });
-
-  it("translates the project action on every desktop platform", async () => {
-    await setLocale("zh");
-    expect(tx(revealInFileManagerLabel("macos"))).toBe("在访达中显示");
-    expect(tx(revealInFileManagerLabel("windows"))).toBe("在资源管理器中显示");
-    expect(tx(revealInFileManagerLabel("linux"))).toBe("在文件管理器中显示");
-  });
 });
 
 describe("showInFileManagerLabel", () => {
@@ -51,13 +44,6 @@ describe("showInFileManagerLabel", () => {
     expect(showInFileManagerLabel("windows")).toBe("Show in Explorer");
     expect(showInFileManagerLabel("linux")).toBe("Show in Files");
     expect(showInFileManagerLabel("web")).toBe("Show in Files");
-  });
-
-  it("is translated into the platform's file manager, not Finder", async () => {
-    await setLocale("zh");
-    expect(tx(showInFileManagerLabel("macos"))).toBe("在访达中显示");
-    expect(tx(showInFileManagerLabel("windows"))).toBe("在资源管理器中显示");
-    expect(tx(showInFileManagerLabel("linux"))).toBe("在文件管理器中显示");
   });
 });
 

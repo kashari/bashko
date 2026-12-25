@@ -13,7 +13,7 @@ import type { EditorInput } from "@/workbench/contributions";
 import { initialTabsState, paneIds, type LayoutNode, type Pane, type Tab, type TabsState } from "./tabs";
 
 /** A file tab (`path`), or a tab of a restorable editor kind (`input`, with JSON `data`). */
-export interface SessionTab {
+interface SessionTab {
   path?: string;
   input?: EditorInput;
   pinned?: boolean;
@@ -22,7 +22,7 @@ export interface SessionTab {
   library?: boolean;
 }
 
-export type SessionLayout =
+type SessionLayout =
   | { kind: "pane"; tabs: SessionTab[]; active: number }
   | { kind: "split"; dir: "row" | "column"; children: SessionLayout[] };
 

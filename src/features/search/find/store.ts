@@ -158,7 +158,7 @@ export function runFindPopupCommand(c: FindPopupCommand): boolean {
   return true;
 }
 
-export interface FindArg {
+interface FindArg {
   directory?: string;
   query?: string;
 }
@@ -248,7 +248,7 @@ export function buildQuery(o: FindOptions, scope: SearchScope, maxMatches: numbe
   return q;
 }
 
-export interface ScopeInputs {
+interface ScopeInputs {
   root: string | null;
   /** Files of the open editors (Open Files). */
   openPaths: () => string[];

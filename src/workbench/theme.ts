@@ -10,7 +10,6 @@ import {
   isThemeChoiceId,
   parsePluginSchemeRef,
   parsePluginThemeRef,
-  previewPluginTheme,
   schemeGroups,
   themeChoices,
   themeKind,
@@ -26,7 +25,7 @@ import type { CustomColorSchemes } from "@/platform/editorSettings";
 import { resolveTokenColor, toHex } from "@/platform/cssColor";
 import type { SelectOption } from "@/ui";
 
-export type ThemeSetting = ThemeChoiceId | "system";
+type ThemeSetting = ThemeChoiceId | "system";
 /** PyCharm's brand blue: the accent both Islands themes ship with. */
 export const DEFAULT_ACCENT = "#3871e1";
 /** Accent presets (Settings › Appearance, Welcome › Customize); the first is the Islands default. */
@@ -79,11 +78,6 @@ export function resolveThemeChoice(a: AppearanceLike | undefined, systemLight: b
 export function resolveThemeId(a: AppearanceLike | undefined, systemLight: boolean): BuiltinThemeId {
   const sync = !!(a?.syncWithOs || a?.theme === "system");
   return baseTheme(resolveThemeChoice(a, systemLight), sync && !systemLight ? "dark" : "light");
-}
-
-/** `dark-hc` resolves to `dark` plus `data-contrast="high"`. */
-export function resolveTheme(setting: string | undefined, systemLight: boolean): "dark" | "light" {
-  return themeKind(resolveThemeId({ theme: setting }, systemLight));
 }
 
 const ACCENT_RE = /^#[0-9a-f]{3,8}$/i;
@@ -203,7 +197,7 @@ export function syncWindowBackground() {
     .catch(() => {});
 }
 
-export function currentTheme(): "dark" | "light" {
+function currentTheme(): "dark" | "light" {
   return themeKind(currentThemeId());
 }
 
@@ -257,13 +251,9 @@ export async function setTheme(next: ThemeSetting) {
 export function previewTheme(id: ThemeChoiceId | null) {
   previewing = id !== null;
   if (id === null) {
-    previewPluginTheme("selected");
     applyThemeAttributes(currentThemeId());
   } else if (isBuiltinTheme(id)) {
-    previewPluginTheme(null);
     applyThemeAttributes(id);
-  } else {
-    previewPluginTheme(id);
   }
   syncWindowBackground();
 }
@@ -349,4 +339,9 @@ export function schemeSelectOptions(
     }
   }
   return options;
+}
+
+/** `dark-hc` resolves to `dark` plus `data-contrast="high"`. */
+export function resolveTheme(setting: string | undefined, systemLight: boolean): "dark" | "light" {
+  return themeKind(resolveThemeId({ theme: setting }, systemLight));
 }

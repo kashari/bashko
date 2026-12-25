@@ -20,7 +20,7 @@ interface Delta {
 type Span = readonly [from: number, to: number];
 
 /** What the sides hold in place of one stretch of the base. */
-export interface Cluster {
+interface Cluster {
   left: Span;
   base: Span;
   right: Span;

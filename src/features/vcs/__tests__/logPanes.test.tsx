@@ -56,7 +56,7 @@ import {
   useLogChanges,
 } from "../logChanges";
 import { DEFAULT_LOG_OPTIONS, useLogOptions } from "../logOptions";
-import { canUpdateBranch, registerLogPaneActions, useBranchesPane } from "../logPaneActions";
+import { canUpdateBranch, registerLogPaneActions } from "../logPaneActions";
 import { emptyFilters, useGitLog } from "../logStore";
 import { renameFrom } from "../model";
 import { useVcs } from "../store";
@@ -555,31 +555,6 @@ describe("Branches pane", () => {
       inside ? ["one", "two", "v1"] : ["outside"],
     );
     hideContextMenu();
-  });
-
-  it.skip("has a vertical toolbar acting on the selected branch, and shows tags", async () => {
-    vcsTags.mockResolvedValue({ status: "ok", data: ["v1"] });
-    useVcs.setState({
-      root: "/p",
-      repo: "/p",
-      branchesLoaded: true,
-      branches: [b("main", { current: true }), b("feature")],
-      branch: { head: "main", headCommit: "1", upstream: null, ahead: 0, behind: 0, operation: null },
-    });
-    render(<BranchesPanel />);
-    expect(screen.getByRole("toolbar", { name: "Branches" })).toHaveAttribute("aria-orientation", "vertical");
-    expect(screen.getByPlaceholderText("Branch or tag")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Branch" })).toBeDisabled();
-    fireEvent.mouseDown(screen.getByText("main"));
-    expect(screen.getByRole("button", { name: "Delete Branch" })).toBeDisabled();
-    fireEvent.contextMenu(screen.getByText("main"));
-    const { useContextMenuStore, hideContextMenu } = await import("@/ui/Menu");
-    expect(useContextMenuStore.getState().menu!.items.some((i) => "label" in i && i.label === "Delete")).toBe(false);
-    hideContextMenu();
-    fireEvent.mouseDown(screen.getByText("feature"));
-    expect(useBranchesPane.getState().selected.map((t) => t.ref)).toEqual(["feature"]);
-    expect(screen.getByRole("button", { name: "Delete Branch" })).toBeEnabled();
-    expect(await screen.findByText("Tags")).toBeInTheDocument();
   });
 });
 

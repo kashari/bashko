@@ -13,7 +13,7 @@ import {
 } from "../model/staging";
 import { labelMatches } from "../model/pages";
 
-export interface PageContextValue {
+interface PageContextValue {
   pageId: string;
   scope: Scope;
   searchQuery?: string;
@@ -34,17 +34,8 @@ export function useSetting<T>(key: string, scopeOverride?: Scope): [T, (value: T
   return [value, set];
 }
 
-/** The value of a settings key as last applied, without this dialog's staged edits. */
-export function useAppliedSetting<T>(key: string, scopeOverride?: Scope): T {
-  const { scope: pageScope } = usePageContext();
-  const scope = scopeOverride ?? pageScope;
-  const base = useSettingsDialog((s) => s.base);
-  const globalBase = useSettingsDialog((s) => s.globalBase);
-  return useMemo(() => stagedValue({ base, globalBase, staged: {} }, scope, key), [base, globalBase, scope, key]) as T;
-}
-
 /** `stagedValue` for components; recomputed only when the base or the staged edits change. */
-export function useStagedValue(scope: Scope, key: string): unknown {
+function useStagedValue(scope: Scope, key: string): unknown {
   const base = useSettingsDialog((s) => (scope === "global" ? s.globalBase : s.base));
   const staged = useSettingsDialog((s) => s.staged);
   return useMemo(() => stagedValue({ base, globalBase: base, staged }, scope, key), [base, staged, scope, key]);

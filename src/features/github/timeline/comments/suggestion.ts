@@ -96,7 +96,7 @@ function branchInfo(version: number) {
 }
 
 /** Whether the checked-out branch is the pull request's (it tracks its head branch, or is at its head). */
-export function isReviewBranch(
+function isReviewBranch(
   pr: Pick<GHPullRequest, "headRefName" | "headRefOid">,
   b: { head: string | null; upstream: string | null; commit: string | null },
 ): boolean {

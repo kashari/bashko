@@ -14,7 +14,7 @@ const OPEN = /<#[@=+]?/;
 const CLOSE = /#>/;
 const DIRECTIVE_TOKEN = /^(?:"[^"]*"?|'[^']*'?|[A-Za-z_][\w.-]*(?=\s*=)|[A-Za-z_][\w.-]*|=|\s+|.)/;
 
-export function t4Parser<C>(csharp: StreamParser<C>): StreamParser<State<C>> {
+function t4Parser<C>(csharp: StreamParser<C>): StreamParser<State<C>> {
   const copy = (state: C): C =>
     csharp.copyState
       ? csharp.copyState(state)

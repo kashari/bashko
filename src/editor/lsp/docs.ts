@@ -21,7 +21,7 @@ import { languageSemantics } from "./semantic/languages";
 import { lspRequest } from "./lsp";
 import { readFileLines, withDocument } from "./files";
 
-export const DOCUMENTATION_WINDOW = "documentation";
+const DOCUMENTATION_WINDOW = "documentation";
 
 export interface DocHistory {
   entries: DocEntry[];
@@ -34,7 +34,7 @@ export function pushHistory(h: DocHistory, entry: DocEntry): DocHistory {
 }
 
 /** History index after ← (-1) / → (+1); unchanged at the ends. */
-export function stepHistory(h: DocHistory, delta: -1 | 1): number {
+function stepHistory(h: DocHistory, delta: -1 | 1): number {
   return Math.max(0, Math.min(h.entries.length - 1, h.index + delta));
 }
 
@@ -45,7 +45,7 @@ interface DocWindowState extends DocHistory {
   themeClasses: string;
 }
 
-export const useDocWindow = create<DocWindowState>(() => ({ entries: [], index: 0, themeClasses: "" }));
+const useDocWindow = create<DocWindowState>(() => ({ entries: [], index: 0, themeClasses: "" }));
 
 export function docWindowVisible(): boolean {
   try {
@@ -160,7 +160,7 @@ const DECLARATION_KEYWORDS =
  * column, then the identifiers after declaration keywords (links often point
  * at the start of `export class Foo`).
  */
-export function hoverCandidates(lineText: string, col: number): number[] {
+function hoverCandidates(lineText: string, col: number): number[] {
   const out = [col];
   const re = /[A-Za-z_$][\w$]*/g;
   for (let m = re.exec(lineText); m && out.length < 5; m = re.exec(lineText)) {

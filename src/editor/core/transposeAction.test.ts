@@ -53,11 +53,7 @@ describe("Transpose action", () => {
     expect(view.state.selection.main.head).toBe(3);
   });
 
-  it.each([
-    ["en", "Transpose"],
-    ["zh", "转置"],
-    ["zh-TW", "轉置"],
-  ])("has a searchable %s title", async (locale, title) => {
+  it.each([["en", "Transpose"]])("has a searchable %s title", async (locale, title) => {
     await setLocale(locale);
     expect(getAction("code.transpose")?.title).toBe(title);
     expect(matchActions(allActions(), title, { isEnabled: () => true, recent: [] }).map((item) => item.id)).toContain(

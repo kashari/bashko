@@ -341,25 +341,6 @@ export function currentUserHasPermission(level: GHRepositoryPermissionLevel): bo
   return hasPermission(useGhRepository.getState().connection?.repository.viewerPermission, level);
 }
 
-/**
- * Whether `user` is the signed-in user (by node id, else login).
- * @public
- */
-export function isCurrentUser(user: { id?: string; login?: string } | null | undefined): boolean {
-  const me = useGhRepository.getState().connection?.currentUser;
-  return !!me && !!user && (user.id ? user.id === me.id : user.login === me.login);
-}
-
-/**
- * Reloads the repository (permission, merge settings) and drops the cached lists.
- * @public
- */
-export async function reloadRepositoryData(): Promise<void> {
-  const c = useGhRepository.getState().connection;
-  resetRepositoryData();
-  if (c) await connect({ ...c.coordinates, root: c.root });
-}
-
 // ---------------------------------------------------------------------------
 // Cached lists
 
@@ -399,7 +380,7 @@ const loaders = {
   }),
 } satisfies Record<string, BatchesLoader<unknown>>;
 
-export type RepositoryListName = keyof typeof loaders;
+type RepositoryListName = keyof typeof loaders;
 type ItemOf<K extends RepositoryListName> = (typeof loaders)[K] extends BatchesLoader<infer T> ? T : never;
 
 let template: Promise<string | null> | null = null;
@@ -407,14 +388,6 @@ let template: Promise<string | null> | null = null;
 function resetRepositoryData() {
   for (const l of Object.values(loaders)) l.reset();
   template = null;
-}
-
-/**
- * Loads (once) one of the repository lists; resolves with all its items.
- * @public
- */
-export function loadRepositoryList<K extends RepositoryListName>(name: K): Promise<ItemOf<K>[]> {
-  return (loaders[name] as BatchesLoader<ItemOf<K>>).load();
 }
 
 /** React hook: a repository list, loading it on first use (incremental: items grow while `loading`). */

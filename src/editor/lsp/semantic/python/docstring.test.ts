@@ -4,9 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { EditorDocContext } from "@/editor/api";
 import type { PythonDocFormat } from "@/editor/core/cm/docComment";
-import { useI18n } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
-import zh from "@/platform/locales/text/zh.json";
 import { completedSyntaxState } from "@/test/syntax";
 import { languages } from "@codemirror/language-data";
 import { lspDoc } from "../../lsp";
@@ -18,12 +16,10 @@ const python = (await languages.find((mode) => mode.name === "Python")!.load()).
 const ctx: EditorDocContext = { doc: 3, path: "/p/m.py", language: "python", uiMode: "Python", readOnly: false };
 const views: EditorView[] = [];
 const initialSettings = useProject.getState().settings;
-const initialI18n = useI18n.getState();
 
 afterEach(() => {
   for (const view of views.splice(0)) view.destroy();
   useProject.setState({ settings: initialSettings });
-  useI18n.setState(initialI18n);
 });
 
 function mount(doc: string, marker = "f", unit = "    ", readOnly = false) {
@@ -172,11 +168,5 @@ describe("Python insert documentation string stub", () => {
     useFormat("plain");
     const view = mount("def f(value):  # header\n    return value\n");
     expect(apply(view)).toBe('def f(value):  # header\n    """\n    |\n    """\n    return value\n');
-  });
-
-  it("translates the intention label through the active source-text catalog", () => {
-    useI18n.setState({ locale: "zh", texts: zh });
-    const found = pythonDocstringIntentions(mount("def f():\n    pass\n"));
-    expect(found[0]!.label).toBe(zh["Insert a documentation string stub"]);
   });
 });

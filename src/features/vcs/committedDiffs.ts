@@ -9,7 +9,7 @@ const local = (s: DiffSide) =>
   s.type === "worktree" || (s.type === "rev" && !s.svn && s.rev === ":0") || (s.type === "text" && !!s.absent);
 
 /** A diff of the file's local changes (HEAD or the index ↔ the working copy or the index), as the Commit window opens it. */
-export function isLocalChangesDiff(data: DiffData): boolean {
+function isLocalChangesDiff(data: DiffData): boolean {
   return !data.context && !data.embedded && base(data.left) && local(data.right);
 }
 

@@ -9,7 +9,7 @@
  */
 import { create } from "zustand";
 
-export type WebConnectionStatus = "idle" | "connecting" | "connected" | "reconnecting" | "superseded";
+type WebConnectionStatus = "idle" | "connecting" | "connected" | "reconnecting" | "superseded";
 
 interface WebConnectionState {
   active: boolean;

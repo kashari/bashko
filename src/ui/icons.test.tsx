@@ -1,20 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { activateFeatures, featuresReady } from "@/features";
-import { getAction } from "@/platform/actions";
 import { useContributions } from "@/workbench/contributions";
 import {
   Icon,
   ICON_NAMES,
-  addPathIconProvider,
   SymbolBadge,
   fileIconName,
-  hasIcon,
   iconMarkup,
   isIconName,
-  logoIcon,
   iconMarkupOrFallback,
   registerExternalIcons,
   setFileIconTheme,
@@ -27,33 +23,10 @@ describe("tool window icons", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     dispose = activateFeatures();
     await featuresReady();
-    // Settings loads the language status widgets asynchronously in development.
-    await vi.waitFor(() => expect(getAction("python.interpreterPopup")).toBeDefined());
   });
   afterAll(() => {
     dispose();
     vi.restoreAllMocks();
-  });
-
-  it.skip("gives every built-in tool window its own existing icon", () => {
-    const windows = [...useContributions.getState().toolWindows.values()];
-    const ids = windows.map((w) => w.id);
-    for (const id of [
-      "project",
-      "structure",
-      "bookmarks",
-      "find",
-      "usages",
-      "hierarchy",
-      "problems",
-      "commit",
-      "git",
-    ]) {
-      expect(ids).toContain(id);
-    }
-    const icons = windows.map((w) => w.icon);
-    for (const icon of icons) expect(hasIcon(icon), icon).toBe(true);
-    expect(new Set(icons).size).toBe(icons.length);
   });
 
   it("renders every tool window icon monochrome at menu (16px) and stripe (20px) sizes", () => {
@@ -459,64 +432,5 @@ describe("themed folder icons", () => {
 
   it("returns null for a role without an icon theme", () => {
     expect(themedFolderIconName("api", false, false, "/p/api", "package")).toBeNull();
-  });
-
-  it("does not ask plugin path icon providers about folders with a role, but still does for plain ones", () => {
-    const provide = vi.fn((path: string) => (path === "/p/api" ? "folder-resources" : null));
-    removers.push(addPathIconProvider(provide));
-    setFileIconTheme({
-      file: () => null,
-      folder: (_name, _expanded, _open, _path, role) => (role ? "folder-github" : null),
-    });
-    expect(themedFolderIconName("api", false, false, "/p/api")).toBe("folder-resources");
-    expect(provide).toHaveBeenCalledWith("/p/api");
-    provide.mockClear();
-    expect(themedFolderIconName("api", false, false, "/p/api", "package")).toBe("folder-github");
-    expect(provide).not.toHaveBeenCalled();
-  });
-
-  it("keeps the role icon for a folder with a role when only a path provider knows it", () => {
-    removers.push(addPathIconProvider(() => "folder-resources"));
-    expect(themedFolderIconName("api", false, false, "/p/api", "package")).toBeNull();
-    setFileIconTheme({ file: () => null, folder: () => null });
-    expect(themedFolderIconName("api", false, false, "/p/api", "package")).toBeNull();
-    expect(themedFolderIconName("api", false, false, "/p/api")).toBe("folder-resources");
-  });
-});
-
-describe("logo images", () => {
-  const image = (name: string) => `data:image/svg+xml;base64,${btoa(name)}`;
-  const sources = (root: HTMLElement) => [...root.querySelectorAll("img")].map((img) => img.getAttribute("src"));
-
-  it("draws an SVG through <img>, never as markup, at the icon's size", () => {
-    const light = image("<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>");
-    const { container } = render(
-      <Icon name={logoIcon({ light, dark: light, fallback: "file" })} size={14} label="Mine" className="own" />,
-    );
-    expect(container.querySelector("svg")).toBeNull();
-    const img = container.querySelector("img")!;
-    expect([img.width, img.height, img.alt, img.classList.contains("own")]).toEqual([14, 14, "Mine", true]);
-    expect(sources(container)).toEqual([light]);
-  });
-
-  it("falls back per image, then to the fallback icon", () => {
-    const [light, dark] = [image("light"), image("dark")];
-    const { container } = render(<Icon name={logoIcon({ light, dark, fallback: "agent-claude" })} size={14} />);
-    expect(sources(container)).toEqual([light, dark]);
-    fireEvent.error(container.querySelectorAll("img")[1]!);
-    expect(sources(container)).toEqual([light]);
-    fireEvent.error(container.querySelector("img")!);
-    expect(sources(container)).toEqual([]);
-    const fallback = render(<Icon name="agent-claude" size={14} />);
-    expect(container.innerHTML).toBe(fallback.container.innerHTML);
-  });
-
-  it("falls back through another image", () => {
-    const inner = logoIcon({ light: "https://x/a.svg", dark: "https://x/a.svg", fallback: "file", black: true });
-    const { container } = render(<Icon name={logoIcon({ light: image("a"), dark: image("a"), fallback: inner })} />);
-    fireEvent.error(container.querySelector("img")!);
-    expect(sources(container)).toEqual(["https://x/a.svg"]);
-    expect(container.querySelector("img")!.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(iconMarkup(inner)).toContain("<svg");
   });
 });

@@ -8,13 +8,13 @@ import { copyWithHint } from "./copyRepositoryPath";
 import { currentRepoRoot, useVcs } from "./store";
 
 /** The checked-out branch of the repository `arg` points at (else the active file's, else the selected one); null when detached. */
-export function branchToCopy(arg?: unknown): string | null {
+function branchToCopy(arg?: unknown): string | null {
   const repo = operationRepo(arg) ?? currentRepoRoot();
   return (repo && useVcs.getState().heads[repo]?.head) || null;
 }
 
 /** Deduplicated branch names passed to `vcs.copySelectedBranchName`, joined by newlines. */
-export function selectedBranchNamesToCopy(arg?: unknown): string | null {
+function selectedBranchNamesToCopy(arg?: unknown): string | null {
   const names =
     typeof arg === "string" ? [arg] : Array.isArray(arg) ? arg.filter((v): v is string => typeof v === "string") : [];
   const unique = [...new Set(names.filter(Boolean))];

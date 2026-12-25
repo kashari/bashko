@@ -36,7 +36,7 @@ export function useCommitFilesOf(sha: string | null): Loadable<GHCommitFile[]> {
 }
 
 /** Drops the cached commit changes (Refresh). */
-export function clearCommitFiles() {
+function clearCommitFiles() {
   useCommitFiles.setState({ bySha: {} });
 }
 

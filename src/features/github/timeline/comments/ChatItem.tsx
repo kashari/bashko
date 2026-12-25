@@ -38,7 +38,7 @@ export function AuthorLink({ actor }: { actor: GHActor | null }) {
 /** A tag pill (OUTDATED / RESOLVED / PENDING). */
 export const Tag = ({ children }: { children: ReactNode }) => <span className={styles.tag}>{children}</span>;
 
-export interface ChatItemProps {
+interface ChatItemProps {
   variant?: ChatItemVariant;
   author: GHActor | null;
   /** The date after the name; none for undated items. */

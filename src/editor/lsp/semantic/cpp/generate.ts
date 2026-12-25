@@ -13,7 +13,7 @@ import { chooseMembers } from "../../memberChooser";
 import { maskCode } from "./scan";
 import type { GenerateEntry } from "../languages";
 
-export interface CppField {
+interface CppField {
   name: string;
   /** Declared type with its qualifiers, `*` and `&` (`const std::string &`). */
   type: string;
@@ -21,7 +21,7 @@ export interface CppField {
   readOnly: boolean;
 }
 
-export interface CppRecord {
+interface CppRecord {
   kind: "class" | "struct";
   name: string;
   /** Offset of the body's `{`. */
@@ -215,25 +215,25 @@ export function setterName(f: CppField): string {
   return `set${cap(baseName(f.name))}`;
 }
 
-export function constructorText(rec: CppRecord, fields: readonly CppField[], indent: string): string {
+function constructorText(rec: CppRecord, fields: readonly CppField[], indent: string): string {
   const params = fields.map((f) => join(paramType(f), baseName(f.name))).join(", ");
   const init = fields.map((f) => `${f.name}(${baseName(f.name)})`).join(", ");
   const explicit = fields.length === 1 ? "explicit " : "";
   return `${indent}${explicit}${rec.name}(${params})${init ? ` : ${init}` : ""} {}`;
 }
 
-export function getterText(f: CppField, indent: string, unit: string): string {
+function getterText(f: CppField, indent: string, unit: string): string {
   const ret = paramType(f);
   return `${indent}${join(ret, getterName(f))}() const {\n${indent}${unit}return ${f.name};\n${indent}}`;
 }
 
-export function setterText(f: CppField, indent: string, unit: string): string {
+function setterText(f: CppField, indent: string, unit: string): string {
   const p = baseName(f.name);
   const self = p === f.name ? `this->${f.name}` : f.name;
   return `${indent}void ${setterName(f)}(${join(paramType(f), p)}) {\n${indent}${unit}${self} = ${p};\n${indent}}`;
 }
 
-export function equalityText(rec: CppRecord, fields: readonly CppField[], indent: string, unit: string): string {
+function equalityText(rec: CppRecord, fields: readonly CppField[], indent: string, unit: string): string {
   const body = fields.length
     ? fields.map((f) => `${f.name} == other.${f.name}`).join(` &&\n${indent}${unit}${unit}`)
     : "true";
@@ -243,7 +243,7 @@ export function equalityText(rec: CppRecord, fields: readonly CppField[], indent
   );
 }
 
-export function streamText(rec: CppRecord, fields: readonly CppField[], indent: string, unit: string): string {
+function streamText(rec: CppRecord, fields: readonly CppField[], indent: string, unit: string): string {
   const parts = fields.map((f, i) => `"${i ? " " : ""}${f.name}: " << obj.${f.name}`).join(" << ");
   return (
     `${indent}friend std::ostream &operator<<(std::ostream &os, const ${rec.name} &obj) {\n` +
@@ -252,7 +252,7 @@ export function streamText(rec: CppRecord, fields: readonly CppField[], indent: 
 }
 
 /** Inserts `members` (indented by the callback) at the end of the body of `rec`, in a public section. */
-export function insertIntoRecord(
+function insertIntoRecord(
   view: EditorView,
   masked: string,
   rec: CppRecord,

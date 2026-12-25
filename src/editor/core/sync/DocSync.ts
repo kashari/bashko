@@ -28,12 +28,12 @@ import { ChangeSet, Text } from "@codemirror/state";
 import { isErrorKind, type TextChange } from "@/platform/ipc";
 import { minimalChanges } from "./diff";
 
-export interface SyncTransport {
+interface SyncTransport {
   edit(baseVersion: number, changes: TextChange[]): Promise<number>;
   snapshot(): Promise<{ text: string; version: number }>;
 }
 
-export interface SyncHost {
+interface SyncHost {
   /** Apply a change set (in local-text coordinates) to every view, annotated as remote. */
   applyRemote(changes: ChangeSet, workspaceEdit?: boolean): void;
   /** A locally produced batch accepted by the versioned backend. */

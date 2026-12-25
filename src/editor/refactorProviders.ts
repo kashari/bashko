@@ -48,12 +48,3 @@ export async function contributedUsages(query: UsageQuery, request: RequestId): 
   }
   return null;
 }
-
-export async function contributedRename(view: EditorView, offset: number): Promise<ContributedRename | null> {
-  for (const provider of renameProviders) {
-    // oxlint-disable-next-line no-await-in-loop -- first owner wins
-    const found = await provider(view, offset).catch(() => null);
-    if (found) return found;
-  }
-  return null;
-}

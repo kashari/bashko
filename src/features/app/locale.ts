@@ -4,7 +4,7 @@ import { LOCALES, setLocale, useI18n } from "@/platform/i18n";
 import { commands, isTauri, type Settings } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
 
-export function localeSetting(settings: Settings | null | undefined): string | undefined {
+function localeSetting(settings: Settings | null | undefined): string | undefined {
   return settings?.appearance?.locale;
 }
 

@@ -25,7 +25,7 @@ import {
 import { reviewRoot, useGhRepository } from "../data/repository";
 import { isUpdateRequired, openPullRequestQuery, trackedBranch } from "./model";
 
-export interface ReviewBranchState {
+interface ReviewBranchState {
   /** The open pull request whose head the current branch tracks. */
   number: number | null;
   /** The local branch. */
@@ -127,7 +127,7 @@ export async function refreshCurrentBranchPullRequest(): Promise<void> {
 let syncSeq = 0;
 
 /** Checks again whether the pull request's head is in the local history. */
-export async function refreshSyncState(): Promise<void> {
+async function refreshSyncState(): Promise<void> {
   const seq = ++syncSeq;
   const n = useReviewBranch.getState().number;
   if (n === null) return;

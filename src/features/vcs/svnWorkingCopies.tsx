@@ -42,7 +42,7 @@ export function newerFormats(info: Pick<SvnWorkingCopyInfo, "format" | "formats"
 }
 
 /** IntelliJ's sort of working copies: by path, as strings. */
-export function sortedCopies(infos: readonly SvnWorkingCopyInfo[]): SvnWorkingCopyInfo[] {
+function sortedCopies(infos: readonly SvnWorkingCopyInfo[]): SvnWorkingCopyInfo[] {
   return [...infos].sort((a, b) => (a.root < b.root ? -1 : a.root > b.root ? 1 : 0));
 }
 

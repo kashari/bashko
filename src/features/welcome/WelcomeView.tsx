@@ -17,14 +17,14 @@ import { cancelReopen, useSession } from "./session";
 import styles from "./Welcome.module.css";
 import { ipcPath } from "@/platform/paths";
 
-export type WelcomePage = "projects" | "customize" | "plugins";
+type WelcomePage = "projects" | "customize" | "plugins";
 
 /** Settings page id contributed by the plugins feature (embedded as Welcome › Plugins). */
 const PLUGINS_PAGE = "plugins";
 
 const PAGE_LABELS = { projects: "Projects", customize: "Customize", plugins: "Plugins" } as const;
 
-export const GEAR_MENU: MenuItem[] = [
+const GEAR_MENU: MenuItem[] = [
   { kind: "action", action: "file.settings" },
   { kind: "action", action: "settings.keymap" },
   { kind: "action", action: "plugins.installFromDisk" },

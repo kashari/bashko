@@ -51,9 +51,9 @@ export function dateGroup(timeMs: number, now = Date.now(), locale = useI18n.get
   return date.toLocaleDateString(locale, { month: "long", year: "numeric" });
 }
 
-export type IncomingGroupBy = "date" | "user";
+type IncomingGroupBy = "date" | "user";
 
-export interface IncomingNode {
+interface IncomingNode {
   key: string;
   label: string;
   revision?: SvnIncomingRevision;
@@ -84,7 +84,7 @@ export function incomingTree(
 }
 
 /** A revision's comment on one line, as IntelliJ's renderer shows it. */
-export const oneLine = (message: string) => message.trim().replace(/\r?\n/g, " // ");
+const oneLine = (message: string) => message.trim().replace(/\r?\n/g, " // ");
 
 // ---------------------------------------------------------------------------
 // A file's diff: the change its revision made

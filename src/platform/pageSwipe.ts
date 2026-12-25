@@ -2,7 +2,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { isTauri } from "./ipc";
 import { nativeDropPoint } from "./nativeDrop";
 
-export type PageSwipe = "SwipeLeft" | "SwipeRight";
+type PageSwipe = "SwipeLeft" | "SwipeRight";
 export const PAGE_SWIPE_EVENT = "ide:page-swipe";
 
 export function isPageSwipe(stroke: unknown): stroke is PageSwipe {

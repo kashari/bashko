@@ -1,19 +1,10 @@
 /**
- * Localisation.
+ * The interface's text. Bashko is English only.
  *
  *   t("app.unsaved.body", { count: 3, project: "openidea" })
- *   const t = useT();            // in components: re-renders on locale change
  *
- * Catalogs are flat JSON maps in `platform/locales/<locale>.json`; keys are
- * namespaced by feature (`app.*`, `menu.*`, `vcs.*`…). English is bundled and
- * is the fallback for missing keys; other locales load lazily on `setLocale`.
- * Features may also ship catalogs of their own with `registerMessages`.
- *
- * Most UI text is written in English at the call site instead of under a key.
- * `tx("Sync with OS")` / `useTx()` translate such text through the locale's
- * source-text catalog (`locales/text/<locale>.json`, English → translation);
- * the UI primitives (labels, buttons, menus, dialogs, tooltips) apply it to the
- * strings they are given, and unknown text stays in English.
+ * Messages with a key are in `platform/locales/en.json`. Most UI text is written in English at the
+ * call site instead, through `tx`, which returns it as is and fills in the values of a tag.
  *
  * Message syntax (ICU-lite):
  *   - `{name}` parameter (numbers are locale-formatted);
@@ -29,24 +20,15 @@ import { create } from "zustand";
 import en from "./locales/en.json";
 
 export type Catalog = Record<string, string>;
-export type MessageParams = Record<string, string | number | boolean | null | undefined>;
+type MessageParams = Record<string, string | number | boolean | null | undefined>;
 export type Translate = (key: string, params?: MessageParams) => string;
 
-export const DEFAULT_LOCALE = "en";
-/**
- * The UI languages: `name` is written in the language itself, `tag` is its BCP 47
- * tag for `<html lang>`. Adding one here offers it in the settings. Its catalogs are
- * `locales/<locale>.json` and `locales/text/<locale>.json`; text they lack shows in English.
- */
+const DEFAULT_LOCALE = "en";
 export const LOCALES = {
   en: { name: "English", tag: "en" },
 } as const;
 export type Locale = keyof typeof LOCALES;
 export const SUPPORTED_LOCALES = Object.keys(LOCALES) as Locale[];
-
-// Bashko is English only.
-const loaders: Record<string, () => Promise<Catalog>> = {};
-const textLoaders: Record<string, () => Promise<Catalog>> = {};
 
 /** Bundled + loaded catalogs and feature-registered messages, per locale. */
 const catalogs = new Map<string, Catalog>([[DEFAULT_LOCALE, en as Catalog]]);
@@ -84,76 +66,12 @@ function merged(locale: string): Catalog {
   return more ? { ...base, ...more } : base;
 }
 
-async function loadCatalog(locale: string): Promise<Catalog> {
-  const cached = catalogs.get(locale);
-  if (cached) return cached;
-  const load = loaders[`./locales/${locale}.json`];
-  const catalog = load ? await load() : {};
-  catalogs.set(locale, catalog);
-  return catalog;
-}
-
-async function loadTexts(locale: string): Promise<Catalog> {
-  const cached = textCatalogs.get(locale);
-  if (cached) return cached;
-  const load = textLoaders[`./locales/text/${locale}.json`];
-  const catalog = load ? await load() : {};
-  textCatalogs.set(locale, catalog);
-  return catalog;
-}
-
-/** English source texts, loaded with any other locale (see `translateText`). */
-let sources: Catalog | undefined;
-
-async function loadSources(): Promise<void> {
-  try {
-    sources ??= (await textLoaders["./locales/text/en.json"]?.()) ?? {};
-  } catch (e) {
-    console.warn("cannot load the English source texts", e);
-  }
-}
-
-/**
- * Known text the locale lacks stays in English: a template, or a `tx` tag that built the same
- * text, would translate only part of it ("…could change the class" → "…could change the 個類別").
- */
-const keptInEnglish = (text: string) => sources !== undefined && Object.hasOwn(sources, text);
-
-let switchToken = 0;
-
-/** Switches the UI locale (loading its catalog on first use). Unsupported tags fall back to English. */
+/** Applies the UI locale of the settings: always English. */
 export async function setLocale(input: string | null | undefined): Promise<Locale> {
   const locale = resolveLocale(input);
-  const token = ++switchToken;
-  const sourcesLoaded = locale !== DEFAULT_LOCALE && loadSources();
-  try {
-    await Promise.all([loadCatalog(locale), loadTexts(locale)]);
-  } catch (e) {
-    console.warn(`cannot load locale ${locale}`, e);
-  }
-  await sourcesLoaded;
-  if (token === switchToken) {
-    useI18n.setState({ locale, messages: merged(locale), texts: textCatalogs.get(locale) ?? {} });
-    if (typeof document !== "undefined") document.documentElement.lang = LOCALES[locale].tag;
-  }
+  useI18n.setState({ locale, messages: merged(locale), texts: textCatalogs.get(locale) ?? {} });
+  if (typeof document !== "undefined") document.documentElement.lang = LOCALES[locale].tag;
   return locale;
-}
-
-/** Adds messages for a locale (e.g. a feature's own strings). Later registrations win. */
-export function registerMessages(locale: string, messages: Catalog): () => void {
-  extra.set(locale, { ...extra.get(locale), ...messages });
-  const refresh = () => {
-    fallbackCache = null;
-    const s = useI18n.getState();
-    if (s.locale === locale || locale === DEFAULT_LOCALE) useI18n.setState({ messages: merged(s.locale) });
-  };
-  refresh();
-  return () => {
-    const current = { ...extra.get(locale) };
-    for (const k of Object.keys(messages)) if (current[k] === messages[k]) delete current[k];
-    extra.set(locale, current);
-    refresh();
-  };
 }
 
 /** The raw message for `key` in the active locale, falling back to English; `undefined` if unknown. */
@@ -264,8 +182,7 @@ type Texts = Pick<I18nState, "locale" | "texts">;
 function translateSource(s: Texts, text: string | TemplateStringsArray | undefined, values: unknown[]) {
   // A tag without `${}` spells out its whole text, which is looked up as written.
   if (text !== undefined && typeof text !== "string" && !values.length) text = text[0]!;
-  if (text === undefined || typeof text === "string")
-    return text && (s.texts[text] ?? (keptInEnglish(text) ? text : (rebuild(s, text) ?? text)));
+  if (text === undefined || typeof text === "string") return text && (s.texts[text] ?? rebuild(s, text) ?? text);
   return buildText(s, { strings: text, values });
 }
 
@@ -370,7 +287,6 @@ function templatesOf(texts: Catalog): Template[] {
 function translateText(s: Texts, text: string): string {
   const exact = s.texts[text];
   if (exact !== undefined) return exact;
-  if (keptInEnglish(text)) return text;
   const rebuilt = rebuild(s, text);
   if (rebuilt !== undefined) return rebuilt;
   for (const { pattern, names, translation } of templatesOf(s.texts)) {
@@ -449,16 +365,6 @@ export function formatMessage(message: string, params: MessageParams = {}, local
     return formatStrict(message, params, locale);
   } catch {
     return message;
-  }
-}
-
-/** Whether `message` is well-formed ICU-lite (used by catalog tests). */
-export function isValidMessage(message: string): boolean {
-  try {
-    formatStrict(message, {}, DEFAULT_LOCALE);
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -553,11 +459,20 @@ function formatStrict(message: string, params: MessageParams, locale: string): s
   return out;
 }
 
+/** Whether `message` is well-formed ICU-lite (used by catalog tests). */
+export function isValidMessage(message: string): boolean {
+  try {
+    formatStrict(message, {}, DEFAULT_LOCALE);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Tests only: drop loaded catalogs and registered messages. */
 export function _resetI18nForTests() {
   for (const k of [...catalogs.keys()]) if (k !== DEFAULT_LOCALE) catalogs.delete(k);
   extra.clear();
   fallbackCache = null;
-  switchToken++;
   useI18n.setState({ locale: DEFAULT_LOCALE, messages: en as Catalog, texts: {} });
 }

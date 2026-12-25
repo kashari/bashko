@@ -368,13 +368,12 @@ describe("Caret movement actions", () => {
     }
   });
 
-  it.each([
-    ["en", "Move Caret Up", "Move Caret to Line Start with Selection"],
-    ["zh", "将光标向上移动", "将光标移至行首并选择"],
-    ["zh-TW", "將游標向上移動", "將游標移至行首並選擇"],
-  ])("has searchable %s titles", async (locale, upTitle, lineStartSelTitle) => {
-    await setLocale(locale);
-    expect(getAction("editor.up")?.title).toBe(upTitle);
-    expect(getAction("editor.lineStartWithSelection")?.title).toBe(lineStartSelTitle);
-  });
+  it.each([["en", "Move Caret Up", "Move Caret to Line Start with Selection"]])(
+    "has searchable %s titles",
+    async (locale, upTitle, lineStartSelTitle) => {
+      await setLocale(locale);
+      expect(getAction("editor.up")?.title).toBe(upTitle);
+      expect(getAction("editor.lineStartWithSelection")?.title).toBe(lineStartSelTitle);
+    },
+  );
 });

@@ -20,7 +20,7 @@ export interface RecentFileItem {
 }
 
 /** A folder outside the project shown by its label (the Scratches root): `Scratches/requests.http`. */
-export interface LabelledRoot {
+interface LabelledRoot {
   path: string;
   label: string;
 }
@@ -260,7 +260,7 @@ export function locationBreadcrumb(path: readonly Pick<OutlineItem, "name" | "ki
   return path.map((s) => symbolDisplayName(s.name, s.kind)).join(" > ");
 }
 
-export interface CodeSegment {
+interface CodeSegment {
   text: string;
   /** Lezer `classHighlighter` classes, "" for plain text. */
   cls: string;

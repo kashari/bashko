@@ -47,7 +47,7 @@ export const appearanceSwitches = {
 export const toggleAppearance = (s: AppearanceSwitch): Promise<void> => setEditorSetting(s.key, !s.on());
 
 /** IDEA's EditorToggleShow* actions: the same labels, scoped to the active editor. */
-export interface LocalAppearanceSwitch {
+interface LocalAppearanceSwitch {
   title: string;
   key: LocalAppearanceKey;
   keywords: string[];

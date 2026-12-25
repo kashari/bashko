@@ -5,12 +5,12 @@
  */
 import { fuzzyMatch } from "@/ui";
 
-export interface LocalMatch {
+interface LocalMatch {
   score: number;
   indices: number[];
 }
 
-export interface MatchOptions {
+interface MatchOptions {
   /**
    * Reject scattered subsequences: every fragment of the query must be a
    * substring or start at a word / camel-hump boundary (IDEA's matcher for
@@ -43,7 +43,7 @@ export function matchText(text: string, query: string, opts: MatchOptions = {}):
 }
 
 /** Every run of matched characters after the first starts a word. */
-export function isWordAligned(text: string, indices: readonly number[]): boolean {
+function isWordAligned(text: string, indices: readonly number[]): boolean {
   if (isContiguous(indices)) return true;
   for (let k = 0; k < indices.length; k++) {
     const i = indices[k]!;

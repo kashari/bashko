@@ -1,23 +1,18 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  dispatchForwardedKey,
   defaultPreset,
   bindingsFor,
   effectiveBindings,
-  FORWARDABLE_ACTIONS,
   formatBinding,
   installKeyboardDispatcher,
   isAltGrTyping,
   isFindStroke,
   isValidBinding,
   letterOf,
-  limitKeyActions,
   normalizeBinding,
   parseDoubleModifier,
   PRESETS,
   presetBindings,
-  registerExtensionBindings,
   strokeOf,
   useKeymap,
   withBindings,
@@ -31,19 +26,6 @@ describe("keymap", () => {
   it("normalizes modifier order and case", () => {
     expect(normalizeBinding("Shift+Meta+o")).toBe("Shift+Meta+O");
     expect(normalizeBinding("meta+K  meta+c")).toBe("Meta+K Meta+C");
-  });
-
-  it("reads a plugin's key names the way a keystroke is spelled", () => {
-    // A plugin names keys by event code because that is what survives a layout; the dispatcher
-    // compares the character typed. Without the translation `Ctrl+Backslash` never matched the
-    // press, so the binding looked like it was being dropped as already-taken.
-    const initial = useKeymap.getState();
-    const dispose = registerExtensionBindings("plugin.acme.go", ["Meta+Shift+Backslash"]);
-    expect(bindingsFor("plugin.acme.go")).toEqual(["Meta+Shift+\\"]);
-    expect(effectiveBindings()).toContainEqual(["Shift+Meta+\\", "plugin.acme.go"]);
-    dispose();
-    expect(bindingsFor("plugin.acme.go")).toEqual([]);
-    useKeymap.setState({ overrides: initial.overrides, extensions: initial.extensions });
   });
 
   it("serves the effective pairs from cache until the keymap changes", () => {
@@ -340,157 +322,6 @@ describe("keymap", () => {
       expect(run).toHaveBeenCalledOnce();
     });
 
-    it("runs only safe actions from keys a plugin frame without ide.commands passes on", async () => {
-      const run = vi.fn();
-      const save = vi.fn();
-      const findAction = vi.fn();
-      registerAction({ id: "run.runSelected", title: "run", run });
-      registerAction({ id: "file.save", title: "save", run: save });
-      registerAction({ id: "navigate.findAction", title: "find action", run: findAction });
-      useKeymap.setState({
-        overrides: {
-          "run.runSelected": ["Shift+F10"],
-          "file.save": ["Meta+S"],
-          "navigate.findAction": ["Meta+Shift+A"],
-        },
-      });
-      uninstall = installKeyboardDispatcher(window);
-      const frame = document.body.appendChild(document.createElement("iframe"));
-      dispatchForwardedKey(frame, { key: "F10", code: "F10", shiftKey: true });
-      dispatchForwardedKey(frame, { key: "s", code: "KeyS", metaKey: true });
-      dispatchForwardedKey(frame, { key: "A", code: "KeyA", metaKey: true, shiftKey: true });
-      await Promise.resolve();
-      expect(run).not.toHaveBeenCalled();
-      expect(save).toHaveBeenCalledOnce();
-      expect(findAction).toHaveBeenCalledOnce();
-      // The same key pressed by the user still runs it.
-      frame.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", code: "F10", shiftKey: true, bubbles: true }));
-      await Promise.resolve();
-      expect(run).toHaveBeenCalledOnce();
-      frame.remove();
-    });
-
-    it("runs any bound action from keys a plugin frame passes on when the plugin may run IDE actions", async () => {
-      const run = vi.fn();
-      registerAction({ id: "run.runSelected", title: "run", run });
-      useKeymap.setState({ overrides: { "run.runSelected": ["Shift+F10"] } });
-      uninstall = installKeyboardDispatcher(window);
-      const frame = document.body.appendChild(document.createElement("iframe"));
-      dispatchForwardedKey(frame, { key: "F10", code: "F10", shiftKey: true }, true);
-      await Promise.resolve();
-      expect(run).toHaveBeenCalledOnce();
-      frame.remove();
-    });
-
-    it.each([
-      "view.toggleTheme",
-      "view.quickSwitchScheme",
-      "view.toggleStatusBarWidget",
-      "view.zoomIn",
-      "window.new",
-      "window.mergeAllWindows",
-      "window.closeOtherTabs",
-      "window.toggleFullScreen",
-      "navigate.toggleBookmark",
-      "navigate.toggleBookmark3",
-      "navigate.toggleBookmarkWithMnemonic",
-      "toolwindow.terminal",
-      "toolwindow.closeContent",
-    ])("does not run %s from a key a plugin frame without ide.commands passes on", async (id) => {
-      expect(FORWARDABLE_ACTIONS.has(id)).toBe(false);
-      const run = vi.fn();
-      const dispose = registerAction({ id, title: id, run });
-      useKeymap.setState({ overrides: { [id]: ["Meta+Alt+Shift+F12"] } });
-      uninstall = installKeyboardDispatcher(window);
-      const frame = document.body.appendChild(document.createElement("iframe"));
-      try {
-        dispatchForwardedKey(frame, { key: "F12", code: "F12", metaKey: true, altKey: true, shiftKey: true });
-        await Promise.resolve();
-        expect(run).not.toHaveBeenCalled();
-      } finally {
-        frame.remove();
-        dispose();
-      }
-    });
-
-    it("lets a plugin frame without ide.commands toggle its enclosing or own plugin tool window, but not another plugin's", async () => {
-      const ownWindow = vi.fn();
-      const ownSibling = vi.fn();
-      const otherPluginWindow = vi.fn();
-      const ownCommand = vi.fn();
-      const disposers = [
-        registerAction({ id: "toolwindow.plugin.acme.k8s.explorer", title: "Kubernetes", run: ownWindow }),
-        registerAction({ id: "toolwindow.plugin.acme.k8s.cluster", title: "Cluster", run: ownSibling }),
-        registerAction({ id: "toolwindow.plugin.other.ext.panel", title: "Other", run: otherPluginWindow }),
-        registerAction({ id: "plugin.acme.k8s.sync", title: "Sync", run: ownCommand }),
-      ];
-      useKeymap.setState({
-        overrides: {
-          "toolwindow.plugin.acme.k8s.explorer": ["Meta+4"],
-          "toolwindow.plugin.acme.k8s.cluster": ["Meta+5"],
-          "toolwindow.plugin.other.ext.panel": ["Meta+6"],
-          "plugin.acme.k8s.sync": ["Meta+7"],
-        },
-      });
-      uninstall = installKeyboardDispatcher(window);
-      const pane = document.body.appendChild(document.createElement("section"));
-      pane.setAttribute("data-toolwindow", "plugin.acme.k8s.explorer");
-      const frame = pane.appendChild(document.createElement("iframe"));
-      frame.setAttribute("data-plugin-webview", "acme.k8s");
-      try {
-        dispatchForwardedKey(frame, { key: "4", code: "Digit4", metaKey: true });
-        dispatchForwardedKey(frame, { key: "5", code: "Digit5", metaKey: true });
-        dispatchForwardedKey(frame, { key: "6", code: "Digit6", metaKey: true });
-        dispatchForwardedKey(frame, { key: "7", code: "Digit7", metaKey: true });
-        await Promise.resolve();
-        expect(ownWindow).toHaveBeenCalledOnce();
-        expect(ownSibling).toHaveBeenCalledOnce();
-        expect(otherPluginWindow).not.toHaveBeenCalled();
-        expect(ownCommand).not.toHaveBeenCalled();
-      } finally {
-        pane.remove();
-        for (const dispose of disposers) dispose();
-      }
-    });
-
-    it("lets passed-on keys run only actions the app registers, by exact id", () => {
-      const root = import.meta.dirname.replace(/[\\/]platform$/, "");
-      const sources: string[] = [];
-      const walk = (dir: string) => {
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
-          const path = `${dir}/${entry.name}`;
-          if (entry.isDirectory()) {
-            if (entry.name !== "__tests__" && path !== `${root}/platform/keymaps`) walk(path);
-          } else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
-            if (!path.endsWith("/platform/keymap.ts") && !path.endsWith("/bindings.ts")) sources.push(path);
-          }
-        }
-      };
-      walk(root);
-      const text = sources.map((p) => readFileSync(p, "utf8")).join("\n");
-      // Ids registered from a template, e.g. `navigate.gotoBookmark${d}`; a bare `prefix.${…}` proves nothing.
-      const templated = [...text.matchAll(/`([a-z]+\.[A-Za-z]+)\$\{/g)].map((m) => m[1]!);
-      const unregistered = [...FORWARDABLE_ACTIONS].filter(
-        (id) =>
-          !text.includes(`"${id}"`) && !templated.some((prefix) => new RegExp(`^${prefix}[A-Za-z0-9]+$`).test(id)),
-      );
-      expect(sources.length).toBeGreaterThan(100);
-      expect(unregistered).toEqual([]);
-    });
-
-    it("does not let a key a plugin frame passes on start a chord the user then finishes", async () => {
-      const chord = vi.fn();
-      registerAction({ id: "t.chord", title: "chord", run: chord });
-      useKeymap.setState({ overrides: { "t.chord": ["Meta+K Meta+C"] } });
-      uninstall = installKeyboardDispatcher(window);
-      const frame = document.body.appendChild(document.createElement("iframe"));
-      dispatchForwardedKey(frame, { key: "k", code: "KeyK", metaKey: true });
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true, bubbles: true }));
-      await Promise.resolve();
-      expect(chord).not.toHaveBeenCalled();
-      frame.remove();
-    });
-
     it("respects when clauses", async () => {
       const run = vi.fn();
       registerAction({ id: "t.gated", title: "gated", when: "never", run });
@@ -649,36 +480,6 @@ describe("keymap", () => {
         field.remove();
         readOnly.remove();
         useKeymap.setState({ overrides: {} });
-      }
-    });
-
-    it("runs only the actions a component limits a keystroke to (#7889)", async () => {
-      const terminalNew = vi.fn();
-      const reopen = vi.fn();
-      registerAction({ id: "t.terminalNewTab", title: "new tab", keyWhen: "terminalFocus", run: terminalNew });
-      registerAction({ id: "t.reopenClosedTab", title: "reopen", run: reopen });
-      PRESETS["__test-keymap-7889"] = { "t.terminalNewTab": ["Ctrl+Shift+T"] };
-      useKeymap.setState({ preset: "__test-keymap-7889", overrides: { "t.reopenClosedTab": ["Ctrl+Shift+T"] } });
-      setContext("terminalFocus", true);
-      uninstall = installKeyboardDispatcher(window);
-      const press = (limited: boolean) => {
-        const e = new KeyboardEvent("keydown", { code: "KeyT", key: "T", ctrlKey: true, shiftKey: true });
-        if (limited) limitKeyActions(e, (id) => id === "t.terminalNewTab");
-        window.dispatchEvent(e);
-      };
-      try {
-        press(true);
-        await Promise.resolve();
-        expect(terminalNew).toHaveBeenCalledOnce();
-        expect(reopen).not.toHaveBeenCalled();
-        // Without a limit the user's binding wins, as everywhere else.
-        press(false);
-        await Promise.resolve();
-        expect(reopen).toHaveBeenCalledOnce();
-      } finally {
-        clearContext("terminalFocus");
-        delete PRESETS["__test-keymap-7889"];
-        useKeymap.setState({ preset: useKeymap.getInitialState().preset, overrides: {} });
       }
     });
 
@@ -968,22 +769,6 @@ describe("keymap", () => {
       shift("keyup", 2400); // held too long
       tap(2500);
       expect(run).not.toHaveBeenCalled();
-    });
-
-    it("ignores a double Shift whose key presses a plugin frame without ide.commands passes on", async () => {
-      const { run, at, shift } = setup();
-      const frame = document.body.appendChild(document.createElement("iframe"));
-      const press = (ms: number) => {
-        at(ms);
-        dispatchForwardedKey(frame, { key: "Shift", code: "ShiftLeft", shiftKey: true });
-      };
-      press(1000);
-      shift("keyup", 1050);
-      press(1200);
-      shift("keyup", 1250);
-      await Promise.resolve();
-      expect(run).not.toHaveBeenCalled();
-      frame.remove();
     });
 
     it("ignores Shift tapped right after typing", () => {

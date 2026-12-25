@@ -25,15 +25,12 @@ export interface NamedScope {
   pattern: string;
 }
 
-/** Scopes every project has, by name. */
-export const BUILTIN_SCOPES = ["Project Files", "Production", "Tests", "Non-Project Files"] as const;
-
 type Node =
   | { kind: "file"; module: RegExp | null; path: RegExp }
   | { kind: "not"; of: Node }
   | { kind: "and" | "or"; left: Node; right: Node };
 
-export class ScopeSyntaxError extends Error {
+class ScopeSyntaxError extends Error {
   constructor(
     message: string,
     readonly at: number,

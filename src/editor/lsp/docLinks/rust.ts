@@ -9,7 +9,7 @@ import type { WorkspaceSymbol } from "@/platform/ipc";
 import { readFileLines } from "../files";
 import { symbols, unique, type DocTarget } from "./symbols";
 
-export interface RustDocLink {
+interface RustDocLink {
   crate: string;
   /** Module path inside the crate (`["collections", "hash", "map"]`). */
   modules: string[];

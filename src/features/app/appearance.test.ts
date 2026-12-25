@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { sandboxFrameTheme } from "@/platform/sandboxFrame";
 import { applyThemeAttributes, resolveThemeId } from "@/workbench/theme";
 import { currentAppearance, installAppearanceSync } from "./appearance";
 
@@ -42,7 +41,6 @@ it.each([
 ] as const)("reports %s as HTML views see it", (_name, appearance, systemLight, expected) => {
   applyThemeAttributes(resolveThemeId(appearance, systemLight), root);
   expect(currentAppearance(root)).toBe(expected);
-  expect(sandboxFrameTheme(root).dark).toBe(expected === "dark");
 });
 
 it("follows a plugin theme's kind over the base theme", () => {

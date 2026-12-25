@@ -6,16 +6,6 @@
 let running = 0;
 const listeners = new Set<(foreground: boolean) => void>();
 
-export function inForeground(): boolean {
-  return running > 0;
-}
-
-/** Subscribes to a foreground request starting (`true`) and the last one finishing (`false`). */
-export function onForeground(listener: (foreground: boolean) => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 /** Marks a request the user waits for as running; call the returned function once it is done. */
 export function foregroundStarted(): () => void {
   if (running++ === 0) for (const l of listeners) l(true);

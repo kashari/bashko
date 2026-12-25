@@ -9,7 +9,7 @@ import { currentRepo, repoName } from "./store";
 import { tx } from "@/platform/i18n";
 import styles from "./common.module.css";
 
-export interface RevisionChoice {
+interface RevisionChoice {
   rev: string;
   /** null applies an entered revision to every repository in the selection. */
   repositories: string[] | null;
@@ -22,13 +22,13 @@ interface Item extends RevisionChoice {
   section?: boolean;
 }
 
-export interface RepositoryRevisions {
+interface RepositoryRevisions {
   root: string | null;
   branches: Branch[];
   tags: string[];
 }
 
-export interface ChooseRevisionOptions {
+interface ChooseRevisionOptions {
   tags?: boolean;
   branchesOnly?: boolean;
   placeholder?: string;

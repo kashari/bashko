@@ -61,7 +61,7 @@ export function sourceOriginArchiveName(
 }
 
 /** Dotted Java package of a `LibrarySourceOrigin`, e.g. `java.util` or `org.springframework.boot`. */
-export function sourceOriginPackage(origin: Pick<LibrarySourceOrigin, "archive" | "entry" | "binaryArchive">): string {
+function sourceOriginPackage(origin: Pick<LibrarySourceOrigin, "archive" | "entry" | "binaryArchive">): string {
   const segs = origin.entry.replace(/^\/+/, "").split("/").filter(Boolean);
   segs.pop();
   if (isJdkImage(origin.binaryArchive) && segs.length > 0) segs.shift();
@@ -75,14 +75,6 @@ export function sourceOriginContainer(
   const archive = sourceOriginArchiveName(origin);
   const pkg = sourceOriginPackage(origin);
   return pkg ? `${archive} › ${pkg}` : archive;
-}
-
-/** External Libraries archive root (`<jar>!` or `<src.zip>!`) for `origin`, when archive-backed. */
-export function sourceOriginArchiveRoot(origin: Pick<LibrarySourceOrigin, "archive" | "binaryArchive">): string | null {
-  const binary = origin.binaryArchive ? ipcPath(origin.binaryArchive).replace(/\/+$/, "") : null;
-  if (binary && /\.jar$/i.test(binary)) return `${binary}!`;
-  const archive = ipcPath(origin.archive).replace(/\/+$/, "");
-  return /\.(jar|zip)$/i.test(archive) ? `${archive}!` : null;
 }
 
 /** Binary `.jar` path behind `origin`, when it comes from a jar (not a JDK image or class directory). */

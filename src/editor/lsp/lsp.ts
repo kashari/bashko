@@ -4,13 +4,11 @@ import type { EditorView } from "@codemirror/view";
 import {
   activeEditor,
   editorsFor,
-  focusedDiffPane,
   whenAllSynced,
   type EditorDocContext,
   type WorkingCopyResolver,
   type WorkingCopyTarget,
 } from "@/editor/api";
-import type { Action } from "@/platform/actions";
 import { IpcError, call, isCancelled, isTauri, unavailableText } from "@/platform/ipc";
 import { hasInvokeRoute } from "@/platform/tauriCore";
 import { tx } from "@/platform/i18n";
@@ -58,41 +56,6 @@ async function untilFound<T>(find: () => T | undefined, deadline: number): Promi
   if (found || Date.now() > deadline) return found;
   await new Promise((r) => setTimeout(r, 50));
   return untilFound(find, deadline);
-}
-
-const docUsable = (view: EditorView) => !!docOf(view);
-
-/**
- * `action` also in a diff or a file preview (Find in Files, TODO): on its focused pane, never on
- * the text tab behind it. A revision pane has no document of its own: with the default `usable`
- * the action runs in the working copy instead (`usable` says which panes it can run on otherwise).
- */
-export function alsoInDiff(
-  action: Action,
-  run: (view: EditorView) => unknown,
-  usable: (view: EditorView) => boolean = docUsable,
-): Action {
-  const throughWorkingCopy = (view: EditorView) =>
-    usable === docUsable && !docOf(view) && !!view.state.facet(workingCopyTarget);
-  return {
-    ...action,
-    when: `(${action.when}) || diffEditorFocus || embeddedEditorFocus`,
-    enabled: (c) => {
-      if (!c.ctx.diffEditorFocus && !c.ctx.embeddedEditorFocus) return action.enabled?.(c) ?? true;
-      const view = focusedDiffPane(false);
-      return !!view && (usable(view) || throughWorkingCopy(view));
-    },
-    run: (c) => {
-      // A caller that passed its own context (the diff's context menu with the
-      // clicked position) is not asking for the focused pane's caret.
-      if (c.arg !== undefined) return action.run(c);
-      if (!c.ctx.diffEditorFocus && !c.ctx.embeddedEditorFocus) return action.run(c);
-      const view = focusedDiffPane(false);
-      if (!view) return;
-      if (throughWorkingCopy(view)) void viaWorkingCopy(view, view.state.selection.main.head, run);
-      else void run(view);
-    },
-  };
 }
 
 type Result<T> = { status: "ok"; data: T } | { status: "error"; error: IdeError };

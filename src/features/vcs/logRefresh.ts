@@ -2,7 +2,7 @@ import { refreshLogDetails } from "./logDetails";
 import { logState, reloadLog, useGitLog } from "./logStore";
 import { clearGitRefCaches, useVcs } from "./store";
 
-export function invalidateLogRefs() {
+function invalidateLogRefs() {
   clearGitRefCaches();
   useVcs.setState((s) => ({
     refsVersion: s.refsVersion + 1,

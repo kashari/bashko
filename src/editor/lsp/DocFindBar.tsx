@@ -7,7 +7,7 @@ import { useTx } from "@/platform/i18n";
 import { formatBinding } from "@/platform/keymap";
 import styles from "./Popups.module.css";
 
-export interface DocFindBarProps {
+interface DocFindBarProps {
   query: string;
   onChange(query: string): void;
   count: number;

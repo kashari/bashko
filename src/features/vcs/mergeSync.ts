@@ -20,7 +20,7 @@ export function trackMountedMergeEditor(key: string): () => void {
   };
 }
 
-export type VcsConflictState = "conflicted" | "resolved" | "unknown";
+type VcsConflictState = "conflicted" | "resolved" | "unknown";
 
 /**
  * Returns whether VCS status is loaded for `path`'s active repository and reports

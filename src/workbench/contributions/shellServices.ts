@@ -1,16 +1,6 @@
 import type { ReactNode } from "react";
-import type {
-  CommitSelection,
-  ConsoleLinkRule,
-  ConsoleRule,
-  FileMatches,
-  RunConfig,
-  RunId,
-  SearchQuery,
-} from "@/bindings";
-import { notifyEach } from "@/platform/listeners";
+import type { FileMatches, RunConfig, RunId, SearchQuery } from "@/bindings";
 import type { MenuItem } from "@/ui/Menu";
-import { create } from "zustand";
 import type { EditorService } from "./editor";
 
 export interface ToolWindowService {
@@ -91,13 +81,10 @@ export interface EmbeddedTerminalOptions {
   "aria-label"?: string;
 }
 
-export type EmbeddedTerminalFactory = (
-  host: HTMLElement,
-  options: EmbeddedTerminalOptions,
-) => Promise<EmbeddedTerminal>;
+type EmbeddedTerminalFactory = (host: HTMLElement, options: EmbeddedTerminalOptions) => Promise<EmbeddedTerminal>;
 
 /** An agent CLI (`claude`, `codex`, …) waiting for input in an open terminal tab. */
-export interface TerminalAgentSession {
+interface TerminalAgentSession {
   /** The terminal session; stays the same while the tab moves. */
   key: string;
   /** The CLI's command name (`claude`). */
@@ -109,7 +96,7 @@ export interface TerminalAgentSession {
 }
 
 /** The agent CLIs in the terminal's tabs. Provided by the terminal feature. */
-export interface TerminalAgentService {
+interface TerminalAgentService {
   /** Those running now; null (without asking the backend) when no terminal is running. */
   list(): Promise<TerminalAgentSession[]> | null;
   /**
@@ -124,7 +111,7 @@ export interface TerminalAgentService {
  * attached to a process the Run feature started (Maven, Gradle, Spring Boot…)
  * show that process's output. Provided by the run feature.
  */
-export interface RunOutputService {
+interface RunOutputService {
   /**
    * Calls `listener` with the output so far, then with each new chunk, until the
    * returned function is called. A process no Run session owns gets nothing.
@@ -132,7 +119,7 @@ export interface RunOutputService {
   subscribe(process: RunId, listener: (kind: "stdout" | "stderr" | "system", text: string) => void): () => void;
 }
 
-export interface RunConfigurationCheckResult {
+interface RunConfigurationCheckResult {
   name: string;
   status: "notStarted" | "stopped" | "finished";
   exitCode?: number | null;
@@ -140,7 +127,7 @@ export interface RunConfigurationCheckResult {
   review?: () => void;
 }
 
-export interface RunConfigurationCheckService {
+interface RunConfigurationCheckService {
   configurations(): readonly RunConfig[];
   subscribe(listener: () => void): () => void;
   run(id: string, signal: AbortSignal): Promise<RunConfigurationCheckResult[]>;
@@ -165,17 +152,7 @@ function need<T>(s: T | undefined, name: string): T {
 export const provideEditorService = (s: EditorService | undefined) => void (services.editor = s);
 export const provideToolWindowService = (s: ToolWindowService) => void (services.toolWindows = s);
 export const provideNotificationService = (s: NotificationService) => void (services.notifications = s);
-export const provideEmbeddedTerminal = (f: EmbeddedTerminalFactory | undefined) => void (services.embeddedTerminal = f);
-export const provideTerminalAgents = (s: TerminalAgentService | undefined) => void (services.terminalAgents = s);
-export const terminalAgents = () => services.terminalAgents;
-export const provideRunOutput = (s: RunOutputService | undefined) => void (services.runOutput = s);
-export const provideRunConfigurationChecks = (s: RunConfigurationCheckService | undefined) =>
-  void (services.runConfigurationChecks = s);
 export const runConfigurationChecks = () => services.runConfigurationChecks;
-export const provideRunConfigurationLookup = (lookup: typeof services.hasRunConfiguration) =>
-  void (services.hasRunConfiguration = lookup);
-export const hasRunConfiguration = (kind: string, directory: string): boolean =>
-  services.hasRunConfiguration?.(kind, directory) ?? false;
 
 export const editorService = (): EditorService => need(services.editor, "editor");
 export const toolWindowService = (): ToolWindowService => need(services.toolWindows, "toolWindows");
@@ -186,49 +163,13 @@ export const maybeEditorService = (): EditorService | undefined => services.edit
 /** Creates terminal widgets; provided by the terminal feature. */
 export const embeddedTerminal = (): EmbeddedTerminalFactory | undefined => services.embeddedTerminal;
 /** The Project view's context menu for a file or folder at `at`; provided by the project view. */
-export type ProjectItemMenu = (path: string, dir: boolean, at: { x: number; y: number }) => Promise<MenuItem[]>;
+type ProjectItemMenu = (path: string, dir: boolean, at: { x: number; y: number }) => Promise<MenuItem[]>;
 let projectItemMenuImpl: ProjectItemMenu | undefined;
 export const provideProjectItemMenu = (f: ProjectItemMenu | undefined) => void (projectItemMenuImpl = f);
 /** The navigation bar's right-click: the same menu as the item in the Project view. */
 export const projectItemMenu = (): ProjectItemMenu | undefined => projectItemMenuImpl;
 /** Run output by process; provided by the run feature. */
 export const runOutput = (): RunOutputService | undefined => services.runOutput;
-
-/**
- * The commit being prepared (the Commit tool window or dialog), for plugins:
- * provided by the vcs feature.
- */
-export interface CommitService {
-  /**
-   * What Commit would commit now, per repository (unsaved editors saved first, as
-   * Commit does); `null` without a repository.
-   */
-  selection(): Promise<CommitSelection | null>;
-  /**
-   * The included changes as a unified diff against HEAD (unsaved editors saved first);
-   * `null` without a repository.
-   */
-  changes(): Promise<CommitChanges | null>;
-  /** The draft's current revision: bumped whenever the message, Amend or the inclusion changes. */
-  revision(): number;
-  /** Replaces the message if the draft is still at `revision`; false when it changed. */
-  setMessage(revision: number, message: string): boolean;
-}
-
-export interface CommitChanges {
-  /** The draft's revision the diff was read at, for `CommitService.setMessage`. */
-  revision: number;
-  /** Repositories the commit goes to. */
-  roots: string[];
-  /** Untracked files included; empty when nothing is included. */
-  patch: string;
-}
-
-/** Opening database views, provided by the Database feature (plugins' `database.open-*`). */
-
-let commitServiceImpl: CommitService | undefined;
-export const provideCommitService = (s: CommitService | undefined) => void (commitServiceImpl = s);
-export const maybeCommitService = (): CommitService | undefined => commitServiceImpl;
 
 /** Editor-backed results, recomputed on rerun without reading files from disk. */
 export interface FindResultsSource {
@@ -254,45 +195,17 @@ export function showFindResults(source: FindResultsSource) {
 // Console highlight rules: plugins supply them, the Run and Debug consoles apply
 // them to process output (`ui/consoleRules`).
 
-export const useConsoleRules = create<{ providers: ReadonlyMap<string, readonly ConsoleRule[]> }>(() => ({
-  providers: new Map(),
-}));
-
-/** Replaces the rules of one provider (a plugin id); an empty list removes them. */
-export function setConsoleRules(provider: string, rules: readonly ConsoleRule[]) {
-  useConsoleRules.setState((s) => {
-    const providers = new Map(s.providers);
-    if (rules.length) providers.set(provider, rules);
-    else if (!providers.delete(provider)) return s;
-    return { providers };
-  });
-}
-
-export const useConsoleLinks = create<{ providers: ReadonlyMap<string, readonly ConsoleLinkRule[]> }>(() => ({
-  providers: new Map(),
-}));
-
-/** Replaces the clickable link rules of one provider (a plugin id); an empty list removes them (API 1.21). */
-export function setConsoleLinks(provider: string, rules: readonly ConsoleLinkRule[]) {
-  useConsoleLinks.setState((s) => {
-    const providers = new Map(s.providers);
-    if (rules.length) providers.set(provider, rules);
-    else if (!providers.delete(provider)) return s;
-    return { providers };
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Processes a closing window or project would terminate. Features that own
 // child processes (Run/Debug sessions) publish them here, so the close guard can
 // ask first (IDEA's "Terminate processes?").
 
-export interface RunningProcess {
+interface RunningProcess {
   /** Configuration or session name shown in the prompt. */
   name: string;
 }
 
-export interface RunningProcessesProvider {
+interface RunningProcessesProvider {
   id: string;
   /** Processes this feature is running in the window right now. */
   running(): RunningProcess[] | Promise<RunningProcess[]>;
@@ -304,13 +217,6 @@ export interface RunningProcessesProvider {
 }
 
 const runningProcessesProviders = new Map<string, RunningProcessesProvider>();
-
-export function registerRunningProcessesProvider(p: RunningProcessesProvider): () => void {
-  runningProcessesProviders.set(p.id, p);
-  return () => {
-    if (runningProcessesProviders.get(p.id) === p) runningProcessesProviders.delete(p.id);
-  };
-}
 
 /** Asks every provider to stop its processes: graceful, or killed when `kill` is set. */
 export async function stopRunningProcesses(kill: boolean): Promise<void> {
@@ -328,34 +234,7 @@ export async function runningProcesses(): Promise<RunningProcess[]> {
   });
 }
 
-export interface RunningAgentTask {
-  id: string;
-  title: string;
-}
-
-export interface RunningAgentTasksProvider {
-  running(): RunningAgentTask[] | Promise<RunningAgentTask[]>;
-  setAutoResumeOnce(ids: string[], enabled: boolean): Promise<void>;
-}
-
-let runningAgentTasksProvider: RunningAgentTasksProvider | null = null;
-
-export function registerRunningAgentTasksProvider(p: RunningAgentTasksProvider): () => void {
-  runningAgentTasksProvider = p;
-  return () => {
-    if (runningAgentTasksProvider === p) runningAgentTasksProvider = null;
-  };
-}
-
-export async function runningAgentTasks(): Promise<RunningAgentTask[]> {
-  return (await runningAgentTasksProvider?.running()) ?? [];
-}
-
-export async function setAgentAutoResumeOnce(ids: string[], enabled: boolean): Promise<void> {
-  await runningAgentTasksProvider?.setAutoResumeOnce(ids, enabled);
-}
-
-export interface FontZoomSurfaceOptions {
+interface FontZoomSurfaceOptions {
   /** When true, `editor.resetFontSize` resets only this surface when focused, and leaves it untouched otherwise. */
   isolated?: boolean;
 }
@@ -432,17 +311,5 @@ export function onSearchCategoriesChanged(listener: () => void): () => void {
   searchCategoryListeners.add(listener);
   return () => {
     searchCategoryListeners.delete(listener);
-  };
-}
-function searchCategoriesChanged() {
-  notifyEach(searchCategoryListeners, (listener) => listener(), "search categories changed");
-}
-export function registerSearchCategory(category: SearchCategory): () => void {
-  searchCategoryProviders.set(category.id, category);
-  searchCategoriesChanged();
-  return () => {
-    if (searchCategoryProviders.get(category.id) !== category) return;
-    searchCategoryProviders.delete(category.id);
-    searchCategoriesChanged();
   };
 }

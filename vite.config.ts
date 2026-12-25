@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { build as viteBuild, defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -59,85 +59,10 @@ function iconsPlugin(eager: boolean): Plugin {
 const host = process.env.TAURI_DEV_HOST;
 const webServer = process.env.OPENIDEA_WEB_SERVER;
 
-const VIRTUAL_MDX_GUEST = "virtual:mdx-guest-bundle";
-const RESOLVED_MDX_GUEST = `\0${VIRTUAL_MDX_GUEST}`;
-
-function mdxGuestBundlePlugin(): Plugin {
-  let cachedBundlePromise: Promise<string> | null = null;
-  const guestDir = path.resolve(import.meta.dirname, "src/features/viewers/markdown");
-  const guestEntry = path.join(guestDir, "mdxGuest.tsx");
-
-  const buildGuestIife = () => {
-    if (!cachedBundlePromise) {
-      cachedBundlePromise = viteBuild({
-        configFile: false,
-        mode: "production",
-        logLevel: "silent",
-        oxc: {
-          jsx: {
-            runtime: "automatic",
-            development: false,
-          },
-        },
-        define: {
-          "process.env.NODE_ENV": JSON.stringify("production"),
-        },
-        build: {
-          write: false,
-          target: "safari15.4",
-          minify: "oxc",
-          sourcemap: false,
-          lib: {
-            entry: guestEntry,
-            name: "__OpenIdeaMdxGuest",
-            formats: ["iife"],
-            fileName: () => "mdx-guest.js",
-          },
-        },
-      }).then((output) => {
-        const roll = Array.isArray(output) ? output[0] : output;
-        if (!roll || !("output" in roll)) {
-          throw new Error("Failed to bundle mdxGuest.tsx");
-        }
-        const chunk = roll.output.find((item) => item.type === "chunk");
-        if (!chunk) throw new Error("No JS chunk produced for mdxGuest.tsx");
-        return `window.__OPENIDEA_MDX_SANDBOX__ = true;\n${chunk.code}`;
-      });
-    }
-    return cachedBundlePromise;
-  };
-
-  return {
-    name: "openidea:mdx-guest-bundle",
-    resolveId(id) {
-      if (id === VIRTUAL_MDX_GUEST) return RESOLVED_MDX_GUEST;
-      return null;
-    },
-    handleHotUpdate(ctx) {
-      if (ctx.file.startsWith(`${guestDir}${path.sep}`) || ctx.file === guestEntry) {
-        cachedBundlePromise = null;
-      }
-    },
-    async load(id) {
-      if (id !== RESOLVED_MDX_GUEST) return null;
-      const code = await buildGuestIife();
-      return `export default ${JSON.stringify(code)};`;
-    },
-  };
-}
-
 export default defineConfig(({ mode }) => ({
   // Relative asset URLs keep both desktop bundles and reverse-proxied web deployments subpath-agnostic.
   base: "./",
-  // WebKit needs the phone viewport before it paints the splash or measures the safe areas.
-  define: {
-    "import.meta.env.VITE_VIEWPORT": JSON.stringify(
-      process.env.VITE_OPENIDEA_PHONE
-        ? "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
-        : "width=device-width, initial-scale=1.0",
-    ),
-  },
-  plugins: [iconsPlugin(mode !== "production" && mode !== "perf"), react(), mdxGuestBundlePlugin()],
+  plugins: [iconsPlugin(mode !== "production" && mode !== "perf"), react()],
   resolve: {
     alias: [
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
@@ -201,19 +126,6 @@ export default defineConfig(({ mode }) => ({
     environment: "jsdom",
     globals: false,
     setupFiles: ["./src/test/setup.ts"],
-    // Tests of features Bashko deleted; Phase 3A deletes these files too.
-    exclude: [
-      "**/node_modules/**",
-      "src/diffWindowsBoot.test.ts",
-      "src/features/phoneSettings.test.ts",
-      "src/features/app/__tests__/consoleCopy.test.ts",
-      "src/features/app/__tests__/jetbrainsTemplatesImport.test.tsx",
-      "src/features/project-tree/addLibrary.test.tsx",
-      "src/features/settings/__tests__/todoVimStaging.test.tsx",
-      "src/features/settings/__tests__/webBrowsers.test.tsx",
-      "src/workbench/buildToolRecovery.test.ts",
-      "scripts/theme/theme.test.ts",
-    ],
     include: ["src/**/*.test.{ts,tsx}", "perf/**/*.test.ts", "evals/**/*.test.ts", "scripts/**/*.test.ts"],
   },
 }));

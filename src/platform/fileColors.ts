@@ -7,7 +7,7 @@ import { inScope, validateScopes, type NamedScope, type ScopeContext } from "./s
 
 export const FILE_COLOR_NAMES = ["blue", "green", "orange", "rose", "violet", "yellow", "gray"] as const;
 
-export interface FileColorEntry {
+interface FileColorEntry {
   scope: string;
   /** A palette name or `#rrggbb`. */
   color: string;

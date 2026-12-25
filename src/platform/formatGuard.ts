@@ -14,7 +14,7 @@ export interface FormatGuardOptions {
   formatterTagsRegexp: boolean;
 }
 
-export interface TextChangeLike {
+interface TextChangeLike {
   from: number;
   to: number;
   insert: string;

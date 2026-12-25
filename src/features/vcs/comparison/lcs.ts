@@ -35,7 +35,7 @@ export class DiffTooBigError extends Error {
 class FilesTooBig extends Error {}
 
 /** Changed ranges between two int sequences (Diff.buildChanges). */
-export function diffInts(a: ArrayLike<number>, b: ArrayLike<number>): Range[] {
+function diffInts(a: ArrayLike<number>, b: ArrayLike<number>): Range[] {
   const n1 = a.length;
   const n2 = b.length;
   let startShift = 0;

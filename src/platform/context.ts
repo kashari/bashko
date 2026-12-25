@@ -19,13 +19,6 @@ export function setContext(key: string, value: ContextValue) {
   if (useContextKeys.getState()[key] !== value) useContextKeys.setState({ [key]: value });
 }
 
-export function clearContext(key: string) {
-  const next = { ...useContextKeys.getState() };
-  if (!(key in next)) return;
-  delete next[key];
-  useContextKeys.setState(next, true);
-}
-
 export function getContext(): ContextKeys {
   return useContextKeys.getState();
 }
@@ -140,4 +133,11 @@ export function compileWhen(expr: string | undefined): (ctx: ContextKeys) => boo
 
 export function evaluateWhen(expr: string | undefined, ctx: ContextKeys = getContext()): boolean {
   return compileWhen(expr)(ctx);
+}
+
+export function clearContext(key: string) {
+  const next = { ...useContextKeys.getState() };
+  if (!(key in next)) return;
+  delete next[key];
+  useContextKeys.setState(next, true);
 }

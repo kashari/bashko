@@ -52,7 +52,7 @@ export function revisionRange(
   return { newer: picked[0]!, older: picked[picked.length - 1]! };
 }
 
-export interface HistoryView {
+interface HistoryView {
   entries: HistoryEntry[];
   deleted: ReadonlySet<string>;
   /** Snapshots of files other than the opened path: a folder's history. */

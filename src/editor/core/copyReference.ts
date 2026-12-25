@@ -7,7 +7,7 @@
 import { writeClipboardText } from "@/platform/clipboard";
 import { charAround } from "@/platform/codePoints";
 
-export interface ReferenceInput {
+interface ReferenceInput {
   /** Backend language id (`java`, `rust`…). */
   language: string;
   path: string;

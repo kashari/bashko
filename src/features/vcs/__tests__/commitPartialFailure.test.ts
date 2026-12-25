@@ -12,7 +12,6 @@ vi.mock("@/platform/ipc", async (importOriginal) => {
   };
 });
 
-import { setLocale } from "@/platform/i18n";
 import { IpcError } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
 import { provideNotificationService } from "@/workbench/contributions";
@@ -122,21 +121,6 @@ it("does not name a repository as stopped when the cancelled commit never reache
   expect(notify).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ title: "Commit cancelled", body: "Completed in api.\nNot started in docs, web." }),
   );
-});
-
-it.skip("translates the title of a partly amended commit and the error", async () => {
-  await setLocale("zh");
-  try {
-    open("api", "docs");
-    useCommit.setState({ amend: true });
-    failIn("docs", new Error("Invalid commit message"));
-    await commitChanges();
-    expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "修订提交部分失败", body: expect.stringMatching(/\n\n提交消息无效$/) }),
-    );
-  } finally {
-    await setLocale("en");
-  }
 });
 
 it("still names the repositories after the project's metadata was read again", async () => {

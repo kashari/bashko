@@ -124,7 +124,7 @@ export function installClipboardHooks(): void {
 }
 
 /** Test hook: the engine's register controller. */
-export function _vimRegisterController(): ClipboardRegisterController | undefined {
+function _vimRegisterController(): ClipboardRegisterController | undefined {
   const state = (Vim.getVimGlobalState_?.() ?? undefined) as
     | { registerController?: ClipboardRegisterController }
     | undefined;

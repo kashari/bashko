@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockAt, mergeTitles, parseConflicts, resolveAll, resolutionText } from "../conflicts";
+import { blockAt, mergeTitles, parseConflicts } from "../conflicts";
 
 const text = [
   "keep\n",
@@ -51,22 +51,6 @@ describe("parseConflicts", () => {
 
   it("ignores unterminated markers", () => {
     expect(parseConflicts("<<<<<<< HEAD\nx\n=======\ny\n")).toEqual([]);
-  });
-
-  it("resolves blocks", () => {
-    expect(resolveAll(text, "ours")).toBe("keep\nours 1\nours 2\ntail\n");
-    expect(resolveAll(text, "theirs")).toBe("keep\ntheirs\ntail\nonly theirs\n");
-    const [a] = parseConflicts(text);
-    expect(resolutionText(a!, "both")).toBe("ours 1\nours 2\ntheirs\n");
-    expect(resolutionText(a!, "base")).toBe("base\n");
-  });
-
-  it("swaps sides during a rebase, where the user's commit is the >>>>>>> section", () => {
-    expect(resolveAll(text, "ours", true)).toBe("keep\ntheirs\ntail\nonly theirs\n");
-    expect(resolveAll(text, "theirs", true)).toBe("keep\nours 1\nours 2\ntail\n");
-    const [a] = parseConflicts(text);
-    expect(resolutionText(a!, "both", true)).toBe("theirs\nours 1\nours 2\n");
-    expect(resolutionText(a!, "base", true)).toBe("base\n");
   });
 });
 

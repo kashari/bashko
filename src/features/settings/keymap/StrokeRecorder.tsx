@@ -9,7 +9,7 @@ import { createDoubleModifierRecognizer, formatBinding, strokeOf, suspendKeyboar
 import { T } from "@/ui";
 import styles from "./Keymap.module.css";
 
-export interface StrokeRecorderProps {
+interface StrokeRecorderProps {
   /** Recorded binding (one stroke, a double-modifier gesture, or a chord when `chord`). */
   value: string;
   onChange: (binding: string) => void;

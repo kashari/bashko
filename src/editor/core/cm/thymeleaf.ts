@@ -10,7 +10,7 @@ import { HTML_SCRIPT_TYPES, HTML_STYLE_ATTRIBUTE } from "./htmlScripts";
 import { LanguageSupport, StreamLanguage, type StringStream } from "@codemirror/language";
 
 /** The Standard Dialect's attributes (without `th:`). */
-export const THYMELEAF_ATTRIBUTES = [
+const THYMELEAF_ATTRIBUTES = [
   "abbr",
   "accept",
   "accept-charset",

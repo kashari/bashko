@@ -105,7 +105,7 @@ export function prefsOf(settings: EditorSettings | undefined): EditorExtras {
   return editorPrefs({ editor: settings });
 }
 
-export interface EffectiveIndent {
+interface EffectiveIndent {
   tabSize: number;
   insertSpaces: boolean;
   /** Indent width when it differs from the tab size (Code Style › Indent). */
@@ -330,7 +330,7 @@ export function prefsFor(o: {
   });
 }
 
-export interface AppearanceOptions {
+interface AppearanceOptions {
   settings: EditorSettings | undefined;
   path: string;
   info: LanguageInfo | undefined;

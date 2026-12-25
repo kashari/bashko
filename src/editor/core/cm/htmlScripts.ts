@@ -10,10 +10,10 @@ type NestedAttributes = NonNullable<NonNullable<Parameters<typeof html>[0]>["nes
 
 // HTML nests the stock parsers; these carry the tags a file of that language gets, so CSS in
 // `<style>` and scripts in `<script>` are coloured as in a `.css` or `.js` file.
-export const cssParser = cssLanguage.parser.configure({ props: [styleTags(CSS_TAGS)] });
+const cssParser = cssLanguage.parser.configure({ props: [styleTags(CSS_TAGS)] });
 const jsProps = { props: [styleTags(JS_TAGS)] };
 const jsParser = javascriptLanguage.parser.configure(jsProps);
-export const typescriptParser = typescriptLanguage.parser.configure(jsProps);
+const typescriptParser = typescriptLanguage.parser.configure(jsProps);
 
 /**
  * Script and style bodies: those that need an explicit language beyond the standard HTML

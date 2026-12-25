@@ -6,16 +6,16 @@ import { effectiveBindings, formatBinding, useKeymap } from "@/platform/keymap";
 import { Dialog, Kbd, SearchField } from "@/ui";
 import styles from "./app.module.css";
 
-export const useKeymapReference = create<{ open: boolean }>(() => ({ open: false }));
+const useKeymapReference = create<{ open: boolean }>(() => ({ open: false }));
 export const showKeymapReference = () => useKeymapReference.setState({ open: true });
 
-export interface KeymapEntry {
+interface KeymapEntry {
   id: string;
   title: string;
   shortcuts: string[];
 }
 
-export interface KeymapGroup {
+interface KeymapGroup {
   category: string;
   entries: KeymapEntry[];
 }

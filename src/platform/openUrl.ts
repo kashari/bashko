@@ -4,9 +4,9 @@ import { isWebMode } from "./webBridge";
 const OPENABLE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 /** Maximum time URL handlers may take before OpenIDEA aborts them and opens the browser. */
-export const URL_HANDLER_TIMEOUT_MS = 2000;
+const URL_HANDLER_TIMEOUT_MS = 2000;
 
-export interface UrlHandler {
+interface UrlHandler {
   id: string;
   hosts: readonly string[];
   pathPrefixes?: readonly string[];
@@ -19,7 +19,7 @@ export interface UrlHandler {
   open: (url: string, signal: AbortSignal) => boolean | Promise<boolean>;
 }
 
-export interface OpenExternalUrlOptions {
+interface OpenExternalUrlOptions {
   /**
    * Allow registered in-IDE URL handlers (such as enabled plugins) to claim this link.
    * Defaults to `false` so sign-in, OAuth, DevTools, deployment, and system links go straight
@@ -36,19 +36,9 @@ interface RegisteredUrlHandler {
 }
 
 const urlHandlers = new Set<RegisteredUrlHandler>();
-let nextHandlerOrder = 0;
-
-/** Registers an in-IDE URL handler consulted before launching the system browser. */
-export function registerUrlHandler(handler: UrlHandler): () => void {
-  const entry: RegisteredUrlHandler = { handler, order: nextHandlerOrder++ };
-  urlHandlers.add(entry);
-  return () => {
-    urlHandlers.delete(entry);
-  };
-}
 
 /** Matches a normalized host pattern (`"slack.com"` or `"*.slack.com"`) against a URL hostname. */
-export function matchUrlHandlerHost(pattern: string, hostname: string): number {
+function matchUrlHandlerHost(pattern: string, hostname: string): number {
   const host = hostname.toLowerCase();
   const pat = pattern.toLowerCase();
   if (!pat || !host) return 0;

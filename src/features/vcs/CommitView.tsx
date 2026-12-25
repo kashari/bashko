@@ -837,7 +837,7 @@ function useCommitChecks() {
 }
 
 /** Number of changes the commit would include. */
-export function useIncludedCount(): number {
+function useIncludedCount(): number {
   return useIncludedFiles().length;
 }
 
@@ -1689,7 +1689,7 @@ export function addBlankLineAfterSubject(message: string): string {
 }
 
 /** One commit message inspection: `kind` picks its quick fix, `template` is shown via `txTemplate`. */
-export interface MessageProblem {
+interface MessageProblem {
   kind: "subjectTooLong" | "missingBlankLine" | "bodyLineTooLong";
   template: string;
 }

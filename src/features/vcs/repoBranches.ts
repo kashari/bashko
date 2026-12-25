@@ -146,7 +146,7 @@ export function commonBranches(
   };
 }
 
-export type BranchGroupKind = "recent" | "local" | "remote";
+type BranchGroupKind = "recent" | "local" | "remote";
 
 export type RepoRow =
   /** Section header; an empty label draws a separator. */
@@ -180,7 +180,7 @@ export type RepoRow =
     }
   | { type: "tag"; key: string; repo: RepoEntry; tag: string; depth: number; matches: number[] | null };
 
-export interface MultiRepoInput extends Omit<BranchTreeOptions, "expanded"> {
+interface MultiRepoInput extends Omit<BranchTreeOptions, "expanded"> {
   repos: readonly RepoEntry[];
   /** Root → its branches (missing while loading). */
   branches: Readonly<Record<string, readonly Branch[]>>;

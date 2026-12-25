@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { Prec, Text } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { redo, undo } from "@codemirror/commands";
-import { _emitEditorEvent, _provideCodePreview, _provideDocumentAttacher, setLibraryRoots } from "@/editor/api";
+import { _emitEditorEvent, _provideCodePreview, _provideDocumentAttacher } from "@/editor/api";
 import { createMemoryBackend } from "@/editor/core/backend";
 import { previewExtensions } from "@/editor/core/cm/preview";
 import { attachDocument } from "@/editor/core/model/attachment";
@@ -259,27 +259,6 @@ describe("CodePreview", () => {
       ),
     );
     expect(restored.state.doc.toString()).toBe(original);
-  });
-
-  it.each(["library", "archive", "binary", "large", "file"])("keeps %s documents read-only", async (kind) => {
-    const clearRoots = kind === "library" ? setLibraryRoots("preview-test", ["/p"]) : () => {};
-    const open = backend.open.bind(backend);
-    vi.spyOn(backend, "open").mockImplementation(async (...args) => ({
-      ...(await open(...args)),
-      readOnly: kind !== "library",
-      ...(kind === "large" ? { large: true } : {}),
-    }));
-    try {
-      const { container } = render(<CodePreview path={path} line={1} highlights={[]} />);
-      const view = await preview(container);
-      expect(view.state.readOnly).toBe(true);
-      expect(view.contentDOM.getAttribute("contenteditable")).toBe("false");
-      act(() => view.dispatch({ changes: { from: 0, insert: "bad" }, userEvent: "input.type" }));
-      expect(view.state.doc.toString()).toBe(original);
-      expect(manager.get(path)?.getMeta().dirty).toBe(false);
-    } finally {
-      clearRoots();
-    }
   });
 
   it("Enter inserts a newline; editing keys stay out of the results; Escape bubbles", async () => {

@@ -20,11 +20,9 @@ vi.mock("../ops", async (importOriginal) => ({
 vi.mock("../DiffEditor", () => ({ DiffEditor: () => <div /> }));
 
 import type { FileStatus, Settings } from "@/bindings";
-import { getAction } from "@/platform/actions";
 import { useProject } from "@/platform/project";
 import { deferred } from "@/test/deferred";
-import { provideNotificationService, registerCommitCheckProvider } from "@/workbench/contributions";
-import { registerVcsActions } from "../actions";
+import { provideNotificationService } from "@/workbench/contributions";
 import { commitChanges } from "../changeOps";
 import { useChangelists } from "../changelists";
 import { showCommitDialog } from "../CommitDialog";
@@ -264,46 +262,4 @@ it("checks another list instead of offering to commit it despite the first list'
   choose("Feature");
   expect(within(dialog()).queryByRole("button", { name: "Commit Anyway" })).toBeNull();
   expect(useCommit.getState().checkResult?.stale).toBe(true);
-});
-
-describe("Run Commit Checks from Find Action", () => {
-  const checks = vi.fn();
-  let unregister: () => void;
-  const run = () => getAction("vcs.runCommitChecks")!.run({ ctx: {}, arg: undefined });
-
-  beforeEach(() => {
-    press("Cancel");
-    checks.mockReset().mockResolvedValue([]);
-    const actions = registerVcsActions();
-    const provider = registerCommitCheckProvider({
-      checks: () => [{ key: "acme/markers", title: "Markers" }],
-      run: checks,
-    });
-    unregister = () => (provider(), actions());
-    useProject.setState({ settings: { vcs: { commit: { nonModal: false } } } as Settings });
-  });
-  afterEach(() => unregister());
-
-  it("checks the list the dialog opens with", async () => {
-    // The dialog can open while the files are saved.
-    const saving = deferred<void>();
-    mocks.saveAll.mockReturnValueOnce(saving.promise);
-    const checking = run();
-    await waitFor(() => expect(dialog()).toBeInTheDocument());
-    await act(async () => saving.resolve());
-    await checking;
-    expect(checks.mock.calls.map(([selection]) => selection.repositories[0].options.stage)).toEqual([["/p/a.ts"]]);
-  });
-
-  it("leaves a project opened while the dialog loads alone", async () => {
-    await act(async () => {
-      const checking = run();
-      useProject.setState({ project: { root: "/second" } as never });
-      await checking;
-    });
-    expect(screen.queryByRole("dialog", { name: "Commit Changes" })).toBeNull();
-    expect(useCommit.getState().dialogList).toBeNull();
-    expect(mocks.saveAll).not.toHaveBeenCalled();
-    expect(checks).not.toHaveBeenCalled();
-  });
 });

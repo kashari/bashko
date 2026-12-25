@@ -236,7 +236,7 @@ export function unresolvedThreadsCount(pr: Pick<GHPullRequestShort, "reviewThrea
 // Unread (`GHPRPersistentInteractionState`)
 
 /** Registry `github.last.seen.state.margin.millis`. */
-export const LAST_SEEN_MARGIN_MS = 5000;
+const LAST_SEEN_MARGIN_MS = 5000;
 /** Registry `github.clear.last.seen.state.days`. */
 export const CLEAR_LAST_SEEN_AFTER_DAYS = 14;
 

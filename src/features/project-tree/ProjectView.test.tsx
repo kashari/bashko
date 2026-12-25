@@ -8,15 +8,11 @@ import { applyKeymapSettings, installKeyboardDispatcher, useKeymap } from "@/pla
 import { usePlatform } from "@/platform/platformInfo";
 import {
   provideEditorService,
-  registerDocumentLabel,
-  registerFileEditorProvider,
-  registerExternalFileOpenHandler,
   registerProjectViewRoot,
   setFileDecorations,
   ToolWindowShownProvider,
   type EditorService,
 } from "@/workbench/contributions";
-import { projectViewPaneId, registerProjectViewPane, selectInProjectView } from "@/workbench/projectViewPanes";
 import { activate } from "./index";
 import { setOsClipboardForTests } from "./clipboard";
 import { MemoryFs, setProjectFsForTests } from "./fs";
@@ -166,83 +162,6 @@ function setup() {
 }
 
 describe("ProjectView", () => {
-  it("displays the original name, preserves the archive path and honors the suffix setting", async () => {
-    const path = ROOT + "/Plan.md.packed";
-    fs = new MemoryFs({ [path]: "archive" }, ROOT);
-    setProjectFsForTests(fs, ROOT);
-    initProjectTree(ROOT, "acme");
-    const release = registerFileEditorProvider({
-      id: "editor",
-      order: 1,
-      matches: (p) => p === path,
-      resolve: () => null,
-    });
-    const off = registerDocumentLabel("editor", { pluginId: "sample", setting: "shortNames", suffix: ".packed" });
-    try {
-      const { rows, row } = setup();
-      await waitFor(() => expect(rows()).toContain("Plan.md"));
-      expect(row("Plan.md").querySelector('[title="Plan.md.packed"]')).toBeTruthy();
-      fireEvent.doubleClick(row("Plan.md"));
-      expect(openFile).toHaveBeenLastCalledWith(path, { focus: true, preview: undefined });
-      act(() => useProject.setState({ settings: { plugins: { sample: { shortNames: false } } } }));
-      await waitFor(() => expect(rows()).toContain("Plan.md.packed"));
-    } finally {
-      act(off);
-      release();
-    }
-  });
-
-  it("uses the native pane menu, icons and file opening for a plugin's Go groups", async () => {
-    const path = `${ROOT}/src/mod_A_1.go`;
-    fs = new MemoryFs({ [path]: "package demo", [`${ROOT}/src/mod_A_2.go`]: "package demo" }, ROOT);
-    setProjectFsForTests(fs, ROOT);
-    initProjectTree(ROOT, "acme");
-    const id = projectViewPaneId("test.better-go-folder", "groups");
-    const unregister = registerProjectViewPane({
-      id,
-      title: "Better Go Folder",
-      weight: 10,
-      modifyChildren: async (parent, children) =>
-        parent.path === `${ROOT}/src`
-          ? [
-              { kind: "virtualFolder", id: "mod", label: "mod" },
-              { kind: "virtualFolder", id: "A", label: "A", parent: "mod", icon: "unregistered-project-folder-icon" },
-              ...children.map((child) => ({ kind: "existingNode" as const, id: child.id, parent: "A" })),
-            ]
-          : null,
-    });
-    try {
-      const { row, rows } = setup();
-      const title = renderHook(useProjectTitleMenu);
-      const pane = title.result.current.items.find((item) => "id" in item && item.id === id);
-      expect(pane).toMatchObject({ label: "Better Go Folder", checked: false });
-      act(() => {
-        if (pane && "run" in pane) pane.run?.();
-      });
-      expect(title.result.current.label).toBe("Better Go Folder");
-      expect(title.result.current.verbatim).toBe(true);
-      await waitFor(() => expect(row("src")).toBeDefined());
-      fireEvent.doubleClick(row("src"));
-      await waitFor(() => expect(rows()).toContain("mod"));
-      expect(row("mod").querySelector("[data-project-icon]")).toHaveAttribute("data-project-icon", "folder");
-      expect(row("mod").querySelector("[data-project-path]")).toBeNull();
-      fireEvent.doubleClick(row("mod"));
-      expect(row("A").querySelector("[data-project-icon]")).toHaveAttribute("data-project-icon", "folder");
-      fireEvent.doubleClick(row("A"));
-      expect(row("mod_A_1.go").querySelector("[data-project-icon]")).toHaveAttribute("data-project-icon", "file-go");
-      fireEvent.doubleClick(row("mod_A_1.go"));
-      expect(openFile).toHaveBeenLastCalledWith(path, { focus: true, preview: undefined });
-
-      act(() => {
-        expect(selectInProjectView("project", path, false)).toBe(true);
-      });
-      await waitFor(() => expect(row("mod_A_1.go")).toHaveAttribute("aria-selected", "true"));
-      expect(rows()).not.toContain("mod");
-    } finally {
-      act(unregister);
-    }
-  });
-
   describe("Java class names", () => {
     const source = `${ROOT}/src/main/java`;
     const testSource = `${ROOT}/src/test/java`;
@@ -851,28 +770,6 @@ describe("ProjectView", () => {
       await waitFor(() => expect(row("values.yaml")).toHaveAttribute("aria-selected", "true"));
     } finally {
       read.mockRestore();
-    }
-  });
-
-  it("selects a file opened externally on single click and opens it on double click", async () => {
-    fs = new MemoryFs({ "/w/acme/notes.docx": "x" }, ROOT);
-    setProjectFsForTests(fs, ROOT);
-    initProjectTree(ROOT, "acme");
-    const disposeExternal = registerExternalFileOpenHandler({
-      id: "test.external",
-      matches: (path) => path.endsWith(".docx"),
-      open: vi.fn(async () => true),
-    });
-    try {
-      const { row, rows } = setup();
-      await waitFor(() => expect(rows()).toContain("notes.docx"));
-      const content = row("notes.docx").querySelector("[data-project-path]")!;
-      fireEvent.click(content, { detail: 1 });
-      expect(openFile).not.toHaveBeenCalled();
-      fireEvent.doubleClick(row("notes.docx"));
-      expect(openFile).toHaveBeenLastCalledWith("/w/acme/notes.docx", { preview: undefined, focus: true });
-    } finally {
-      disposeExternal();
     }
   });
 

@@ -4,7 +4,7 @@ import { Icon } from "./icons";
 import styles from "./Checkbox.module.css";
 import { useGivenTx } from "@/platform/i18n";
 
-export interface CheckboxProps {
+interface CheckboxProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: ReactNode;
@@ -57,7 +57,7 @@ export function Checkbox({
   );
 }
 
-export interface RadioProps {
+interface RadioProps {
   checked: boolean;
   onChange: () => void;
   /** Radios with the same name form one group, moved through with the arrow keys. */

@@ -4,7 +4,7 @@
  * Lines / columns in the input are 1-based; the result is 0-based (IPC
  * coordinates).
  */
-export interface ParsedQuery {
+interface ParsedQuery {
   /** Text to match (location suffix removed). */
   text: string;
   /** 0-based line, when a `:line` suffix was given. */

@@ -10,13 +10,11 @@ import { call, commands } from "./ipc";
 import { useProject } from "./project";
 import {
   BUILTIN_INSPECTIONS,
-  INSPECTION_LEVELS,
   activeProfileId,
   codeInspectionId,
   inspectionProfile,
   inspectionSettings,
   profileLocation,
-  type InspectionLevel,
   type InspectionOverride,
   type InspectionRef,
   type ProfileOverrides,
@@ -24,7 +22,7 @@ import {
 import { tx, txPart } from "@/platform/i18n";
 
 /** Menu rows (structurally `@/ui` `MenuItem`s). */
-export type ControlItem =
+type ControlItem =
   | { kind: "separator" }
   | {
       id?: string;
@@ -37,7 +35,7 @@ export type ControlItem =
     };
 
 /** `overrides` with `patch` applied to inspection `id` (empty entries removed). */
-export function patchOverride(
+function patchOverride(
   overrides: ProfileOverrides,
   id: string,
   patch: (o: InspectionOverride) => InspectionOverride,
@@ -51,7 +49,7 @@ export function patchOverride(
 }
 
 /** Changes inspection `id` in the profile in effect and stores it. */
-export async function updateInspection(id: string, patch: (o: InspectionOverride) => InspectionOverride) {
+async function updateInspection(id: string, patch: (o: InspectionOverride) => InspectionOverride) {
   const s = inspectionSettings();
   const { level, key } = profileLocation(activeProfileId());
   const scope = level === "project" ? "project" : "global";
@@ -71,7 +69,7 @@ export async function updateInspection(id: string, patch: (o: InspectionOverride
   useProject.setState({ settings });
 }
 
-export const disableInspection = (id: string) => updateInspection(id, (o) => ({ ...o, enabled: false }));
+const disableInspection = (id: string) => updateInspection(id, (o) => ({ ...o, enabled: false }));
 
 // --- suppressed rules ---------------------------------------------------------
 
@@ -124,7 +122,7 @@ function toggleRule(id: string): Promise<void> {
 }
 
 /** A one-line input dialog (the workbench's), for the code of a new rule. */
-export interface RulePrompt {
+interface RulePrompt {
   title: string;
   label: string;
   initial?: string;
@@ -132,15 +130,7 @@ export interface RulePrompt {
   validate: (value: string) => string | null;
 }
 
-let rulePrompt: ((options: RulePrompt) => Promise<string | null>) | null = null;
-
-/** The dialog Add rule… asks with; the workbench provides it. */
-export function provideRulePrompt(prompt: (options: RulePrompt) => Promise<string | null>): () => void {
-  rulePrompt = prompt;
-  return () => {
-    if (rulePrompt === prompt) rulePrompt = null;
-  };
-}
+const rulePrompt: ((options: RulePrompt) => Promise<string | null>) | null = null;
 
 /** Asks for a code and writes its rule to the profile in effect. */
 async function addSuppressedRule(base: string, initial?: string): Promise<void> {
@@ -167,7 +157,7 @@ async function addSuppressedRule(base: string, initial?: string): Promise<void> 
  * codes the profile in effect suppresses (checked; unchecking removes the
  * rule), then Add rule… to suppress a code before it has ever reported.
  */
-export function suppressedRuleControls(inspectionId: string): ControlItem[] {
+function suppressedRuleControls(inspectionId: string): ControlItem[] {
   const { base, code } = baseInspectionOf(inspectionId);
   if (!splitByCode(base)) return [];
   return [
@@ -182,13 +172,6 @@ export function suppressedRuleControls(inspectionId: string): ControlItem[] {
     { id: "inspection.rule.add", label: "Add rule…", icon: "plus", run: () => report(addSuppressedRule(base, code)) },
   ];
 }
-
-/** `undefined` restores the inspection's default level. */
-export const setInspectionSeverity = (id: string, level: InspectionLevel | undefined) =>
-  updateInspection(id, (o) => ({ ...o, severity: level }));
-
-export const setInspectionOption = (id: string, option: string, value: boolean) =>
-  updateInspection(id, (o) => ({ ...o, options: { ...o.options, [option]: value } }));
 
 /** Settings › Editor › Inspections with the inspection selected. */
 export function editInspectionSettings(id: string) {
@@ -210,44 +193,5 @@ export function intentionControls(inspection: InspectionRef): ControlItem[] {
       run: () => report(disableInspection(inspection.id)),
     },
     ...suppressedRuleControls(inspection.id),
-  ];
-}
-
-/** Problems / Inspection Results context menu rows for a problem's inspection. */
-export function problemControls(inspection: InspectionRef): ControlItem[] {
-  const current = inspectionProfile()[inspection.id]?.severity;
-  const rules = suppressedRuleControls(inspection.id);
-  return [
-    {
-      id: "inspection.disable",
-      label: tx`Disable Inspection '${txPart(inspection.name)}'`,
-      verbatim: true,
-      run: () => report(disableInspection(inspection.id)),
-    },
-    {
-      id: "inspection.severity",
-      label: "Change Severity",
-      submenu: [
-        {
-          id: "severity.default",
-          label: "Default",
-          checked: current === undefined,
-          run: () => report(setInspectionSeverity(inspection.id, undefined)),
-        },
-        ...INSPECTION_LEVELS.map((l) => ({
-          id: `severity.${l.value}`,
-          label: l.label,
-          checked: current === l.value,
-          run: () => report(setInspectionSeverity(inspection.id, l.value)),
-        })),
-      ],
-    },
-    ...(rules.length ? [{ id: "inspection.rules", label: "Suppressed rules", icon: "filter", submenu: rules }] : []),
-    {
-      id: "inspection.edit",
-      label: "Edit Inspection Profile Setting…",
-      icon: "settings",
-      run: () => editInspectionSettings(inspection.id),
-    },
   ];
 }

@@ -6,7 +6,7 @@ import { dirname, useProject } from "@/platform/project";
 import { isVirtualUri } from "@/platform/virtualDocs";
 import { BarButton, Icon } from "@/ui";
 
-export const LIGHT_EDIT_OPEN_PROJECT = "lightEdit.openProject";
+const LIGHT_EDIT_OPEN_PROJECT = "lightEdit.openProject";
 
 export function LightEditStatus() {
   const t = useT();

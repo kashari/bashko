@@ -89,7 +89,7 @@ function fileNodeAt<F>(nodes: readonly FileTreeNode<F>[], key: string): FileTree
  * selected row as the tree shows it, in the tree's order, one per line. A file is its name, a
  * folder its path below the folder above it.
  */
-export function copiedRows<F>(nodes: readonly FileTreeNode<F>[], selected: ReadonlySet<string>): string {
+function copiedRows<F>(nodes: readonly FileTreeNode<F>[], selected: ReadonlySet<string>): string {
   const lines: string[] = [];
   const walk = (list: readonly FileTreeNode<F>[]) => {
     for (const node of list) {

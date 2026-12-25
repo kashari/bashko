@@ -7,7 +7,7 @@ import { useTx } from "@/platform/i18n";
 import { selectableText } from "./selectableText";
 import styles from "./Feedback.module.css";
 
-export interface ProgressBarProps {
+interface ProgressBarProps {
   /** 0..1; `null`/`undefined` renders the indeterminate animation. */
   value?: number | null;
   className?: string;
@@ -37,7 +37,7 @@ export function ProgressBar({ value, className, ...aria }: ProgressBarProps) {
 // Lives in its own module so `Button` can show it without importing this file back.
 export { Spinner } from "./Spinner";
 
-export interface BadgeProps {
+interface BadgeProps {
   children: ReactNode;
   tone?: "neutral" | "accent" | "danger" | "warning" | "success";
   /** Small dot instead of a pill (`children` is used as the accessible label). */
@@ -57,7 +57,7 @@ export function Badge({ children, tone = "neutral", dot, className }: BadgeProps
   return <span className={clsx(styles.badge, styles[`tone-${tone}`], className)}>{children}</span>;
 }
 
-export interface EmptyStateProps {
+interface EmptyStateProps {
   title?: ReactNode;
   icon?: IconName | (string & {});
   children?: ReactNode;
@@ -76,9 +76,9 @@ export function EmptyState({ title, children, actions, className }: EmptyStatePr
   );
 }
 
-export type ToastLevel = "info" | "warning" | "error" | "success";
+type ToastLevel = "info" | "warning" | "error" | "success";
 
-export interface ToastProps {
+interface ToastProps {
   level: ToastLevel;
   /** Optional custom icon from `ui/icons`; defaults to the severity icon for `level`. When set, the level's mini icon is overlaid at its top-right corner. */
   icon?: IconProps["name"];

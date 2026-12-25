@@ -1,6 +1,6 @@
 import type { Diagnostic } from "@/bindings";
 
-export const unresolvedTypeClass = "cm-lsp-unresolved-type";
+const unresolvedTypeClass = "cm-lsp-unresolved-type";
 
 /** Only a resolution diagnostic can grey a type. Semantic tokens may be absent while indexing. */
 export function javaUnresolvedTypeClass(d: Diagnostic): string | null {

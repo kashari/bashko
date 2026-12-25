@@ -1,6 +1,6 @@
 /** WCAG contrast helpers and a minimal tokens.css reader (used by the theme contrast test). */
 
-export type Rgb = [number, number, number];
+type Rgb = [number, number, number];
 
 export function parseHex(hex: string): Rgb | null {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
@@ -9,7 +9,7 @@ export function parseHex(hex: string): Rgb | null {
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
 }
 
-export function relativeLuminance([r, g, b]: Rgb): number {
+function relativeLuminance([r, g, b]: Rgb): number {
   const lin = (c: number) => {
     const v = c / 255;
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;

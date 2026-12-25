@@ -41,7 +41,7 @@ const SCOPES = new Set([
   "SwitchBlock",
   "SwitchRule",
 ]);
-export const CLASS_BODIES = new Set(["ClassBody", "InterfaceBody", "EnumBody", "AnnotationTypeBody", "RecordBody"]);
+const CLASS_BODIES = new Set(["ClassBody", "InterfaceBody", "EnumBody", "AnnotationTypeBody", "RecordBody"]);
 const LOOPS = new Set(["WhileStatement", "DoStatement", "ForStatement", "EnhancedForStatement"]);
 
 export type Reassigned = "local" | "parameter";
@@ -53,11 +53,6 @@ export function reassignedAt(tree: Tree, doc: Text, from: number): Reassigned | 
   let starts = cache.get(tree);
   if (!starts) cache.set(tree, (starts = reassignedVariables(tree, doc)));
   return starts.get(from) ?? null;
-}
-
-/** Start offsets of every declaration and use of a reassigned local or parameter. */
-export function reassignedNames(tree: Tree, doc: Text): Set<number> {
-  return new Set(reassignedVariables(tree, doc).keys());
 }
 
 function reassignedVariables(tree: Tree, doc: Text): Map<number, Reassigned> {

@@ -1227,14 +1227,10 @@ mod tests {
         for os in ALL_OS {
             walk(&spec(os), &mut ids);
         }
-        for (locale, catalog) in [
-            ("en", include_str!("../../src/platform/locales/en.json")),
-            ("zh", include_str!("../../src/platform/locales/zh.json")),
-        ] {
-            let catalog: serde_json::Map<String, serde_json::Value> = serde_json::from_str(catalog).unwrap();
-            let missing: Vec<_> = ids.iter().filter(|id| !catalog.contains_key(&format!("menu.{id}"))).collect();
-            assert!(missing.is_empty(), "{locale}.json lacks menu labels for {missing:?}");
-        }
+        let catalog: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../../src/platform/locales/en.json")).unwrap();
+        let missing: Vec<_> = ids.iter().filter(|id| !catalog.contains_key(&format!("menu.{id}"))).collect();
+        assert!(missing.is_empty(), "en.json lacks menu labels for {missing:?}");
     }
 
     #[test]

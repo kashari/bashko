@@ -2,7 +2,7 @@
  * Identifier case styles. `cycleIdentifierCase` walks through them in this
  * order, starting after the style a name is written in.
  */
-export const identifierCases = ["snake", "screaming", "kebab", "camel", "pascal"] as const;
+const identifierCases = ["snake", "screaming", "kebab", "camel", "pascal"] as const;
 export type IdentifierCase = (typeof identifierCases)[number];
 
 const WORD = /[\p{L}\p{N}]/u;
@@ -58,7 +58,7 @@ export function identifierCase(text: string): IdentifierCase | null {
 }
 
 /** `text` written in `style`. */
-export function toIdentifierCase(text: string, style: IdentifierCase): string {
+function toIdentifierCase(text: string, style: IdentifierCase): string {
   const lower = (c: string) => c.toLowerCase();
   const upper = (c: string) => c.toUpperCase();
   const words = identifierWords(text).map((w) => Array.from(w));

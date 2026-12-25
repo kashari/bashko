@@ -18,7 +18,7 @@ export type ToggleReaction = (content: GHReactionContent, add: boolean) => Promi
 const reactionOf = (c: GHReactionContent) => REACTIONS.find((r) => r.content === c)!;
 
 /** What `Reactions` and `AddReactionButton` of one subject share. */
-export interface ReactionsState {
+interface ReactionsState {
   shown: readonly GHReaction[];
   toggle: (content: GHReactionContent) => void;
   meId: string | null;
@@ -75,7 +75,7 @@ function ReactionPicker({
   );
 }
 
-export interface ReactionsProps {
+interface ReactionsProps {
   /** `useReactionsState` of the subject (shared with its `AddReactionButton`). */
   state: ReactionsState;
   /** The viewer may react (`viewerCanReact`); otherwise the pills only show. */

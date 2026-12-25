@@ -8,7 +8,7 @@
 export type Rgba = [number, number, number, number];
 
 /** Parses `#rgb[a]`, `#rrggbb[aa]`, `rgb[a](…)` and `color(srgb …)`; `null` when unknown. */
-export function parseColor(input: string): Rgba | null {
+function parseColor(input: string): Rgba | null {
   const s = input.trim().toLowerCase();
   if (s.startsWith("#")) {
     const h = s.slice(1);
@@ -69,10 +69,4 @@ export function toHex([r, g, b, a]: Rgba): string {
   const parts = [r, g, b].map(byte);
   if (byte(a * 255) !== 255) parts.push(byte(a * 255));
   return `#${parts.map((x) => x.toString(16).padStart(2, "0")).join("")}`;
-}
-
-/** `rgb(r, g, b)`, or `rgba(r, g, b, a)` when translucent. */
-export function toRgb([r, g, b, a]: Rgba): string {
-  const [rr, gg, bb] = [r, g, b].map(byte);
-  return a < 1 ? `rgba(${rr}, ${gg}, ${bb}, ${Math.round(a * 1000) / 1000})` : `rgb(${rr}, ${gg}, ${bb})`;
 }

@@ -28,7 +28,7 @@ export function readOnlyQuestion(name: string, readOnly: boolean) {
 }
 
 /** Applies the toggle without asking. Returns the new read-only state, or null on failure. */
-export async function setFileWritable(model: DocModel, writable: boolean): Promise<boolean | null> {
+async function setFileWritable(model: DocModel, writable: boolean): Promise<boolean | null> {
   try {
     const readOnly = isTauri() ? await call(commands.fsSetWritable(model.path, writable)) : !writable;
     model.setReadOnly(readOnly);

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Settings } from "@/platform/ipc";
-import { DEFAULT_SSH_CONFIG } from "@/platform/remoteSettings";
 import { SUPPORTED_LOCALES } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
 import { DEFAULT_SETTINGS, getAt, setAt, validateSettings } from "../model/schema";
@@ -17,9 +16,7 @@ import {
   persistChanges,
   resetPage,
   stage,
-  stageSshSecret,
   stageMapEntry,
-  SSH_SETTINGS_PAGE,
   stagedValue,
   useSettingsDialog,
   type PersistDeps,
@@ -158,112 +155,6 @@ describe("settings staging", () => {
   });
 });
 
-describe("SSH secret staging", () => {
-  const id = "ssh-staging";
-  let secret: string;
-  beforeEach(() => {
-    secret = crypto.randomUUID();
-    useProject.setState({
-      settings: validateSettings({ ssh: { configs: [{ ...DEFAULT_SSH_CONFIG, id, auth: "password" }] } }),
-      project: null,
-    });
-    openSettings(SSH_SETTINGS_PAGE);
-  });
-
-  it.each([false, true])("writes only the final value once, after settings, with Save=%s", async (saveSecret) => {
-    const { deps, set, setSecret } = fakeBackend();
-    stageSshSecret(id, crypto.randomUUID());
-    stageSshSecret(id, secret);
-    const configs = useSettingsDialog.getState().globalBase.ssh.configs.map((c) => ({ ...c, saveSecret }));
-    stage(SSH_SETTINGS_PAGE, "global", "ssh.configs", configs);
-    expect(setSecret).not.toHaveBeenCalled();
-    expect(await applySettings(deps)).toBe(true);
-    expect(setSecret).toHaveBeenCalledOnce();
-    const args = setSecret.mock.calls[0]!;
-    expect(args[0]).toBe(id);
-    expect(args[1] === secret).toBe(true);
-    expect(args[2]).toBe(saveSecret);
-    if (set.mock.calls.length) {
-      expect(set.mock.invocationCallOrder[0]! < setSecret.mock.invocationCallOrder[0]!).toBe(true);
-    }
-    expect(useSettingsDialog.getState().stagedSecrets).toEqual({});
-    expect(JSON.stringify(useProject.getState().settings).includes(secret)).toBe(false);
-    expect(await applySettings(deps)).toBe(true);
-    expect(setSecret).toHaveBeenCalledOnce();
-  });
-
-  it("saves a new configuration before its credential", async () => {
-    const config = useSettingsDialog.getState().globalBase.ssh.configs[0]!;
-    useProject.setState({ settings: validateSettings(undefined) });
-    openSettings(SSH_SETTINGS_PAGE);
-    const { deps, setSecret } = fakeBackend();
-    stage(SSH_SETTINGS_PAGE, "global", "ssh.configs", [config]);
-    stageSshSecret(id, secret);
-    setSecret.mockImplementation(async () => {
-      expect(useProject.getState().settings?.ssh?.configs?.some((c) => c.id === id)).toBe(true);
-    });
-    expect(await applySettings(deps)).toBe(true);
-    expect(setSecret).toHaveBeenCalledOnce();
-  });
-
-  it("Cancel discards the credential without writing it", async () => {
-    const { deps, setSecret } = fakeBackend();
-    stageSshSecret(id, secret);
-    closeSettings();
-    openSettings(SSH_SETTINGS_PAGE);
-    expect(useSettingsDialog.getState().stagedSecrets).toEqual({});
-    expect(await applySettings(deps)).toBe(true);
-    expect(setSecret).not.toHaveBeenCalled();
-  });
-
-  it("Reset clears only this page's credentials, and an empty field leaves storage untouched", async () => {
-    const { deps, setSecret } = fakeBackend();
-    stageSshSecret(id, secret);
-    resetPage("appearance");
-    expect(useSettingsDialog.getState().stagedSecrets[id] === secret).toBe(true);
-    resetPage(SSH_SETTINGS_PAGE);
-    expect(useSettingsDialog.getState().stagedSecrets).toEqual({});
-    stageSshSecret(id, secret);
-    stageSshSecret(id, "");
-    expect(useSettingsDialog.getState().stagedSecrets).toEqual({});
-    expect(await applySettings(deps)).toBe(true);
-    expect(setSecret).not.toHaveBeenCalled();
-  });
-
-  it("retains a failed write for retry without reapplying successful settings", async () => {
-    const { deps, set, setSecret } = fakeBackend();
-    setSecret.mockRejectedValueOnce(new Error("Unavailable"));
-    stageSshSecret(id, secret);
-    stage("editor.general", "global", "editor.tabSize", 2);
-    expect(await applySettings(deps)).toBe(false);
-    expect(useSettingsDialog.getState().stagedSecrets[id] === secret).toBe(true);
-    expect(useSettingsDialog.getState()).toMatchObject({ error: "SSH secret: Unavailable", saving: false, staged: {} });
-    expect(await applySettings(deps)).toBe(true);
-    expect(set).toHaveBeenCalledOnce();
-    expect(setSecret).toHaveBeenCalledTimes(2);
-    expect(useSettingsDialog.getState().stagedSecrets).toEqual({});
-    expect(useSettingsDialog.getState().error).toBeNull();
-  });
-
-  it("does not write credentials when settings fail", async () => {
-    const { deps, setSecret } = fakeBackend("ssh.configs");
-    stageSshSecret(id, secret);
-    stage(SSH_SETTINGS_PAGE, "global", "ssh.configs", []);
-    expect(await applySettings(deps)).toBe(false);
-    expect(setSecret).not.toHaveBeenCalled();
-    expect(useSettingsDialog.getState().stagedSecrets[id] === secret).toBe(true);
-  });
-
-  it("does not write a credential for a configuration removed before Apply", async () => {
-    const { deps, setSecret } = fakeBackend();
-    stageSshSecret(id, secret);
-    stage(SSH_SETTINGS_PAGE, "global", "ssh.configs", []);
-    expect(await applySettings(deps)).toBe(true);
-    expect(setSecret).not.toHaveBeenCalled();
-    expect(useSettingsDialog.getState().stagedSecrets).toEqual({});
-  });
-});
-
 describe("validateSettings", () => {
   it("defaults focus synchronization on and preserves an explicit opt-out", () => {
     expect(validateSettings({ files: {} }).files.syncOnFocus).toBe(true);
@@ -297,7 +188,7 @@ describe("validateSettings", () => {
 
   it("keeps valid values, including dark-hc", () => {
     const v = validateSettings({ appearance: { theme: "dark-hc", accent: "#C9A080", locale: "zh" } });
-    expect(v.appearance).toMatchObject({ theme: "dark-hc", accent: "#c9a080", locale: "zh" });
+    expect(v.appearance).toMatchObject({ theme: "dark-hc", accent: "#c9a080", locale: "en" });
     for (const locale of SUPPORTED_LOCALES)
       expect(validateSettings({ appearance: { locale } }).appearance.locale).toBe(locale);
   });

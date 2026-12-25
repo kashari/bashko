@@ -11,7 +11,7 @@ import { EditorView } from "@codemirror/view";
 import { normalizeBinding, type KeyClaim } from "@/platform/keymap";
 import type { Handler, VimSettings } from "./settings";
 
-export interface VimKey {
+interface VimKey {
   /** Canonical stroke (`Ctrl+R`). */
   stroke: string;
   /** What Vim does with it. */
@@ -72,7 +72,7 @@ export function modeAction(stroke: string, mode: string | null | undefined): str
 }
 
 /** The handler the mode gives `stroke`, or null when the stroke's normal handler still applies. */
-export function modeHandler(stroke: string, mode: string | null | undefined): Handler | null {
+function modeHandler(stroke: string, mode: string | null | undefined): Handler | null {
   return modeAction(stroke, mode) ? "ide" : null;
 }
 

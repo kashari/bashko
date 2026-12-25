@@ -64,7 +64,7 @@ function identityKeys({ name, email }: { name: string; email: string }): string[
 }
 
 /** One person in the User filter: shown as the identity they used last, standing for all of them. */
-export interface LogUserGroup {
+interface LogUserGroup {
   label: string;
   members: string[];
 }

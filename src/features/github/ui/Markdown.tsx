@@ -9,7 +9,7 @@ import { T } from "@/ui";
 import { openInBrowser } from "../data/local";
 import styles from "./ui.module.css";
 
-export interface MarkdownProps {
+interface MarkdownProps {
   /** Markdown, or HTML (Markdown passes HTML through). */
   text: string;
   /** Shown in grey italics for an empty body ("No description provided"); nothing when unset. */

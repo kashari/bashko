@@ -15,7 +15,7 @@ import { tx } from "@/platform/i18n";
 import { showNewModule } from "./NewModule";
 
 /** localStorage prefixes of IDE-level state exported with the settings (templates, macros, layouts). */
-export const EXPORTED_STORAGE = [
+const EXPORTED_STORAGE = [
   "openidea.liveTemplates.",
   "openidea.fileTemplates.",
   "openidea.postfix.",

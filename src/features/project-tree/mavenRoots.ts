@@ -1,7 +1,7 @@
 /** Project-view roots for Maven projects linked from outside the opened folder. */
 import { ipcPath, isSameOrInside } from "@/platform/paths";
 
-export interface MavenExternalRoot {
+interface MavenExternalRoot {
   id: string;
   label: string;
   path: string;

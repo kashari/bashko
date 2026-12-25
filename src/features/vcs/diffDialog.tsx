@@ -29,7 +29,7 @@ export function loadDiffDialogSize(): { w: number; h: number } | null {
   }
 }
 
-export function saveDiffDialogSize(size: { w: number; h: number }) {
+function saveDiffDialogSize(size: { w: number; h: number }) {
   try {
     localStorage.setItem(SIZE_KEY, JSON.stringify(size));
   } catch {

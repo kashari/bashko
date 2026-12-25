@@ -67,7 +67,7 @@ import previewStyles from "./ApplyPatch.module.css";
 import type { PatchDiffRequest } from "./patchDiff";
 import { useDiffSource } from "./diffSource";
 
-export type PatchOrigin =
+type PatchOrigin =
   | { kind: "changes"; files: FileStatus[]; staging?: readonly StagingPatchEntry[] }
   | { kind: "commits"; commits: Commit[] }
   | { kind: "comparison"; file: ComparisonFile; to: string | null; swapped: boolean }
@@ -220,7 +220,7 @@ async function browseSave(current: string): Promise<string | null> {
 }
 
 /** Whole sentences let each locale translate the patch question. */
-export function patchSavedBody(): string {
+function patchSavedBody(): string {
   const name = fileManagerName();
   return name === "Finder"
     ? "Patch file created successfully. Show it in Finder?"

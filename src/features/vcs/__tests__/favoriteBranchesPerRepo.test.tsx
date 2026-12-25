@@ -296,39 +296,6 @@ describe("Git Log Branches pane", () => {
     expect(await menuLabel(bFeature!)).toBe("Remove from Favorites");
     expect(await menuLabel(aFeature!)).toBe("Add to Favorites");
   });
-
-  /** The toolbar star's state with the log showing `repositories` (none: all). */
-  const toolbarStar = async (repositories: string[], name = "feature") => {
-    act(() => useGitLog.setState({ filters: { ...emptyFilters(), repositories } }));
-    fireEvent.mouseDown(await screen.findByText(name));
-    return screen.getByRole("button", { name: /Favorites$/ });
-  };
-
-  it.skip("a branch listed once for several repositories is a favorite in any, and its star sets all of them", async () => {
-    multiRepo();
-    panel();
-    fireEvent.click(await toolbarStar([]));
-    expect((await toolbarStar([A])).getAttribute("aria-pressed")).toBe("true");
-    expect((await toolbarStar([B])).getAttribute("aria-pressed")).toBe("true");
-
-    // Unstarred in b only: still a favorite of a, so the merged row keeps its star.
-    fireEvent.click(await toolbarStar([B]));
-    expect((await toolbarStar([B])).getAttribute("aria-pressed")).toBe("false");
-    expect((await toolbarStar([])).getAttribute("aria-pressed")).toBe("true");
-    expect(await menuLabel(screen.getByText("feature"))).toBe("Remove from Favorites");
-
-    fireEvent.click(await toolbarStar([]));
-    expect((await toolbarStar([A])).getAttribute("aria-pressed")).toBe("false");
-    expect((await toolbarStar([B])).getAttribute("aria-pressed")).toBe("false");
-  });
-
-  it.skip("a tab showing one repository reads and edits that repository's favorites", async () => {
-    multiRepo();
-    panel();
-    fireEvent.click(await toolbarStar([B], "develop"));
-    expect((await toolbarStar([B], "develop")).getAttribute("aria-pressed")).toBe("true");
-    expect((await toolbarStar([A], "develop")).getAttribute("aria-pressed")).toBe("false");
-  });
 });
 
 describe("Git Log branch filter", () => {

@@ -228,7 +228,7 @@ function editsFromChanges(original: Text, changes: ChangeSet): TextEdit[] {
   return edits;
 }
 
-export interface PartialCommitModification {
+interface PartialCommitModification {
   path: string;
   prepared: PreparedPartialCommit;
   workingBefore: string;

@@ -34,7 +34,7 @@ let restLoading: Promise<void> | null = null;
  * Loads the icon set's non-core SVGs (agent logos, toolbars, file types…) after start-up.
  * The core set is synchronous so the first frame has its folder, tool window and file icons.
  */
-export function loadAllIcons(): Promise<void> {
+function loadAllIcons(): Promise<void> {
   if (restLoading) return restLoading;
   restLoading = import("virtual:icons-rest")
     .then(({ default: rest }) => {
@@ -860,16 +860,7 @@ const SYMBOL_ICONS: Partial<Record<SymbolKind, string>> = {
   text: "fileTypes/text",
 };
 
-const NOT_SYMBOLS: ReadonlySet<string> = new Set(["file", "text"]);
-
-export function isSymbolIcon(name: string): boolean {
-  if (name.startsWith("symbol-")) return true;
-  return Object.hasOwn(SYMBOL_ICONS, name) && !NOT_SYMBOLS.has(name);
-}
-
 export type IconName = BaseName | `symbol-${SymbolKind}`;
-
-export const ICON_NAMES = Object.keys(ICONS) as BaseName[];
 
 /**
  * Specific icon names that fall back to a more general one: they look the same by default, and a
@@ -1153,7 +1144,7 @@ export function isImageIcon(name: string): boolean {
 }
 
 /** An image of unknown origin shown as an icon, only ever through `<img>`. */
-export interface LogoImage {
+interface LogoImage {
   light: string;
   dark: string;
   /** The icon shown when neither image loads. */
@@ -1163,19 +1154,6 @@ export interface LogoImage {
 }
 
 const LOGOS = new Map<string, LogoImage>();
-const logoNames = new Map<string, string>();
-
-/** The icon name that draws `image`: the same one for the same image, in this window only. */
-export function logoIcon(image: LogoImage): string {
-  const key = JSON.stringify([image.light, image.dark, image.fallback, !!image.black]);
-  let name = logoNames.get(key);
-  if (!name) {
-    name = `logo:${logoNames.size}`;
-    logoNames.set(key, name);
-    LOGOS.set(name, image);
-  }
-  return name;
-}
 
 export interface IconProps {
   /**
@@ -1370,7 +1348,7 @@ const SYMBOL_LETTERS: Record<SymbolKind, string> = {
   text: "t",
 };
 
-export function symbolLetter(kind: string): string {
+function symbolLetter(kind: string): string {
   return SYMBOL_LETTERS[kind as SymbolKind] ?? kind.charAt(0) ?? "?";
 }
 
@@ -1595,35 +1573,10 @@ export function setFileIconOverride(resolve: ((fileName: string) => IconName | n
 }
 
 /** Icons for exact project paths (plugin `decorations.set-file-icon`), newest first: before filename globs. */
-let pathIconProviders: ReadonlyArray<(path: string) => string | null> = [];
+const pathIconProviders: ReadonlyArray<(path: string) => string | null> = [];
 
 /** Icons for particular files (plugin `fileIcons`), newest first: after path providers, before the icon theme's. */
-let fileIconProviders: ReadonlyArray<(fileName: string, path: string | null) => string | null> = [];
-
-/** Bumps the file-icon revision so mounted trees and editor tabs re-resolve icons. */
-export function bumpFileIconRevision() {
-  useFileIconRevision.setState((n) => n + 1, true);
-}
-
-/** Adds an exact-path icon provider for files and plain folders; the returned function removes it. */
-export function addPathIconProvider(resolve: (path: string) => string | null): () => void {
-  pathIconProviders = [resolve, ...pathIconProviders];
-  bumpFileIconRevision();
-  return () => {
-    pathIconProviders = pathIconProviders.filter((p) => p !== resolve);
-    bumpFileIconRevision();
-  };
-}
-
-/** Adds a file icon provider (an `ext:` or built-in icon name or null); the returned function removes it. */
-export function addFileIconProvider(resolve: (fileName: string, path: string | null) => string | null): () => void {
-  fileIconProviders = [resolve, ...fileIconProviders];
-  bumpFileIconRevision();
-  return () => {
-    fileIconProviders = fileIconProviders.filter((p) => p !== resolve);
-    bumpFileIconRevision();
-  };
-}
+const fileIconProviders: ReadonlyArray<(fileName: string, path: string | null) => string | null> = [];
 
 /** Picks a file-type icon from a file name. */
 export function fileIconName(fileName: string, path: string | null = null): IconName {
@@ -1715,6 +1668,8 @@ export function folderIconName(kind: FolderKind = "plain"): IconName {
       return "folder";
   }
 }
+
+export const ICON_NAMES = Object.keys(ICONS) as BaseName[];
 
 /** Validated built-in and registered, sanitized plugin icons. */
 export function isIconName(name: string): name is IconName {

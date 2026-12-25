@@ -18,6 +18,8 @@ import {
   indentLess,
   indentMore,
   insertBlankLine,
+  moveLineDown,
+  moveLineUp,
   redo,
   selectLine,
   selectLineDown as cmSelectLineDown,
@@ -38,6 +40,8 @@ const DROPPED = new Set<unknown>([
   addCursorBelow, // Mod-Alt-ArrowDown
   indentLess, // Mod-[
   indentMore, // Mod-]
+  moveLineUp, // Alt-ArrowUp: Previous Method in IDEA, and an action of its own
+  moveLineDown, // Alt-ArrowDown
 ]);
 
 const VERTICAL = new Map<Command | undefined, Command>([

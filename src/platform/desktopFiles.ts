@@ -13,7 +13,7 @@ export function writeDesktopText(path: string, text: string): Promise<void> {
 }
 
 /** Write base64-encoded bytes to a path already confirmed in the desktop's save dialog. */
-export async function writeDesktopBase64(path: string, data: string): Promise<void> {
+async function writeDesktopBase64(path: string, data: string): Promise<void> {
   if (!isRemoteWindow()) {
     await call(commands.fsDelete(path, true)).catch(() => {});
     await call(commands.fsCreateFileBytes(path, data));

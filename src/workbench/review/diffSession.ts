@@ -12,17 +12,6 @@ const sessions = new Map<string, DiffReviewSession>();
 
 // The host hands out a session again when a plugin reopens the same review diff: its tabs
 // show the new snapshot and keep their drafts.
-export function registerDiffReview(
-  session: string,
-  initial: DiffReview,
-  send: (action: DiffReviewAction) => Promise<DiffReview>,
-  close: () => Promise<void>,
-) {
-  const open = sessions.get(session);
-  if (open) open.update(initial);
-  else sessions.set(session, new DiffReviewSession(session, initial, send, close));
-  return { kind: DIFF_REVIEW_KIND, session };
-}
 
 type Context = { kind: string; session?: unknown } | undefined;
 
@@ -34,11 +23,6 @@ export function diffReviewSession(context: Context) {
 
 // The old project host releases its sessions on teardown. Never send a close
 // or a pending comment to the successor backend, even at the same root.
-export function clearDiffReviews() {
-  for (const session of sessions.values()) session.dispose();
-  sessions.clear();
-  syncReviewDraftsContext();
-}
 
 export function closeDiffReview(context: Context) {
   const review = diffReviewSession(context);
@@ -152,4 +136,32 @@ export class DiffReviewSession {
   refresh() {
     for (const refresh of this.listeners) refresh();
   }
+}
+
+// The host hands out a session again when a plugin reopens the same review diff: its tabs
+// show the new snapshot and keep their drafts.
+
+// The old project host releases its sessions on teardown. Never send a close
+// or a pending comment to the successor backend, even at the same root.
+
+// The host hands out a session again when a plugin reopens the same review diff: its tabs
+// show the new snapshot and keep their drafts.
+export function registerDiffReview(
+  session: string,
+  initial: DiffReview,
+  send: (action: DiffReviewAction) => Promise<DiffReview>,
+  close: () => Promise<void>,
+) {
+  const open = sessions.get(session);
+  if (open) open.update(initial);
+  else sessions.set(session, new DiffReviewSession(session, initial, send, close));
+  return { kind: DIFF_REVIEW_KIND, session };
+}
+
+// The old project host releases its sessions on teardown. Never send a close
+// or a pending comment to the successor backend, even at the same root.
+export function clearDiffReviews() {
+  for (const session of sessions.values()) session.dispose();
+  sessions.clear();
+  syncReviewDraftsContext();
 }

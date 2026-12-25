@@ -42,7 +42,7 @@ export function revertUnifiedChunk(view: EditorView, chunk: Chunk) {
   });
 }
 
-export function onHunkButtonClick(button: HTMLButtonElement, apply: () => void) {
+function onHunkButtonClick(button: HTMLButtonElement, apply: () => void) {
   button.addEventListener("mousedown", (event) => {
     // Keep editor focus and suppress MergeView's delegated one-directional revert.
     event.preventDefault();

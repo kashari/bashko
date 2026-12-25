@@ -6,7 +6,7 @@
 import type { EditorView } from "@codemirror/view";
 import { create } from "zustand";
 
-export interface ChooserMember {
+interface ChooserMember {
   id: string;
   label: string;
   /** Muted text after the label (the signature). */
@@ -20,7 +20,7 @@ export interface ChooserMember {
   checked?: boolean;
 }
 
-export interface MemberChooserRequest {
+interface MemberChooserRequest {
   seq: number;
   title: string;
   members: ChooserMember[];
@@ -28,7 +28,7 @@ export interface MemberChooserRequest {
   resolve: (ids: string[] | null) => void;
 }
 
-export const useMemberChooser = create<{ request: MemberChooserRequest | null }>(() => ({ request: null }));
+const useMemberChooser = create<{ request: MemberChooserRequest | null }>(() => ({ request: null }));
 
 let seq = 0;
 

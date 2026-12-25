@@ -85,7 +85,7 @@ export function rootSyncSuffix(info: BranchInfo, changed = 0, unfetched = false)
 }
 
 /** Changed files per repository root (each file counted once, in its innermost repository). */
-export function changedByRoot(status: readonly FileStatus[], roots: readonly string[]): Map<string, number> {
+function changedByRoot(status: readonly FileStatus[], roots: readonly string[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const f of status) {
     if (f.staged === "ignored" || f.unstaged === "ignored") continue;
@@ -104,7 +104,7 @@ async function branchInfoOf(root: string): Promise<[string, BranchInfo] | null> 
 }
 
 /** Whether a repository's branch or HEAD commit differs between two refreshes. */
-export function headsMoved(a: Readonly<Record<string, RepoHead>>, b: Readonly<Record<string, RepoHead>>): boolean {
+function headsMoved(a: Readonly<Record<string, RepoHead>>, b: Readonly<Record<string, RepoHead>>): boolean {
   if (a === b) return false;
   const roots = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const root of roots) {

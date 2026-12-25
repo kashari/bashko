@@ -32,16 +32,3 @@ export function registerRelatedProvider(provider: Provider): () => void {
     providers.delete(provider);
   };
 }
-
-/** Every provider's items, the first of each place kept; a failing provider adds nothing. */
-export async function relatedItems(ctx: RelatedContext): Promise<RelatedItem[]> {
-  const found = await Promise.all([...providers].map((p) => p(ctx).catch(() => [] as RelatedItem[])));
-  const seen = new Set<string>();
-  return found.flat().filter((item) => {
-    const key = `${item.path}:${item.line ?? 0}`;
-    if (item.path === ctx.path && item.line === undefined) return false;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}

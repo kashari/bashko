@@ -61,14 +61,6 @@ export function onOtherShare(path: string, base: string): boolean {
   return share === null || share !== shareOf(base);
 }
 
-/**
- * `onOtherShare` for a path resolved against `base`, the folder or file of the text naming
- * it: also true when that text spells a share itself (`written`, decoded).
- */
-export function opensOtherShare(path: string, written: string, base: string): boolean {
-  return SHARE.test(written) || onOtherShare(path, base);
-}
-
 /** True when `path` equals `ancestor` or lies below it. */
 /** The files `ide-vfs` browses as archives (`is_archive_file`); keep both lists in step. */
 const ARCHIVE_FILE = /\.(jar|zip|war|ear|aar|srcjar|apk|egg|whl|nupkg|tar|tgz|tar\.gz)$/i;

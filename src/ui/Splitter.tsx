@@ -147,7 +147,7 @@ export function SplitGroup({
   );
 }
 
-export interface SplitPanelProps extends PanelProps {
+interface SplitPanelProps extends PanelProps {
   /** The panel's name where panels take turns (a phone): defaults to its `id`, capitalised. */
   title?: string;
 }
@@ -224,7 +224,7 @@ function PhoneSplit({ className, children }: { className?: string; children?: Re
   );
 }
 
-export interface SplitHandleProps extends SeparatorProps {
+interface SplitHandleProps extends SeparatorProps {
   /** `false`: no visible line (neighbouring panels draw their own borders); only the hit area remains. */
   hairline?: boolean;
 }

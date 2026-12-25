@@ -12,7 +12,7 @@ import { customScopes, saveCustomScopes, type CustomScope } from "@/platform/sea
 import { Dialog, IconButton, Input, T } from "@/ui";
 import styles from "./ScopesDialog.module.css";
 
-export const useScopesDialog = create<{ open: boolean; select: string | null }>(() => ({ open: false, select: null }));
+const useScopesDialog = create<{ open: boolean; select: string | null }>(() => ({ open: false, select: null }));
 
 export function showScopesDialog(arg: unknown) {
   const select =

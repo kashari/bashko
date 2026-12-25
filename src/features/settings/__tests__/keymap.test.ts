@@ -8,7 +8,6 @@ import {
   isValidBinding,
   normalizeBinding,
   PRESETS,
-  registerExtensionBindings,
   strokeOf,
   suspendKeyboardDispatch,
   useKeymap,
@@ -42,25 +41,8 @@ import {
 import { buildKeymapTree, keymapJson, keymapSearchLabels } from "../keymap/KeymapPage";
 import { groupPath } from "../keymap/groups";
 import { registerEditorActions } from "@/editor/core/actions";
-import { registerLspActions } from "@/editor/lsp/actions";
 import { matchActions } from "@/features/search/everywhere/model";
-import { _resetI18nForTests, setLocale } from "@/platform/i18n";
-
-it("finds the translated declaration action by 声明 and its English title", async () => {
-  const dispose = registerLspActions();
-  try {
-    await setLocale("zh");
-    for (const query of ["声明", "Go to Declaration or Usages"]) {
-      const tree = buildKeymapTree(allActions(), { preset: "intellij-macos", overrides: {} }, query, "");
-      const titles = (nodes: typeof tree): string[] =>
-        nodes.flatMap((node) => (node.kind === "group" ? titles(node.children) : [node.action.title]));
-      expect(titles(tree)).toContain("转到声明或用法");
-    }
-  } finally {
-    dispose();
-    _resetI18nForTests();
-  }
-});
+import { _resetI18nForTests } from "@/platform/i18n";
 
 describe("keymapJson", () => {
   it("exports the keymap's name, base preset and every bound action", () => {
@@ -239,30 +221,6 @@ describe("overrides", () => {
     expect(next.overrides).toEqual({ "file.save": ["Meta+S", "Ctrl+S"] });
     expect(resolveBindings(next, "navigate.gotoFile")).toEqual(["Meta+P"]);
     expect(resolveBindings(next, "navigate.declaration")).toEqual(["F12"]);
-  });
-});
-
-describe("plugin shortcuts", () => {
-  it("show as the defaults, can be removed or changed, and take part in conflicts", () => {
-    const preset = defaultPreset();
-    const id = "plugin.acme.tidy";
-    const unregister = registerExtensionBindings(id, ["Ctrl+Alt+Shift+F9"]);
-    try {
-      const draft = { preset, overrides: {} };
-      expect(resolveBindings(draft, id)).toEqual([normalizeBinding("Ctrl+Alt+Shift+F9")]);
-      expect(isModified(draft, id)).toBe(false);
-      const removed = removeBinding(draft, id, "Ctrl+Alt+Shift+F9");
-      expect(removed[id]).toEqual([]);
-      expect(resolveBindings({ preset, overrides: removed }, id)).toEqual([]);
-      expect(resetBindings({ preset, overrides: removed }, id)).toEqual({});
-      const conflicts = findConflicts(draft, "Ctrl+Alt+Shift+F9", "acme.other", [
-        { id: "acme.other", title: "Other" },
-        { id, title: "Tidy" },
-      ]);
-      expect(conflicts.map((c) => c.actionId)).toContain(id);
-    } finally {
-      unregister();
-    }
   });
 });
 

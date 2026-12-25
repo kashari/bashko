@@ -59,7 +59,7 @@ function matchingClose(state: EditorState, open: number, ch: string): number | n
 }
 
 /** The trimmed top-level elements between `from` and `to`. */
-export function listElements(state: EditorState, from: number, to: number): { from: number; to: number }[] {
+function listElements(state: EditorState, from: number, to: number): { from: number; to: number }[] {
   const text = state.sliceDoc(from, to);
   const out: { from: number; to: number }[] = [];
   let depth = 0;
@@ -91,7 +91,7 @@ export function listElements(state: EditorState, from: number, to: number): { fr
 }
 
 /** The swap Move Element would make at `pos`, or null when there is no neighbour. */
-export function elementSwap(
+function elementSwap(
   state: EditorState,
   pos: number,
   dir: -1 | 1,

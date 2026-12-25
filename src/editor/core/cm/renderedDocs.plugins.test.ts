@@ -5,8 +5,7 @@ import { java } from "@codemirror/lang-java";
 import { useProject } from "@/platform/project";
 import { setInvokeRoute } from "@/platform/tauriCore";
 import { clipboardDocumentPath } from "./clipboard";
-import { documentLanguage, renderDocComments, renderedDocsExtension, renderedDocAtTarget } from "./renderedDocs";
-import { notifyRenderedDocsChanged } from "./renderedDocPlugins";
+import { documentLanguage, renderDocComments, renderedDocsExtension } from "./renderedDocs";
 
 const DOC = ["/**", " * Books a room.", " */", "class Rooms {}"].join("\n");
 const TRANSLATED = "<p>预订一个房间。</p>";
@@ -53,37 +52,6 @@ function open(path = "/proj/src/A.java") {
 }
 
 const widget = (v: EditorView) => v.dom.querySelector<HTMLElement>(".cm-openidea-renderedDoc")!;
-
-it("renders the plugin's translated HTML and toggles back when the answer changes", async () => {
-  reply = TRANSLATED;
-  const v = open();
-  await vi.waitFor(() => expect(calls.length).toBe(1));
-  expect(calls[0]).toMatchObject({
-    path: "/proj/src/A.java",
-    language: "java",
-    style: "block",
-    start: 0,
-    end: DOC.indexOf("*/") + 2,
-    text: DOC.slice(0, DOC.indexOf("*/") + 2),
-  });
-  await vi.waitFor(() => expect(widget(v).textContent).toContain("预订一个房间。"));
-  expect(widget(v).innerHTML).toBe(TRANSLATED);
-
-  // Right-click metadata follows the shown HTML: translated while the plugin's answer is active.
-  const menu = renderedDocAtTarget(widget(v).querySelector("p"));
-  expect(menu).toMatchObject({ path: "/proj/src/A.java", language: "java", translated: true });
-
-  const measure = vi.spyOn(v, "requestMeasure");
-  reply = null;
-  notifyRenderedDocsChanged("/proj/src/A.java", ["*"]);
-  await vi.waitFor(() => expect(widget(v).textContent).toContain("Books a room."));
-  expect(calls.length).toBe(2);
-  // The widget's height may have changed (translation shorter or longer): measure again.
-  expect(measure).toHaveBeenCalled();
-  const original = renderedDocAtTarget(widget(v).querySelector("p"));
-  expect(original).toMatchObject({ translated: false });
-  expect(widget(v).querySelector(".cm-openidea-renderedDocSections")).toBeNull();
-});
 
 it("sanitizes plugin HTML before showing it", async () => {
   reply = '<p>译文<script>alert(1)</script></p><img src="https://evil.test/x.png">';

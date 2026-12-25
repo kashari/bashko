@@ -8,7 +8,7 @@ import { tooltipAttrs } from "./Tooltip";
 import styles from "./Button.module.css";
 import { useGivenTx } from "@/platform/i18n";
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "ghost";
   size?: "normal" | "small";
   icon?: IconName | (string & {});
@@ -34,7 +34,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
 });
 
-export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
+interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
   icon: IconName | (string & {});
   /** Accessible label and tooltip text. Defaults to the action's title. */
   title?: string;

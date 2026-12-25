@@ -122,7 +122,7 @@ export function inDifferentHumpsMode(op: keyof typeof WORD_COMMANDS, camelHumps:
  * The whole lines `[from, to]` touches, grown to the visual lines they are
  * part of: a folded region's lines go together with the line it is shown on.
  */
-export function visualLineSpan(state: EditorState, from: number, to: number): { from: number; to: number } {
+function visualLineSpan(state: EditorState, from: number, to: number): { from: number; to: number } {
   let a = state.doc.lineAt(from).from;
   let b = state.doc.lineAt(to).to;
   const folded = foldedRanges(state);
@@ -488,7 +488,7 @@ function isDocComment(state: EditorState, n: Node): boolean {
   return /^\/\*\*(?!\/)/.test(head) && !(head === "/***" && state.facet(languageFacet)?.name === "rust");
 }
 
-export type StatementMove = { spec: TransactionSpec } | "noop" | "line";
+type StatementMove = { spec: TransactionSpec } | "noop" | "line";
 
 /** A `case` / `default` label whose branch body follows as its siblings (Go, JavaScript, Java). */
 const CASE_LABEL = /^(Case|CaseLabel|DefaultLabel|SwitchLabel)$/;
@@ -571,7 +571,7 @@ function planCaseMove(state: EditorState, label: Node, up: boolean): StatementMo
  * one) is passed as a unit. The moved lines take the indentation of their new
  * place. `line` when there is no statement at the caret (move the line).
  */
-export function planStatementMove(state: EditorState, up: boolean): StatementMove {
+function planStatementMove(state: EditorState, up: boolean): StatementMove {
   const head = state.selection.main.head;
   const cur = statementAround(state, head);
   if (!cur) return "line";
@@ -762,7 +762,7 @@ export const SEMICOLON_LANGS = new Set([
   "zig",
 ]);
 /** Blocks close with a keyword (`end`) or by indentation: never complete them with braces. */
-export const KEYWORD_BLOCK_LANGS = new Set([
+const KEYWORD_BLOCK_LANGS = new Set([
   "python",
   "gdscript",
   "ruby",

@@ -44,12 +44,11 @@ import {
   type LspPopup,
   type PopupPoint,
 } from "./popupStore";
-import { DOC_MIN_HEIGHT, DOC_MIN_WIDTH, loadDocSize, saveDocSize, useDocWindow } from "./docs";
+import { DOC_MIN_HEIGHT, DOC_MIN_WIDTH, loadDocSize, saveDocSize } from "./docs";
 import { DocView, DomContent } from "./DocView";
 import { renderCode } from "./markdown";
 import { describeSummary, type WorkspaceEditFileSummary } from "./workspaceEdit";
 import { searchInComments, setSearchInComments } from "./renameOptions";
-import { useUsagesStatus } from "./navigation";
 import { useFileColors } from "@/workbench/fileColors";
 import styles from "./Popups.module.css";
 import fieldsetStyles from "@/ui/DialogFieldset.module.css";
@@ -59,7 +58,7 @@ import { useRowHeight } from "@/ui/density";
 import { screenInsets } from "@/ui/screenInsets";
 import { FilePreviewPopup } from "./FilePreviewPopup";
 
-export function BulbIcon({ fix }: { fix?: boolean }) {
+function BulbIcon({ fix }: { fix?: boolean }) {
   return <Icon name={fix ? "bulb-fix" : "bulb"} size={16} className={styles.bulb} />;
 }
 
@@ -761,19 +760,6 @@ function DocPopup({ popup }: { popup: Extract<LspPopup, { kind: "doc" }> }) {
   );
 }
 
-/** The Documentation tool window (F1 on a focused documentation popup). */
-export function DocumentationWindow() {
-  const history = useDocWindow();
-  if (!history.entries.length) {
-    return (
-      <div className={styles.docWindowEmpty}>
-        <T>No documentation</T>
-      </div>
-    );
-  }
-  return <DocView host="window" history={history} themeClasses={history.themeClasses} />;
-}
-
 function DefinitionPopup({ popup }: { popup: Extract<LspPopup, { kind: "definition" }> }) {
   const root = useProject((s) => s.project?.root ?? "");
   const target = popup.targets[popup.index]!;
@@ -1183,17 +1169,6 @@ function ImportsOnPasteDialog({ popup }: { popup: Extract<LspPopup, { kind: "imp
         </div>
       </div>
     </Dialog>
-  );
-}
-
-/** Status bar text while ⌘⇧F7 usages are highlighted ("3 usages of 'x' found…"). */
-export function UsagesStatus() {
-  const text = useUsagesStatus((s) => s.text);
-  if (!text) return null;
-  return (
-    <span className={styles.statusMessage} role="status" title={text}>
-      {text}
-    </span>
   );
 }
 

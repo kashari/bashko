@@ -146,7 +146,7 @@ export function labelMatches(text: string, query: string): boolean {
 }
 
 /** Search texts of a page: title, group, keywords and its registered option labels. */
-export function pageTexts(page: SettingsPageContribution, labels: readonly string[] = []): string[] {
+function pageTexts(page: SettingsPageContribution, labels: readonly string[] = []): string[] {
   return [page.title, page.group ?? "", ...(page.keywords ?? []), ...labels];
 }
 

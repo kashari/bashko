@@ -6,7 +6,7 @@
  */
 import type { EditorState, Line } from "@codemirror/state";
 
-export type RegionMarker = { start: true; name: string } | { start: false };
+type RegionMarker = { start: true; name: string } | { start: false };
 
 export interface RegionCommentTokens {
   line?: string;
@@ -51,7 +51,7 @@ export function regionMarker(line: string, tokens: RegionCommentTokens): RegionM
   return { start: true, name };
 }
 
-export interface CustomRegion {
+interface CustomRegion {
   name: string;
   /** 1-based lines of the start and end markers. */
   startLine: number;

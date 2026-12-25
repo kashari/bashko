@@ -25,7 +25,7 @@ export interface DeclarationTarget extends Location {
   definition?: boolean;
 }
 
-export type DeclarationFallback =
+type DeclarationFallback =
   /** No grammar for the language: the fallback has nothing to say. */
   | { kind: "unsupported" }
   /** Certain local definition, or every index symbol of that name and role. */
@@ -43,7 +43,7 @@ const TYPE_KINDS: ReadonlySet<SymbolKind> = new Set([
 const CALLABLE_KINDS: ReadonlySet<SymbolKind> = new Set(["function", "method", "constructor", "macro", ...TYPE_KINDS]);
 const NON_DECLARATIONS: ReadonlySet<SymbolKind> = new Set(["file", "package", "module", "namespace", "unknown"]);
 
-export type UsageRole = "type" | "call" | "new" | "other";
+type UsageRole = "type" | "call" | "new" | "other";
 
 const TYPE_NODE = /(^|_)type_identifier$|^user_type$|^scoped_type_identifier$/;
 const TYPE_PARENT =
@@ -131,7 +131,7 @@ function sameRange(a: Range, b: Range) {
 }
 
 /** Local declaration targets: the definition when certain, else every same-scope declaration. */
-export function localTargets(path: string, symbol: LocalSymbol): { targets: DeclarationTarget[]; ambiguous: boolean } {
+function localTargets(path: string, symbol: LocalSymbol): { targets: DeclarationTarget[]; ambiguous: boolean } {
   const ranges = symbol.certain ? [symbol.definition] : [symbol.definition, ...symbol.conflicts];
   const unique = ranges.filter((r, i) => ranges.findIndex((o) => sameRange(o, r)) === i);
   unique.sort((a, b) => comparePos(a.start, b.start));
@@ -295,7 +295,7 @@ export function isSelfTarget(targets: readonly Location[], path: string, pos: Po
 // ---------------------------------------------------------------------------
 // Highlight usages
 
-export interface LocalHighlight {
+interface LocalHighlight {
   range: Range;
   kind: "write" | "text";
 }
@@ -332,7 +332,7 @@ const SHORTHAND_NODES = new Set([
   "shorthand_field_identifier",
 ]);
 
-export interface RenameOccurrence {
+interface RenameOccurrence {
   range: Range;
   /** `{ x }` shorthand: renaming must keep the key (`{ x: y }`). */
   shorthand: boolean;
@@ -349,7 +349,7 @@ export interface LocalRenamePlan {
   occurrences: RenameOccurrence[];
 }
 
-export type RenamePlanResult =
+type RenamePlanResult =
   | { kind: "plan"; plan: LocalRenamePlan }
   /** Not something the syntax fallback may rename; `message` says why. */
   | { kind: "refused"; message: string }

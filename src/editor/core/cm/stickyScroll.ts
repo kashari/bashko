@@ -152,7 +152,7 @@ function textHeaderLine(state: EditorState, baseLine: number): number {
   return cur;
 }
 
-export function stickyHeaderLine(state: EditorState, pos: number, custom = false): number {
+function stickyHeaderLine(state: EditorState, pos: number, custom = false): number {
   const baseLine = state.doc.lineAt(pos).number;
   if (custom) return baseLine;
   const fromAst = astHeaderLine(state, pos);
@@ -189,7 +189,7 @@ export function enclosingHeaders(state: EditorState, lineNo: number): number[] {
 }
 
 /** Character offset in a rendered sticky line closest to `clientX`. */
-export function offsetAtX(inner: HTMLElement, clientX: number): number {
+function offsetAtX(inner: HTMLElement, clientX: number): number {
   const range = document.createRange();
   let offset = 0;
   const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);

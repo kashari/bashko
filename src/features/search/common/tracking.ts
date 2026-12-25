@@ -21,7 +21,7 @@ import {
   type RecentLocation,
 } from "./locations";
 
-export interface CaretInfo {
+interface CaretInfo {
   path: string;
   doc: number;
   line: number;

@@ -1,4 +1,3 @@
-import { wildcardMatch } from "./fileTypes";
 import type { SqlDialectRule, SqlDialectRuleKind, SqlFileDialect } from "./ipc";
 
 const SQL_FILE_DIALECTS: readonly SqlFileDialect[] = ["generic", "oracle", "postgres"];
@@ -10,7 +9,7 @@ interface SqlDialectSettings {
   sqlDialectRules: SqlDialectRule[];
 }
 
-export function validateSqlFileDialect(value: unknown): SqlFileDialect | null {
+function validateSqlFileDialect(value: unknown): SqlFileDialect | null {
   return SQL_FILE_DIALECTS.find((dialect) => dialect === value) ?? null;
 }
 
@@ -28,30 +27,4 @@ export function validateSqlDialectSettings(raw: unknown): SqlDialectSettings {
         })
       : [],
   };
-}
-
-const slashPath = (path: string) => path.replaceAll("\\", "/");
-
-/** Project paths use folder boundaries. A name pattern only sees the final path segment. */
-export function sqlFileDialectOf(path: string, root: string | null, raw: unknown): SqlFileDialect | null {
-  const { sqlDialectRules, projectSqlDialect, globalSqlDialect } = validateSqlDialectSettings(raw);
-  if (!root) return globalSqlDialect;
-  const base = slashPath(root).replace(/\/+$/, "");
-  const normalized = slashPath(path);
-  if (!normalized.startsWith(`${base}/`)) return globalSqlDialect;
-
-  const relative = normalized.slice(base.length + 1);
-  const filename = relative.slice(relative.lastIndexOf("/") + 1);
-  let pattern: SqlFileDialect | null = null;
-  let directory: SqlDialectRule | null = null;
-  for (const rule of sqlDialectRules) {
-    const { kind, dialect } = rule;
-    const match = slashPath(rule.match.trim()).replace(/^(?:\.\/)+|\/+$/g, "");
-    if (!match || !dialect) continue;
-    if (kind === "file" && relative === match) return dialect;
-    if (kind === "pattern" && !pattern && wildcardMatch(match, filename)) pattern = dialect;
-    if (kind === "directory" && relative.startsWith(`${match}/`) && match.length > (directory?.match.length ?? 0))
-      directory = { ...rule, match };
-  }
-  return pattern ?? directory?.dialect ?? projectSqlDialect ?? globalSqlDialect;
 }

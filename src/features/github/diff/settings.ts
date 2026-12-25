@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { THREADS_VIEW_OPTIONS, type ThreadsViewOption } from "./model";
 
-export interface ReviewDiffSettings {
+interface ReviewDiffSettings {
   threadsView: ThreadsViewOption;
   /** "Start Review" is the primary button of a new comment (else "Add Single Comment"). */
   reviewCommentsPreferred: boolean;

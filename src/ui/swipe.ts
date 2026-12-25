@@ -15,7 +15,7 @@ export function swipeCompletes(distance: number, velocity: number, size: number)
   return distance > size * 0.35 || (velocity > 0.5 && distance > 24);
 }
 
-export interface SwipeOptions {
+interface SwipeOptions {
   /** `x`: towards the right; `y`: downwards. */
   axis: "x" | "y";
   /** The direction in which the finger must travel. Defaults to the positive axis direction. */

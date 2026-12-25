@@ -79,7 +79,7 @@ export function codeLines(lines: readonly string[], header: number): Array<{ n: 
 }
 
 /** Last 1-based line of the body of the class headed at `header`. */
-export function bodyEnd(lines: readonly string[], header: number): number {
+function bodyEnd(lines: readonly string[], header: number): number {
   const indent = indentOf(lines[header - 1]!);
   const start = classHeader(lines, header).end;
   let last = start;
@@ -103,7 +103,7 @@ export function bodyEnd(lines: readonly string[], header: number): number {
   return last;
 }
 
-export interface PythonMember {
+interface PythonMember {
   name: string;
   abstract: boolean;
   /** Decorators (without `@abstractmethod`) and the signature, dedented. */
@@ -407,7 +407,7 @@ export function skipString(text: string, i: number): number {
  * Index of the `:` that closes a `def` header in `text` (outside brackets, strings and comments), or -1;
  * with `bracketed` false, of a `class` header, which needs no brackets.
  */
-export function headerColon(text: string, bracketed = true): number {
+function headerColon(text: string, bracketed = true): number {
   let depth = 0;
   let opened = false;
   for (let i = 0; i < text.length; i++) {

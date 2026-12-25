@@ -16,7 +16,7 @@ import type { EditorSlot } from "./model/slot";
 
 const hint = (text: string) => void executeAction("editor.showHint", { text });
 
-export function pasteText(view: EditorView, text: string, mode: PasteMode = "normal") {
+function pasteText(view: EditorView, text: string, mode: PasteMode = "normal") {
   if (view.state.readOnly) return;
   dispatchPaste(view, text, mode === "plain" ? "input.pastePlain" : "input.paste");
   view.focus();

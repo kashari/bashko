@@ -113,7 +113,7 @@ export interface ViewOptions extends TreeOptions {
   showAllFiles: boolean;
 }
 
-export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
+const DEFAULT_VIEW_OPTIONS: ViewOptions = {
   ...DEFAULT_TREE_OPTIONS,
   showUnityMetaWarnings: true,
   autoscrollFromSource: false,
@@ -340,7 +340,7 @@ function treeOptions(s: ProjectTreeState): TreeOptions {
 }
 
 /** Whether any logical Solution roots are registered (only C# / Unity projects contribute them). */
-export function hasSolutionRoots(
+function hasSolutionRoots(
   roots: ReadonlyMap<string, ProjectViewRootContribution> = useProjectViewRoots.getState().roots,
 ): boolean {
   for (const root of roots.values()) if (root.view === "solution") return true;

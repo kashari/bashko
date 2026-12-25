@@ -20,7 +20,7 @@ export function overwriteNotice(support: TrashSupport): string | null {
   return null;
 }
 
-export interface TrashDeleteResult<T> {
+interface TrashDeleteResult<T> {
   /** Deleted items, in the order of the paths given. */
   deleted: Array<{ path: string; value: T }>;
   /** Items that failed for another reason. Items the user kept when asked are in neither list. */

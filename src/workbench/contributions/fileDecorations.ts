@@ -166,16 +166,6 @@ interface DocumentLabel {
 
 export const useDocumentLabels = create<{ providers: Map<string, DocumentLabel> }>(() => ({ providers: new Map() }));
 
-export function registerDocumentLabel(editorId: string, rule: DocumentLabel) {
-  useDocumentLabels.setState((s) => ({ providers: new Map(s.providers).set(editorId, rule) }));
-  return () => {
-    const providers = new Map(useDocumentLabels.getState().providers);
-    if (providers.get(editorId) !== rule) return;
-    providers.delete(editorId);
-    useDocumentLabels.setState({ providers });
-  };
-}
-
 /** Presentation only. Keep the full path and icon for file operations and disambiguation. */
 export function documentLabel(
   path: string,
@@ -196,7 +186,7 @@ export function documentLabel(
 // matching file rows (e.g. vector drawable or Compose ImageVector previews)
 // without creating cross-feature imports in the Project tree.
 
-export interface FileIconThumbnailProvider {
+interface FileIconThumbnailProvider {
   id: string;
   /** Fast, pure path predicate (no disk I/O). */
   matches: (path: string) => boolean;
@@ -209,17 +199,6 @@ export interface FileIconThumbnailProvider {
 const useFileIconThumbnailProviders = create<{ providers: readonly FileIconThumbnailProvider[] }>(() => ({
   providers: [],
 }));
-
-export function registerFileIconThumbnailProvider(provider: FileIconThumbnailProvider): () => void {
-  useFileIconThumbnailProviders.setState((s) => ({
-    providers: [...s.providers.filter((p) => p.id !== provider.id), provider],
-  }));
-  return () => {
-    useFileIconThumbnailProviders.setState((s) => ({
-      providers: s.providers.filter((p) => p !== provider),
-    }));
-  };
-}
 
 /** Reactive file icon thumbnail contributed for `path`, or `null` when none applies. */
 export function useFileIconThumbnail(path: string, mtimeMs?: number): string | null {

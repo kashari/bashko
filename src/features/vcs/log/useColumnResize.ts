@@ -27,7 +27,7 @@ export type ResizeTarget = {
 };
 
 /** Narrowest default width of the Repository column, which stays left of the reorderable columns. */
-export const REPOSITORY_WIDTH = 100;
+const REPOSITORY_WIDTH = 100;
 /** IDEA fits its root column to the longest root name, up to this (`RootCellRenderer.ROOT_NAME_MAX_WIDTH`). */
 const REPOSITORY_MAX_WIDTH = 300;
 /** The name's 4px insets on either side (`NewUiRootCellRenderer.getRootNameInsets`). */

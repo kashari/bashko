@@ -17,17 +17,12 @@ export function openFileNestingDialog() {
   useFileNestingDialog.setState({ open: true });
 }
 
-export function closeFileNestingDialog() {
+function closeFileNestingDialog() {
   useFileNestingDialog.setState({ open: false });
 }
 
-export function useFileNestingDialogOpen(): boolean {
+function useFileNestingDialogOpen(): boolean {
   return useFileNestingDialog((s) => s.open);
-}
-
-/** Test hook: whether the File Nesting dialog is currently open. */
-export function fileNestingDialogOpen(): boolean {
-  return useFileNestingDialog.getState().open;
 }
 
 interface DraftRule extends FileNestingRule {

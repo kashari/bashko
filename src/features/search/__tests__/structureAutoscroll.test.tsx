@@ -1,19 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { _emitEditorEvent, setShownLine } from "@/editor/api";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { _emitEditorEvent } from "@/editor/api";
 import type { OutlineItem } from "@/platform/ipc";
-import { useTabs } from "@/editor/core/controller";
-import { setEditorOutline } from "@/workbench/contributions";
 
 vi.mock("../structure/store", async (orig) => ({
   ...(await orig<typeof import("../structure/store")>()),
   useLiveOutline: () => undefined,
 }));
 
-const { FileStructureOverlay, StructureHeaderActions, StructureView, useFileStructurePopup } =
-  await import("../structure/StructureView");
+const { StructureHeaderActions, StructureView } = await import("../structure/StructureView");
 const { useOutline, useStructureExpansion, useStructureOptions } = await import("../structure/store");
-const { useTracking } = await import("../common/tracking");
 
 const path = "/p/README.md";
 const section = (name: string, line: number, children: OutlineItem[] = []): OutlineItem => ({
@@ -23,111 +19,6 @@ const section = (name: string, line: number, children: OutlineItem[] = []): Outl
   range: { start: { line, col: 0 }, end: { line: line + 9, col: 0 } },
   selection_range: { start: { line, col: 2 }, end: { line, col: 4 } },
   children,
-});
-const selected = () => screen.getAllByRole("treeitem").find((r) => r.getAttribute("aria-selected") === "true");
-
-describe("Structure Autoscroll from Source", () => {
-  afterEach(() => {
-    cleanup();
-    act(() => setShownLine(path, null));
-    useTracking.setState({ caret: null });
-    useStructureExpansion.setState({ byDoc: new Map() });
-  });
-
-  it("follows the line a view shows instead of the editor, else the caret", () => {
-    useOutline.setState({
-      path,
-      doc: 1,
-      language: "markdown",
-      loading: false,
-      error: null,
-      items: [section("H0", 0), section("H1", 10), section("H2", 20), section("H3", 30)],
-    });
-    useStructureOptions.setState({ autoscrollFromSource: true });
-    useTracking.setState({ caret: { path, doc: 1, line: 12, col: 0, offset: 0 } });
-    render(<StructureView />);
-    expect(selected()?.textContent).toContain("H1");
-
-    act(() => setShownLine(path, 25));
-    expect(selected()?.textContent).toContain("H2");
-    act(() => setShownLine("/p/other.md", 35));
-    expect(selected()?.textContent).toContain("H2");
-
-    act(() => setShownLine(path, null));
-    expect(selected()?.textContent).toContain("H1");
-  });
-});
-
-it("shows the outline of the selected custom editor and navigates its own tab", () => {
-  const first = vi.fn();
-  const second = vi.fn();
-  const input = { kind: "pluginEditor", key: "pluginEditor:paper", path: "/p/paper.pdf" };
-  const tab = (id: string) => ({ id, input, preview: false, pinned: false });
-  const previous = useTabs.getState();
-  const options = useStructureOptions.getState();
-  useTabs.setState({
-    activePane: "left",
-    panes: {
-      left: { id: "left", tabs: [tab("one")], active: "one", mru: ["one"] },
-      right: { id: "right", tabs: [tab("two")], active: "two", mru: ["two"] },
-    },
-  });
-  setEditorOutline("one", {
-    nodes: [{ id: "1", label: "First", children: [{ id: "1.1", label: "Chapter", children: [] }] }],
-    navigate: first,
-  });
-  setEditorOutline("two", { nodes: [{ id: "2", label: "Second", children: [] }], navigate: second });
-  useStructureOptions.setState({ autoscrollToSource: true });
-  try {
-    render(<StructureView />);
-    expect(screen.getAllByRole("treeitem").map((row) => row.textContent)).toEqual(["First", "Chapter"]);
-    fireEvent.mouseDown(screen.getByRole("treeitem", { name: "Chapter" }), { button: 0 });
-    expect(first).toHaveBeenCalledWith("1.1");
-    expect(second).not.toHaveBeenCalled();
-    act(() => useTabs.setState({ activePane: "right" }));
-    expect(screen.getAllByRole("treeitem").map((row) => row.textContent)).toEqual(["Second"]);
-    fireEvent.doubleClick(screen.getByRole("treeitem", { name: "Second" }));
-    expect(second).toHaveBeenCalledWith("2");
-  } finally {
-    cleanup();
-    useTabs.setState(previous);
-    setEditorOutline("one", null);
-    setEditorOutline("two", null);
-    useStructureOptions.setState(options);
-  }
-});
-
-it("opens File Structure on a custom editor's outline, ready for the keyboard", async () => {
-  const navigate = vi.fn();
-  const previous = useTabs.getState();
-  const input = { kind: "pluginEditor", key: "pluginEditor:paper", path: "/p/paper.pdf" };
-  const tab = { id: "one", input, preview: false, pinned: false };
-  useTabs.setState({
-    activePane: "left",
-    panes: { left: { id: "left", tabs: [tab], active: "one", mru: ["one"] } },
-  });
-  setEditorOutline("one", {
-    nodes: [
-      { id: "1", label: "First", children: [] },
-      { id: "2", label: "Second", children: [] },
-    ],
-    navigate,
-  });
-  useFileStructurePopup.setState({ open: true });
-  try {
-    render(<FileStructureOverlay />);
-    const tree = screen.getByRole("tree", { name: "Structure" });
-    await waitFor(() => expect(tree).toHaveFocus());
-    fireEvent.keyDown(tree, { key: "End" });
-    fireEvent.keyDown(tree, { key: "Enter" });
-    expect(navigate).toHaveBeenCalledExactlyOnceWith("2");
-    expect(useFileStructurePopup.getState().open).toBe(false);
-  } finally {
-    cleanup();
-    useFileStructurePopup.setState({ open: false });
-    useTabs.setState(previous);
-    setEditorOutline("one", null);
-  }
 });
 
 describe("Structure outline", () => {

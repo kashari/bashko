@@ -34,14 +34,14 @@ export function registerWorktreeReviewProvider(lookup: WorktreeReviewProvider): 
 }
 
 /** A before-commit check contributed by an extension (a plugin's `commitChecks`). */
-export interface ContributedCommitCheck {
+interface ContributedCommitCheck {
   /** Stable key (`<plugin id>/<check id>`), stored when the check is turned off. */
   key: string;
   title: string;
 }
 
 /** A problem a contributed check reported (or why the check could not run). */
-export interface ContributedCommitProblem {
+interface ContributedCommitProblem {
   title: string;
   message: string;
   path?: string;
@@ -49,7 +49,7 @@ export interface ContributedCommitProblem {
   line?: number;
 }
 
-export interface CommitCheckProvider {
+interface CommitCheckProvider {
   checks(): ContributedCommitCheck[];
   /** Runs the checks `keys` on what `selection` commits. */
   run(selection: CommitSelection, keys: string[]): Promise<ContributedCommitProblem[]>;
@@ -57,18 +57,13 @@ export interface CommitCheckProvider {
 
 export const useCommitCheckProviders = create<{ providers: CommitCheckProvider[] }>(() => ({ providers: [] }));
 
-export function registerCommitCheckProvider(p: CommitCheckProvider): () => void {
-  useCommitCheckProviders.setState((s) => ({ providers: [...s.providers, p] }));
-  return () => useCommitCheckProviders.setState((s) => ({ providers: s.providers.filter((x) => x !== p) }));
-}
-
 // ---------------------------------------------------------------------------
 // Local changes: the VCS provider publishes its change lists (IDEA's
 // ChangeListManager) for features that filter by changed files (TODO › Changes,
 // the project view's "All Changed Files"). Unversioned and ignored files belong
 // to no list.
 
-export interface LocalChangedFile {
+interface LocalChangedFile {
   path: string;
   /** Deleted in the working tree (no longer on disk). */
   deleted?: boolean;
@@ -156,7 +151,7 @@ export function cloneSourceList(sources = useCloneSources.getState().sources): C
 // Merge editors besides the built-in one (a plugin's `mergeEditor`), offered in
 // Settings › Version Control › Confirmation (`vcs.mergeEditor`).
 
-export interface MergeEditorContribution {
+interface MergeEditorContribution {
   /** Stable id stored in `vcs.mergeEditor` (the plugin id). */
   id: string;
   label: string;
@@ -170,17 +165,6 @@ export const useMergeEditors = create<{ editors: ReadonlyMap<string, MergeEditor
   editors: new Map(),
 }));
 
-export function registerMergeEditor(editor: MergeEditorContribution): () => void {
-  useMergeEditors.setState((s) => ({ editors: new Map(s.editors).set(editor.id, editor) }));
-  return () =>
-    useMergeEditors.setState((s) => {
-      if (s.editors.get(editor.id) !== editor) return s;
-      const editors = new Map(s.editors);
-      editors.delete(editor.id);
-      return { editors };
-    });
-}
-
 const mergeResolvedListeners = new Set<(path: string) => void>();
 
 /** Runs `listener` when a contributed merge editor marked a conflicted file resolved. */
@@ -189,9 +173,4 @@ export function onMergeResolved(listener: (path: string) => void): () => void {
   return () => {
     mergeResolvedListeners.delete(listener);
   };
-}
-
-/** A contributed merge editor marked the conflicted file at `path` resolved. */
-export function notifyMergeResolved(path: string): void {
-  for (const listener of [...mergeResolvedListeners]) listener(path);
 }

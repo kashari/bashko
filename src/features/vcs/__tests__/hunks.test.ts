@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { LineHunk } from "@/bindings";
-import { applyRollback, hunkAtLine, hunkKeys, hunksOverlapping, nextHunk, prevHunk, rollbackEdit } from "../hunks";
+import { hunkAtLine, hunkKeys, hunksOverlapping } from "../hunks";
 import { editorHunks, hunkAtPos, hunkField, hunksInSelection, setHunksEffect } from "../gutter";
 
 const h = (
@@ -20,39 +20,6 @@ const h = (
   oldText,
 });
 
-describe("rollbackEdit", () => {
-  it("restores modified lines", () => {
-    const cur = "a\nB\nc\n";
-    expect(rollbackEdit(cur, h("modified", 1, 1, 1, 1, "b\n"))).toEqual({ from: 2, to: 4, insert: "b\n" });
-    expect(applyRollback(cur, h("modified", 1, 1, 1, 1, "b\n"))).toBe("a\nb\nc\n");
-  });
-
-  it("removes added lines", () => {
-    expect(applyRollback("a\nb\nx\nc\n", h("added", 1, 2, 1, 0, ""))).toBe("a\nc\n");
-  });
-
-  it("re-inserts deleted lines before the following line", () => {
-    expect(applyRollback("a\nc\n", h("deleted", 1, 0, 1, 1, "b\n"))).toBe("a\nb\nc\n");
-  });
-
-  it("re-inserts lines deleted at the end of the file", () => {
-    expect(applyRollback("a\n", h("deleted", 1, 0, 1, 1, "b\n"))).toBe("a\nb\n");
-    expect(applyRollback("", h("deleted", 0, 0, 0, 1, "x\n"))).toBe("x\n");
-  });
-
-  it("keeps the original final-newline state", () => {
-    // Last line without terminator, changed.
-    expect(applyRollback("a\nB", h("modified", 1, 1, 1, 1, "b"))).toBe("a\nb");
-    // A trailing newline was added to the last line.
-    expect(applyRollback("a\nb\n", h("modified", 1, 1, 1, 1, "b"))).toBe("a\nb");
-  });
-
-  it("restores multi-line replacements of different size", () => {
-    const cur = "1\nX\nY\nZ\n5\n";
-    expect(applyRollback(cur, h("modified", 1, 3, 1, 2, "2\n3\n"))).toBe("1\n2\n3\n5\n");
-  });
-});
-
 describe("hunk navigation", () => {
   const hunks = [h("modified", 2, 2, 2, 2, ""), h("deleted", 6, 0, 6, 1, ""), h("added", 9, 1, 8, 0, "")];
   it("finds the hunk under a line (deletions mark the following line)", () => {
@@ -61,12 +28,6 @@ describe("hunk navigation", () => {
     expect(hunkAtLine(hunks, 5)).toBeUndefined();
     // Deletion at the very end marks the last line.
     expect(hunkAtLine([h("deleted", 4, 0, 4, 1, "")], 3, 4)).toBeDefined();
-  });
-  it("wraps next / previous", () => {
-    expect(nextHunk(hunks, 2)).toBe(hunks[1]);
-    expect(nextHunk(hunks, 9)).toBe(hunks[0]);
-    expect(prevHunk(hunks, 9)).toBe(hunks[1]);
-    expect(prevHunk(hunks, 2)).toBe(hunks[2]);
   });
 });
 

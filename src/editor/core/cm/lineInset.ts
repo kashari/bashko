@@ -8,7 +8,7 @@ export const LINE_INSET = 2.5;
  * indent): views that inset by `LINE_INSET` set `LINE_INSET_VAR`; others keep CodeMirror's 6px.
  */
 export const LINE_INSET_VAR = "--openidea-line-inset";
-export const lineInsetPadding = `var(${LINE_INSET_VAR}, 6px)`;
+const lineInsetPadding = `var(${LINE_INSET_VAR}, 6px)`;
 
 /**
  * The hanging indent of a soft-wrapped line of code: wrapped parts start at its leading

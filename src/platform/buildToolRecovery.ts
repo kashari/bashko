@@ -1,30 +1,18 @@
 import { executeAction } from "./actions";
-import { tx, txTemplate } from "./i18n";
-import { IpcError } from "./ipc";
+import { tx } from "./i18n";
 import { downloadJdkActions } from "./jdk";
 
 /**
  * A Gradle sync whose build needs a newer JVM than the Gradle JVM: the backend's summary leads
  * with "Gradle runs on Java 17, but this build needs JDK 25 or newer." (`ide-build` `gradle_jvm_hint`).
  */
-export function gradleJvmTooOld(message: string): boolean {
+function gradleJvmTooOld(message: string): boolean {
   return /^Gradle runs on .+, but this build needs JDK \d+ or newer\./m.test(message);
 }
 
 /** Opens Settings › Gradle, where the Gradle JVM is chosen. */
-export function chooseGradleJvmAction(): { label: string; run: () => void } {
+function chooseGradleJvmAction(): { label: string; run: () => void } {
   return { label: tx("Choose Gradle JVM"), run: () => void executeAction("file.settings", "build.gradle") };
-}
-
-export function goSettingsAction() {
-  return { label: tx("Go Settings…"), run: () => void executeAction("file.settings", "languages.go") };
-}
-
-export function goSdkRecovery(error: unknown) {
-  if (!(error instanceof IpcError) || error.kind !== "invalidInput") return;
-  const data = error.data;
-  if (data?.type === "tool" && data.tool === "go" && !data.missing)
-    return { body: txTemplate(error.message), actions: [goSettingsAction()] };
 }
 
 /** Recovery shared by build sync, run configurations and language-server import errors. */

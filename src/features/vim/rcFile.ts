@@ -3,12 +3,12 @@ import { create } from "zustand";
 import { call, commands, isTauri } from "@/platform/ipc";
 import { parseVimrc, RC_FILES, sourcedPaths, type RcIgnored, type RcParseResult } from "./rc";
 
-export interface RcFile {
+interface RcFile {
   path: string;
   text: string;
 }
 
-export async function readRcFile(): Promise<RcFile | null> {
+async function readRcFile(): Promise<RcFile | null> {
   if (!isTauri()) return null;
   const { homeDir, join } = await import("@tauri-apps/api/path");
   const home = await homeDir();
@@ -46,7 +46,7 @@ export async function readSourcedFiles(
   return sources;
 }
 
-export interface RcStatus {
+interface RcStatus {
   /** The file read, or null when there is none. */
   path: string | null;
   mappings: number;

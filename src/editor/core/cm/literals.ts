@@ -13,7 +13,7 @@ import type { LiteralKind } from "@/platform/search";
 import { setSyntaxHighlights } from "./syntaxHighlight";
 
 /** Sorted, non-overlapping `[from, to)` ranges. */
-export interface LiteralRange {
+interface LiteralRange {
   from: number;
   to: number;
   kind: LiteralKind;

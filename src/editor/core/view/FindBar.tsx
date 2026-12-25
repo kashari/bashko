@@ -388,7 +388,7 @@ export function FindBar({ paneId }: { paneId: string }) {
   );
 }
 
-export interface FindPanelProps {
+interface FindPanelProps {
   target: FindTarget;
   /** Focus moved into the bar. */
   onFocus?: () => void;

@@ -17,23 +17,19 @@ import {
   commands,
   IpcError,
   isCancelled,
-  isNoServer,
   nextRequestId,
-  unavailableText,
   type Pos,
   type RequestId,
   type WorkspaceEdit,
 } from "@/platform/ipc";
-import { executeAction } from "@/platform/actions";
 import { whenAllSynced, whenSynced, type EditorDocContext } from "@/editor/api";
 import { structure } from "@/editor/structure";
-import { docOf, incompleteNote, isUnavailable, lspRequest, reportLspError } from "./lsp";
+import { docOf, incompleteNote, lspRequest, reportLspError } from "./lsp";
 import { offsetToPos, rangeToOffsets } from "./positions";
 import { showHint } from "./hint";
 import { openPopup, type PreviewOccurrence } from "./popupStore";
 import { needsPreview, summarizeWorkspaceEdit, withoutFiles } from "./workspaceEdit";
-import { endInplaceRename, inplaceSession, startInplaceRename, type Span } from "./inplaceRename";
-import { shortcutLabel } from "@/platform/keymap";
+import { type Span } from "./inplaceRename";
 import {
   SYNTAX_NOTE,
   VALID_NAME,
@@ -44,7 +40,6 @@ import {
 } from "./syntaxFallback";
 import { tx } from "@/platform/i18n";
 import { synchronizeDocumentIndexes } from "@/workbench/contributions";
-import { contributedRename, type ContributedRename } from "@/editor/refactorProviders";
 import { searchInComments, searchInCommentsAvailable } from "./renameOptions";
 
 async function applyEdit(view: EditorView, edit: WorkspaceEdit) {
@@ -75,103 +70,8 @@ async function hasSyntaxErrors(doc: number): Promise<boolean> {
   }
 }
 
-const renamePreparations = new WeakMap<EditorView, object>();
-
-export async function startRename(view: EditorView) {
-  const doc = docOf(view);
-  if (!doc) return;
-  const preparation = {};
-  renamePreparations.set(view, preparation);
-  const before = view.state.doc;
-  const current = () =>
-    renamePreparations.get(view) === preparation && view.state.doc === before && docOf(view) === doc;
-  // ⇧F6 while renaming in place: the dialog with more options, keeping what was typed.
-  const session = inplaceSession(view.state);
-  if (session) {
-    const typed = endInplaceRename(view, "restore");
-    if (typed !== null) session.dialog(typed);
-    return;
-  }
-  if (doc.readOnly) {
-    showHint(view, "The file is read-only");
-    return;
-  }
-  await whenSynced(view);
-  if (!current()) return;
-  const head = view.state.selection.main.head;
-  const pos = offsetToPos(view.state.doc, head);
-  // Names the server doesn't connect (pytest fixtures): their provider renames them.
-  const own = await contributedRename(view, head);
-  if (!current()) return;
-  if (own) {
-    if (own.refused) return showHint(view, own.refused);
-    const oldName = view.state.sliceDoc(own.from, own.to);
-    openPopup({
-      kind: "symbolRename",
-      title: tx`Rename '${oldName}'`,
-      initial: oldName,
-      themeClasses: view.themeClasses,
-      onSubmit: (newName) => void finishContributedRename(view, own, oldName, newName),
-    });
-    return;
-  }
-  if (!(await prepareIndexes(view, doc.path)) || !current()) return;
-  let range;
-  try {
-    range = await lspRequest(() => commands.lspPrepareRename(doc.doc, pos));
-    if (!current()) return;
-  } catch (e) {
-    if (!current()) return;
-    if (isCancelled(e)) return;
-    if (e instanceof IpcError && (e.kind === "outOfSync" || e.kind === "invalidInput")) {
-      reportLspError(view, e, true);
-      return;
-    }
-    if (await startSyntaxRename(view, doc, pos, e, current)) return;
-    // No server covers this file (a plain text file): Shift+F6 renames the file, like IDEA.
-    if (isNoServer(e) && (await executeAction("project.rename"))) return;
-    reportLspError(view, e, true);
-    return;
-  }
-  if (!range) {
-    // A normal "can't rename" is respected; over broken code the server may just have given up.
-    if ((await hasSyntaxErrors(doc.doc)) && current() && (await startSyntaxRename(view, doc, pos, undefined, current)))
-      return;
-    if (!current()) return;
-    showHint(view, "This element can't be renamed");
-    return;
-  }
-  const { from, to } = rangeToOffsets(view.state.doc, range);
-  const oldName = view.state.sliceDoc(from, to);
-  const dialog = (initial: string) =>
-    openPopup({
-      kind: "symbolRename",
-      title: tx`Rename '${oldName}'`,
-      initial,
-      themeClasses: view.themeClasses,
-      commentsOption: searchInCommentsAvailable(doc.path),
-      onSubmit: (newName) => void finishRename(view, doc, pos, oldName, newName),
-    });
-  if (from === to) {
-    dialog(oldName);
-    return;
-  }
-  // IDEA renames in place by default: occurrences in this file follow live.
-  const state = view.state;
-  const others = await linkedOccurrences(view, doc.doc, pos, { from, to }, oldName);
-  if (view.state.doc !== state.doc || !current()) return;
-  const keys = shortcutLabel("refactor.rename");
-  startInplaceRename(view, {
-    primary: { from, to },
-    others,
-    hint: keys ? tx`Press ${keys} to show dialog with more options` : "Rename in place: ↵ to finish, Esc to cancel",
-    commit: (newName) => void commitInplace(view, doc, pos, oldName, newName),
-    dialog,
-  });
-}
-
 /** `name` with `[at, at + length)` replaced. */
-export function spliceName(name: string, at: number, length: number, replacement: string): string {
+function spliceName(name: string, at: number, length: number, replacement: string): string {
   return name.slice(0, at) + replacement + name.slice(at + length);
 }
 
@@ -233,48 +133,6 @@ export async function renameNamePart(view: EditorView, part: Span, replacement: 
   }
   const oldName = view.state.sliceDoc(from, to);
   await finishRename(view, doc, pos, oldName, spliceName(oldName, part.from - from, word.length, replacement));
-}
-
-/** This file's other occurrences of the symbol (document highlights with the same text). */
-async function linkedOccurrences(
-  view: EditorView,
-  doc: number,
-  pos: Pos,
-  primary: Span,
-  name: string,
-): Promise<Span[]> {
-  let highlights;
-  try {
-    highlights = await lspRequest(() => commands.lspDocumentHighlights(doc, pos));
-  } catch {
-    return [];
-  }
-  const text = view.state.doc;
-  return linkedSpans(
-    highlights.map((h) => rangeToOffsets(text, h.range)),
-    primary,
-    (s) => text.sliceString(s.from, s.to) === name,
-  );
-}
-
-/** Occurrence spans other than `primary`, sorted, without overlaps, that `accept` keeps. */
-export function linkedSpans(spans: readonly Span[], primary: Span, accept: (s: Span) => boolean): Span[] {
-  const out: Span[] = [];
-  for (const s of [...spans].sort((a, b) => a.from - b.from)) {
-    if (s.to > primary.from && s.from < primary.to) continue;
-    if (s.from >= s.to || !accept(s)) continue;
-    const last = out[out.length - 1];
-    if (last && s.from < last.to) continue;
-    out.push(s);
-  }
-  return out;
-}
-
-async function commitInplace(view: EditorView, doc: EditorDocContext, pos: Pos, oldName: string, newName: string) {
-  if (!newName.trim() || newName === oldName) return;
-  // The server renames from the original text, which the session just restored.
-  await whenSynced(view);
-  await finishRename(view, doc, pos, oldName, newName);
 }
 
 /** The rename waiting for the server's edit: a newer one replaces it. */
@@ -344,26 +202,6 @@ async function finishRename(view: EditorView, doc: EditorDocContext, pos: Pos, o
     },
     mentions,
   );
-}
-
-async function finishContributedRename(view: EditorView, own: ContributedRename, oldName: string, newName: string) {
-  if (!newName || newName === oldName) return;
-  if (renameRequest !== null) void commands.cancelRequest(renameRequest).catch(() => {});
-  const request = nextRequestId();
-  renameRequest = request;
-  let renamed;
-  try {
-    await whenAllSynced();
-    renamed = await own.edit(newName, request);
-    if (renameRequest !== request) return;
-  } catch (e) {
-    if (renameRequest !== request || isCancelled(e)) return;
-    reportLspError(view, e, true);
-    return;
-  } finally {
-    if (renameRequest === request) renameRequest = null;
-  }
-  await presentRename(view, renamed.edit, oldName, newName, renamed.note ?? null, false, async () => false);
 }
 
 /**
@@ -455,49 +293,8 @@ async function syntaxPlan(view: EditorView, doc: EditorDocContext, pos: Pos): Pr
   }
 }
 
-/** Opens the rename popup for a syntax-based local rename. False when the fallback can't help. */
-async function startSyntaxRename(
-  view: EditorView,
-  doc: EditorDocContext,
-  pos: Pos,
-  cause: unknown,
-  current: () => boolean,
-): Promise<boolean> {
-  let result;
-  try {
-    await whenSynced(view);
-    result = await planLocalRename(doc, pos);
-  } catch (e) {
-    if (!current()) return true;
-    if (!isCancelled(e)) console.debug("[syntax] rename fallback", e);
-    return false;
-  }
-  if (!current()) return true;
-  if (result.kind === "unsupported") return false;
-  if (result.kind === "refused") {
-    const reason = isUnavailable(cause) ? unavailableText(cause) : cause instanceof Error ? cause.message : null;
-    showHint(view, reason ? `${reason}. ${result.message}` : result.message);
-    return true;
-  }
-  const { plan } = result;
-  openPopup({
-    kind: "symbolRename",
-    title: tx`Rename '${plan.symbol.name}'`,
-    initial: plan.symbol.name,
-    note: `${SYNTAX_NOTE}: local occurrences only`,
-    themeClasses: view.themeClasses,
-    onSubmit: (newName) => void commitSyntaxRename(view, doc, plan, newName),
-  });
-  return true;
-}
-
 /** Applies a local rename in place, asking first when the syntax answer is not certain. */
-export async function commitSyntaxRename(
-  view: EditorView,
-  doc: EditorDocContext,
-  plan: LocalRenamePlan,
-  newName: string,
-) {
+async function commitSyntaxRename(view: EditorView, doc: EditorDocContext, plan: LocalRenamePlan, newName: string) {
   const oldName = plan.symbol.name;
   if (!newName || newName === oldName) return;
   if (VALID_NAME.test(oldName) && !VALID_NAME.test(newName)) {

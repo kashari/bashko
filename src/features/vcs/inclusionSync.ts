@@ -17,14 +17,14 @@ export const INCLUSION_EVENT = "openidea://vcs/inclusion";
 export const INCLUSION_REQUEST = "openidea://vcs/inclusion-request";
 
 /** One file's inclusion; `null` fields are cleared (the default applies). */
-export interface InclusionEntry {
+interface InclusionEntry {
   path: string;
   check: CheckState | null;
   excluded: string[] | null;
   lines: [key: string, old: number[], current: number[]][] | null;
 }
 
-export interface InclusionMessage {
+interface InclusionMessage {
   from: string;
   entries: InclusionEntry[];
 }
@@ -65,7 +65,7 @@ export function changedEntries(prev: Inclusion, next: Inclusion): InclusionEntry
  * Every changed file's effective inclusion in this window (change list defaults applied), for a
  * diff window that starts without them.
  */
-export function effectiveEntries(): InclusionEntry[] {
+function effectiveEntries(): InclusionEntry[] {
   const { status, root } = useVcs.getState();
   const s = useCommit.getState();
   const effective = withListDefaults(status, root ?? "", useChangelists.getState().state, s.checks);
@@ -76,7 +76,7 @@ export function effectiveEntries(): InclusionEntry[] {
 let applying = false;
 
 /** Applies `entries` from the other window without sending them back. */
-export function applyEntries(entries: readonly InclusionEntry[]) {
+function applyEntries(entries: readonly InclusionEntry[]) {
   if (!entries.length) return;
   const s = useCommit.getState();
   const checks = new Map(s.checks);

@@ -38,25 +38,7 @@ let nextUserFontId = 0;
  * Whether `user_font_data` runs on a paired remote desktop (`null` on desktop, which keeps the
  * local macOS-only WKWebView workaround; `true`/`false` on phone clients based on capability).
  */
-let remoteUserFonts: boolean | null = null;
-let remoteFontSource: { id: string; enabled: boolean } | null = null;
-
-/**
- * Configures remote user-font loading for clients backed by a paired desktop (e.g. the phone
- * app). Switching `source` (desktop id) clears cached remote aliases and catalog state.
- */
-export function setRemoteUserFonts(enabled: boolean, source?: string): void {
-  remoteUserFonts = enabled;
-  if (source === undefined) return;
-  const switched = remoteFontSource && (remoteFontSource.id !== source || remoteFontSource.enabled !== enabled);
-  remoteFontSource = { id: source, enabled };
-  if (switched) {
-    userFonts.clear();
-    installedFamilies = null;
-    discoveredNerdFonts = [];
-    monoInstalled = null;
-  }
-}
+const remoteUserFonts: boolean | null = null;
 
 const canLoadUserFonts = () => (remoteUserFonts !== null ? remoteUserFonts : guessOs() === "macos");
 
@@ -190,37 +172,6 @@ const NERD_FONTS = [
   "CaskaydiaCove Nerd Font",
 ];
 
-/**
- * CJK faces, named after the icon fonts on a grid's font stack. Such a renderer measures each
- * glyph once to derive its per-cell letter spacing, and when the face drawing wide characters is
- * only implicit (the webview's own fallback) that measurement and the rendering can disagree by
- * about a pixel per character: every wide character then takes less than its two cells, and rows
- * that mix CJK with a full-width background — pi's overlay panel, a boxed CLI — drift left, by up
- * to two cells across one panel. Naming the face makes measurement and rendering use the same one,
- * whatever its own advance, and two cells stay two cells. The webview skips missing families, so
- * one list covers every platform.
- */
-export const CJK_FALLBACK_FACES = [
-  "Microsoft YaHei",
-  "PingFang SC",
-  "Noto Sans CJK SC",
-  "Noto Sans SC",
-  "Source Han Sans SC",
-];
-/**
- * Monospace faces Linux and Windows ship, named before `CJK_FALLBACK_FACES` on a grid's font
- * stack. Those CJK faces carry proportional Latin glyphs: when the chosen family and the
- * `--font-mono` stack (macOS-only past the bundled font) don't take, plain text would be drawn by
- * one of them inside cells measured for its widest glyph, every letter adrift in a wide cell.
- * None of these has CJK glyphs, so wide characters still reach the named CJK faces.
- */
-export const LATIN_MONO_FALLBACK_FACES = [
-  "DejaVu Sans Mono",
-  "Liberation Mono",
-  "Noto Sans Mono",
-  "Cascadia Mono",
-  "Consolas",
-];
 /** In running text the proportional faces give icons their own width instead of one cell's. */
 const UI_NERD_FONTS = [
   "JetBrainsMono Nerd Font Propo",
@@ -289,7 +240,7 @@ export function uiIconFaces(installed?: readonly string[]): string[] {
 }
 
 /** The `--font-mono` stack, resolved (canvas / xterm can't use `var()`). */
-export function monoStack(): string {
+function monoStack(): string {
   if (typeof document === "undefined") return MONO_STACK_FALLBACK;
   return getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || MONO_STACK_FALLBACK;
 }
@@ -322,14 +273,14 @@ function familyMissing(name: string): boolean {
 }
 
 /** Tools › Terminal › Font, shared by the terminal and the Run console. */
-export interface MonoFontChoice {
+interface MonoFontChoice {
   useEditorFont: boolean;
   fontFamily: string;
   fallbackFontFamily: string;
   fontSize: number;
 }
 
-export interface EditorFontChoice {
+interface EditorFontChoice {
   fontFamily?: string | null;
   fallbackFont?: string | null;
   fontSize?: number | null;

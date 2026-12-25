@@ -78,7 +78,7 @@ export function setMobilePage(page: MobilePage) {
 }
 
 /** Shows the editor over the current page for tab `key` (`opened`: a tab that was not open before). */
-export function pushEditor(key: string, opened: boolean) {
+function pushEditor(key: string, opened: boolean) {
   const { page, returnTo } = useMobileShell.getState();
   if (page === "editor") return;
   useMobileShell.setState({ page: "editor", returnTo: returnTo ?? page, pushed: opened ? key : null });

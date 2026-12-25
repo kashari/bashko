@@ -14,7 +14,7 @@
 import { create } from "zustand";
 import type { PopupAction } from "./branches";
 
-export interface BranchPresentation {
+interface BranchPresentation {
   /** Replaces the branch icon. */
   icon?: string;
   text: string;
@@ -22,7 +22,7 @@ export interface BranchPresentation {
   tooltip?: string;
 }
 
-export interface BranchWidgetExtension {
+interface BranchWidgetExtension {
   id: string;
   /** Lower first (presentation: the first one wins). Default 100. */
   order?: number;

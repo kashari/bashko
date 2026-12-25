@@ -4,7 +4,7 @@ import { Dialog, Input, T } from "@/ui";
 import { editorController, useEditorStatus, useGotoLine } from "../controller";
 import styles from "./EditorArea.module.css";
 
-export function parseLineCol(text: string): { line: number; col: number } | null {
+function parseLineCol(text: string): { line: number; col: number } | null {
   const m = /^\s*(\d+)\s*(?:[:,]\s*(\d+))?\s*$/.exec(text);
   if (!m) return null;
   const line = Number(m[1]);

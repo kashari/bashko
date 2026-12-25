@@ -126,7 +126,7 @@ export const VIEW_MODE_ITEMS: MenuItem[] = [
 ];
 
 /** The keymap in effect and the user's custom keymaps. */
-export function keymapState(): { keymapId: string; customs: string[] } {
+function keymapState(): { keymapId: string; customs: string[] } {
   const settings = useProject.getState().settings;
   const customs = settings?.customKeymaps;
   return {

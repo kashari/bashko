@@ -6,7 +6,6 @@ import { useProject } from "@/platform/project";
 import { getAction, registerActions } from "@/platform/actions";
 import { usePlatform } from "@/platform/platformInfo";
 import { installKeyboardDispatcher, suspendKeyboardDispatch, useKeymap } from "@/platform/keymap";
-import { setLocale } from "@/platform/i18n";
 import { MainMenu } from "./MainMenu";
 
 let available = 500;
@@ -248,55 +247,6 @@ describe("main menu mnemonics", () => {
     act(() => resize());
     expect(screen.getByRole("menubar")).toBeInTheDocument();
     expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it.skip("provides distinct mnemonics for every top-level menu", async () => {
-    const entries = [
-      ["file", "File", "F"],
-      ["edit", "Edit", "E"],
-      ["view", "View", "V"],
-      ["navigate", "Navigate", "N"],
-      ["code", "Code", "C"],
-      ["refactor", "Refactor", "R"],
-      ["build", "Build", "B"],
-      ["run", "Run", "U"],
-      ["git", "Git", "S"],
-      ["tools", "Tools", "T"],
-      ["window", "Window", "W"],
-      ["help", "Help", "H"],
-    ];
-    vi.mocked(commands.menuModel).mockResolvedValue(
-      entries.map(([id, label]) => ({
-        kind: "submenu",
-        id: id!,
-        label: label!,
-        children: [{ kind: "action", id: "test.open", label: "Open", hint: null, arg: null, checked: null }],
-      })),
-    );
-    await mount("toolbar", true);
-    for (const [, name, key] of entries) {
-      press(key!);
-      expect(screen.getByRole("menu", { name: name! })).toBeInTheDocument();
-      expect(titles().getByRole("menuitem", { name: name! })).toHaveAttribute("aria-keyshortcuts", `Alt+${key}`);
-    }
-  });
-
-  it.skip("keeps the mnemonic visible in Chinese labels and clears the Alt state on blur", async () => {
-    await setLocale("zh");
-    try {
-      await mount();
-      const file = titles().getByRole("menuitem", { name: "文件" });
-      expect(file).toHaveTextContent("文件(F)");
-      fireEvent.keyDown(document.activeElement!, { key: "Alt", altKey: true });
-      expect(screen.getByRole("menubar")).toHaveAttribute("data-mnemonics");
-      expect(file.querySelector("u")).toHaveTextContent("F");
-      fireEvent.blur(window);
-      expect(screen.getByRole("menubar")).not.toHaveAttribute("data-mnemonics");
-      press("f");
-      expect(await screen.findByRole("menu", { name: "文件" })).toBeInTheDocument();
-    } finally {
-      await act(() => setLocale("en"));
-    }
   });
 });
 
@@ -602,43 +552,5 @@ it.each(["windows", "linux"] as const)("renders toggle and widget checks in the 
   } finally {
     off();
     usePlatform.setState(platform);
-  }
-});
-
-it.skip("shows Recompile '<file>.java' when a Java file is active and disabled Recompile otherwise", async () => {
-  const off = registerActions([
-    {
-      id: "build.compileFile",
-      title: "Recompile",
-      when: "projectOpen",
-      enabled: ({ ctx }) => typeof ctx.editorPath === "string" && ctx.editorPath.endsWith(".java"),
-      run: () => {},
-    },
-  ]);
-  vi.mocked(commands.menuModel).mockResolvedValue([
-    {
-      kind: "submenu",
-      id: "build",
-      label: "Build",
-      children: [{ kind: "action", id: "build.compileFile", label: "Recompile", hint: null, arg: null, checked: null }],
-    },
-  ]);
-  setContext("projectOpen", true);
-  setContext("editorPath", "/p/src/Main.java");
-  setStyle("merged");
-  try {
-    render(<MainMenu />);
-    await titlesReady();
-    fireEvent.click(titles().getByRole("menuitem", { name: "Build" }));
-    const activeItem = await screen.findByRole("menuitem", { name: /Recompile 'Main\.java'/ });
-    expect(activeItem).not.toHaveAttribute("aria-disabled", "true");
-
-    act(() => setContext("editorPath", "/p/pom.xml"));
-    const disabledItem = await screen.findByRole("menuitem", { name: /^Recompile/ });
-    expect(disabledItem).toHaveAttribute("aria-disabled", "true");
-  } finally {
-    off();
-    clearContext("projectOpen");
-    clearContext("editorPath");
   }
 });

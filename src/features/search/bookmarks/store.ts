@@ -46,7 +46,7 @@ export interface BookmarkList {
 
 export const MNEMONICS = [..."1234567890", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
-export function isMnemonic(c: unknown): c is string {
+function isMnemonic(c: unknown): c is string {
   return typeof c === "string" && /^[0-9A-Z]$/.test(c);
 }
 
@@ -54,7 +54,7 @@ const KEY_PREFIX = "openidea.bookmarks.v1:";
 /** Lists and file / folder bookmarks; line bookmarks stay under `KEY_PREFIX` (readable by older versions). */
 const LISTS_PREFIX = "openidea.bookmarkLists.v1:";
 export const BOOKMARK_PREVIEW_KEY = "openidea.bookmarks.previewEnabled.v1";
-export const BOOKMARK_AUTOSCROLL_KEY = "openidea.bookmarks.autoscrollToSource.v1";
+const BOOKMARK_AUTOSCROLL_KEY = "openidea.bookmarks.autoscrollToSource.v1";
 export const DEFAULT_LIST_ID = "default";
 
 // --- pure helpers -----------------------------------------------------------
@@ -164,14 +164,6 @@ export function linesOf(list: readonly Bookmark[], path: string): number[] {
     .filter((b) => b.path === path)
     .map((b) => b.line)
     .sort((a, b) => a - b);
-}
-
-/** Lines of `path`'s bookmarks with their mnemonics (gutter), sorted by line. */
-export function marksOf(list: readonly Bookmark[], path: string): Array<{ line: number; mnemonic: string | null }> {
-  return list
-    .filter((b) => b.path === path)
-    .map((b) => ({ line: b.line, mnemonic: b.mnemonic ?? null }))
-    .sort((a, b) => a.line - b.line);
 }
 
 function sanitize(raw: unknown): Bookmark[] {
@@ -587,7 +579,7 @@ export function updateBookmarks(fn: (list: readonly Bookmark[]) => Bookmark[]) {
 
 // --- popups -----------------------------------------------------------------
 
-export interface MnemonicTarget {
+interface MnemonicTarget {
   path: string;
   line: number;
   /** Line text, for a bookmark created by the chooser. */
@@ -613,3 +605,11 @@ export const useBookmarkPopups = create<BookmarkPopupsState>(() => ({
   editing: null,
   naming: null,
 }));
+
+/** Lines of `path`'s bookmarks with their mnemonics (gutter), sorted by line. */
+export function marksOf(list: readonly Bookmark[], path: string): Array<{ line: number; mnemonic: string | null }> {
+  return list
+    .filter((b) => b.path === path)
+    .map((b) => ({ line: b.line, mnemonic: b.mnemonic ?? null }))
+    .sort((a, b) => a.line - b.line);
+}

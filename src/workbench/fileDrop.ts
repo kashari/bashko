@@ -32,12 +32,12 @@ export interface FileDropDeps {
 }
 
 /** Whether a drop at CSS pixel (x, y) lands on a region that handles OS drops itself. */
-export function dropOwnedAt(x: number, y: number): boolean {
+function dropOwnedAt(x: number, y: number): boolean {
   return !!document.elementFromPoint(x, y)?.closest(`[${OWNER_ATTR}]`);
 }
 
 /** Opens the dropped files (the last one focused), then the first dropped folder as a project. */
-export async function openDropped(paths: readonly string[], deps: FileDropDeps): Promise<void> {
+async function openDropped(paths: readonly string[], deps: FileDropDeps): Promise<void> {
   // Tauri hands out native paths (`E:\code\a.sql`); the editor keys documents and tabs by the
   // `/`-separated spelling the project tree, Ctrl+P and the restored session use, so the native
   // spelling would open a second model (and a second tab) for an already open file.

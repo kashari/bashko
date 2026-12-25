@@ -85,7 +85,7 @@ function containsOrFuzzy(haystack: string, needle: string): boolean {
   return false;
 }
 
-export interface SelectListboxProps<V extends string = string> {
+interface SelectListboxProps<V extends string = string> {
   id?: string;
   value: V | null;
   options: readonly SelectOption<V>[];

@@ -892,7 +892,7 @@ function addNextOccurrence(view: EditorView) {
 /** Settings › Editor › Color Scheme switches that are also toggle actions. */
 type SchemeSwitch = "semanticHighlighting" | "rainbowBrackets";
 
-export async function toggleSchemeSwitch(key: SchemeSwitch, on = !editorPrefs()[key]): Promise<void> {
+async function toggleSchemeSwitch(key: SchemeSwitch, on = !editorPrefs()[key]): Promise<void> {
   try {
     useProject.setState({ settings: await call(commands.settingsSet("global", `editor.${key}`, JSON.stringify(on))) });
   } catch (e) {

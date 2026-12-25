@@ -62,27 +62,27 @@ import {
 import { validateSqlDialectSettings } from "@/platform/sqlDialectSettings";
 
 /** Agents › IDE MCP Server › Port: its default (`ide-core::settings::DEFAULT_MCP_PORT`) and range. */
-export const DEFAULT_MCP_PORT = 26371;
-export const MCP_PORT_LIMITS = { min: 1, max: 65535 };
+const DEFAULT_MCP_PORT = 26371;
+const MCP_PORT_LIMITS = { min: 1, max: 65535 };
 /** Agents › IDE MCP Server › Background projects: the idle minutes (0 = never unload) and the project limit. */
-export const MCP_BACKGROUND_IDLE_LIMITS = { min: 0, max: 1440 };
-export const MCP_BACKGROUND_PROJECT_LIMITS = { min: 1, max: 32 };
-export const MCP_BACKGROUND_MODES = ["off", "trusted", "listed"] as const;
-export const MCP_TOOL_PROFILES = ["all", "ideOnly"] as const;
+const MCP_BACKGROUND_IDLE_LIMITS = { min: 0, max: 1440 };
+const MCP_BACKGROUND_PROJECT_LIMITS = { min: 1, max: 32 };
+const MCP_BACKGROUND_MODES = ["off", "trusted", "listed"] as const;
+const MCP_TOOL_PROFILES = ["all", "ideOnly"] as const;
 /** Agents › IDE MCP Server › Listen address: its default (`ide-core::settings::DEFAULT_MCP_ADDRESS`). */
-export const DEFAULT_MCP_ADDRESS = "127.0.0.1";
+const DEFAULT_MCP_ADDRESS = "127.0.0.1";
 
 /** A built-in theme, a plugin's (`plugin:<id>/<theme>`) or the legacy `"system"`. */
 export type ThemeId = ThemeChoiceId | "system";
 
 /** A user keymap (Keymap › Duplicate…): its own overrides on top of a bundled preset. */
-export interface CustomKeymapSettings {
+interface CustomKeymapSettings {
   name: string;
   parent: string;
   overrides: Record<string, string[]>;
 }
 
-export type JsonSchemaMappingValid = Required<JsonSchemaMapping>;
+type JsonSchemaMappingValid = Required<JsonSchemaMapping>;
 
 export function validateJsonSchemas(raw: unknown): JsonSchemaMappingValid[] {
   if (!Array.isArray(raw)) return [];
@@ -92,15 +92,6 @@ export function validateJsonSchemas(raw: unknown): JsonSchemaMappingValid[] {
       ? [{ name: o.name, schema: typeof o.schema === "string" ? o.schema : "", files: stringList(o.files) }]
       : [];
   });
-}
-
-/** A mapping pattern that takes every JSON or YAML file in the project, such as `*.json`. */
-export function matchesEveryFile(pattern: string): boolean {
-  const p = pattern
-    .trim()
-    .replaceAll("\\", "/")
-    .replace(/^(?:\.\/|\/|\*\*\/)+/, "");
-  return ["*", "**", "*.*", "*.json", "*.jsonc", "*.yaml", "*.yml"].includes(p);
 }
 
 export interface ValidSettings extends WorkflowSettings {
@@ -241,9 +232,9 @@ export interface ValidSettings extends WorkflowSettings {
 }
 
 /** One `languageServers.<name>` entry; every field optional, like in settings.toml. */
-export type LanguageServerEntry = Partial<LanguageServerSettings>;
+type LanguageServerEntry = Partial<LanguageServerSettings>;
 
-export interface SpellingValid {
+interface SpellingValid {
   ideWords: string[];
   projectWords: string[];
   customDictionaries: string[];

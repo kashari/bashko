@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { formatBinding, shortcutLabel } from "@/platform/keymap";
 import styles from "./Kbd.module.css";
 
-export interface KbdProps {
+interface KbdProps {
   /** Raw binding (`Meta+Shift+O`) — formatted for display. */
   binding?: string;
   /** Show the primary shortcut of an action. */

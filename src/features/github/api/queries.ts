@@ -197,23 +197,6 @@ query($repoOwner: String!, $repoName: String!, $number: Int!) {
 }
 `;
 
-export const findPullRequestsByHeadBranch = `
-query findPullRequestsByHeadBranch($query: String!, $pageSize: Int = 100, $cursor: String) {
-  search(first: $pageSize, after: $cursor, type: ISSUE_ADVANCED, query: $query) {
-    pageInfo {
-      ...pageInfo
-    }
-    nodes {
-      ...pullRequestBranchMatch
-    }
-  }
-
-  rateLimit {
-    ...rates
-  }
-}
-`;
-
 export const findRepository = `
 query($repoOwner: String!, $repoName: String!) {
   repository(owner: $repoOwner, name: $repoName) {
@@ -231,26 +214,6 @@ query($login: String!) {
   user(login: $login) {
     __typename
     ...user
-  }
-
-  rateLimit {
-    ...rates
-  }
-}
-`;
-
-export const getProtectionRules = `
-query($repoOwner: String!, $repoName: String!, $pageSize: Int = 100, $cursor: String) {
-  repository(owner: $repoOwner, name: $repoName) {
-    branchProtectionRules(first: $pageSize, after: $cursor) {
-      pageInfo {
-        ...pageInfo
-      }
-      nodes {
-        ...nodeInfo
-        pattern
-      }
-    }
   }
 
   rateLimit {
@@ -280,24 +243,6 @@ query($repoOwner: String!, $repoName: String!, $oid: GitObjectID!, $pageSize: In
       ... on Commit {
         statusCheckRollup {
           ...commitStatusRollup
-        }
-      }
-    }
-  }
-
-  rateLimit {
-    ...rates
-  }
-}
-`;
-
-export const getRepositoryCommitStatusShort = `
-query($repoOwner: String!, $repoName: String!, $oid: GitObjectID!) {
-  repository(owner: $repoOwner, name: $repoName) {
-    object(oid: $oid) {
-      ... on Commit {
-        statusCheckRollup {
-          ...commitStatusRollupShort
         }
       }
     }

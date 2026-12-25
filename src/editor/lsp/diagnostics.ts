@@ -4,8 +4,8 @@
  * path through `@codemirror/lint` (wavy underlines, no gutter, no lint
  * tooltip — `hover.ts` renders diagnostics together with documentation).
  */
-import type { EditorState, Text } from "@codemirror/state";
-import { ChangeSet, EditorSelection, StateEffect, StateField } from "@codemirror/state";
+import type { Text } from "@codemirror/state";
+import { ChangeSet, StateEffect, StateField } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { forEachDiagnostic, linter, setDiagnostics, type Diagnostic as LintDiagnostic } from "@codemirror/lint";
 import type { Diagnostic, Severity } from "@/bindings";
@@ -20,7 +20,6 @@ import { lspDoc } from "./lsp";
 import { javaUnresolvedTypeClass } from "./unresolvedTypes";
 import { highlightingLevelOf, setHighlightingLevel } from "@/editor/core/cm/localAppearance";
 import { showHint } from "./hint";
-import { editorPrefs } from "@/platform/editorSettings";
 import {
   applyProfile,
   diagnosticInspection,
@@ -31,7 +30,7 @@ import {
   type InspectionRef,
 } from "@/platform/inspections";
 
-export interface DiagnosticPublication {
+interface DiagnosticPublication {
   source: string;
   items: Diagnostic[];
 }
@@ -213,7 +212,7 @@ export interface ProblemMark extends ScrollbarMark {
 }
 
 /** Unused code reported below a warning: only greyed out, not counted or marked (IDEA's Unused symbol). */
-export const isQuietUnused = (d: LintDiagnostic) =>
+const isQuietUnused = (d: LintDiagnostic) =>
   (d.severity === "hint" || d.severity === "info") && !!d.markClass?.includes("cm-lsp-unnecessary");
 
 /** Overview-lane (scrollbar) marks for diagnostics, errors on top. */
@@ -250,11 +249,6 @@ const marksField = StateField.define<readonly ProblemMark[]>({
 });
 
 const NO_MARKS: readonly ProblemMark[] = [];
-
-/** The problems the marker bar shows for `state`'s document, in document order; positions follow edits. */
-export function markerBarProblems(state: EditorState): readonly ProblemMark[] {
-  return state.field(marksField, false) ?? NO_MARKS;
-}
 
 const diagnosticsSync = ViewPlugin.fromClass(
   class {
@@ -480,39 +474,6 @@ export function diagnosticsAt(view: EditorView, pos: number): PlacedDiagnostic[]
     if (from <= pos && pos <= to) out.push({ from, to, diagnostic: d });
   });
   return out.sort((a, b) => SEVERITY_RANK[a.diagnostic.severity] - SEVERITY_RANK[b.diagnostic.severity]);
-}
-
-/**
- * F2 / ⇧F2: the next highlighted problem after (before) the caret, wrapping.
- * Like IDEA, errors take priority: warnings are visited only when the file has
- * no errors. Hints are skipped unless nothing else exists.
- */
-export function gotoDiagnostic(view: EditorView, dir: 1 | -1): boolean {
-  const all: PlacedDiagnostic[] = [];
-  forEachDiagnostic(view.state, (d, from, to) => all.push({ from, to, diagnostic: d }));
-  if (!all.length) {
-    showHint(view, "No problems in this file");
-    return false;
-  }
-  const best = Math.min(...all.map((p) => Math.min(SEVERITY_RANK[p.diagnostic.severity], 2)));
-  // "Next error action goes to high priority problems only" (Code Editing).
-  const highOnly = editorPrefs().codeEditing.nextErrorErrorsOnly;
-  const list = all
-    .filter((p) => (highOnly ? Math.min(SEVERITY_RANK[p.diagnostic.severity], 2) === best : true))
-    .sort((a, b) => a.from - b.from);
-  const head = view.state.selection.main.head;
-  const target =
-    dir === 1
-      ? (list.find((p) => p.from > head) ?? list[0]!)
-      : ([...list].reverse().find((p) => p.from < head && !(p.from <= head && head <= p.to)) ?? list[list.length - 1]!);
-  view.dispatch({ selection: EditorSelection.cursor(target.from), scrollIntoView: true, userEvent: "select.navigate" });
-  showHint(view, target.diagnostic.message, {
-    pos: target.from,
-    tone:
-      target.diagnostic.severity === "error" ? "error" : target.diagnostic.severity === "warning" ? "warning" : "info",
-    timeout: 6000,
-  });
-  return true;
 }
 
 /** ⌘F1 Show Error Description: the problems at the caret, worst first. */

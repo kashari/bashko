@@ -3,7 +3,7 @@ import { call, commands } from "@/platform/ipc";
 import { loadSettings, useProject } from "@/platform/project";
 import { stage, type Scope } from "./model/staging";
 
-export const NATIVE_TO_ASCII_ACTION = "editor.encodings.toggleNativeToAscii";
+const NATIVE_TO_ASCII_ACTION = "editor.encodings.toggleNativeToAscii";
 const KEY = "editor.encodings.nativeToAscii";
 
 export function nativeToAsciiAction(): Action {

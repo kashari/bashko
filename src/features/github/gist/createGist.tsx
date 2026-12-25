@@ -29,7 +29,7 @@ async function fileText(path: string): Promise<string | null> {
 }
 
 /** The menu's paths (`arg`), else the active editor's selection or whole document. */
-export async function gistFiles(arg: unknown): Promise<GistFile[]> {
+async function gistFiles(arg: unknown): Promise<GistFile[]> {
   const paths = typeof arg === "string" ? [arg] : Array.isArray(arg) ? arg.filter((p) => typeof p === "string") : [];
   if (!paths.length) {
     const ed = activeEditor();

@@ -368,7 +368,6 @@ describe("project view context menu", () => {
       "Paste",
       "Jump to Source",
       "-",
-      "Find Usages",
       "Find in Files…",
       "Replace in Files…",
       "-",
@@ -394,7 +393,7 @@ describe("project view context menu", () => {
       "File Color",
     ]);
     expect(sub(items, "Mark File as")).toEqual(["Excluded"]);
-    expect(sub(items, "Refactor")).toEqual(["Rename…", "Move File…", "Copy File…", "-", "Safe Delete…"]);
+    expect(sub(items, "Refactor")).toEqual(["Rename…", "Move File…", "Copy File…"]);
     expect(sub(items, "File Color")).toEqual([
       "Blue",
       "Green",
@@ -499,8 +498,7 @@ describe("project view context menu", () => {
     expect(l.slice(l.indexOf("Rename…"), l.indexOf("Rename…") + 4)).toEqual(["Rename…", "Refactor", "Delete…", "-"]);
     expect(l.slice(-4)).toEqual(["Compare With…", "-", "Mark Directory as", "File Color"]);
     expect(sub(contextMenuItems([node(`${ROOT}/src`, true)]), "Refactor")).toContain("Move Directory…");
-    for (const fileOnly of ["Find Usages", "Optimize Imports", "Run 'a'", "Open in Right Split"])
-      expect(l).not.toContain(fileOnly);
+    for (const fileOnly of ["Optimize Imports", "Run 'a'", "Open in Right Split"]) expect(l).not.toContain(fileOnly);
   });
 
   it("offers only common marks for the selected directories", () => {
@@ -641,7 +639,6 @@ describe("project view context menu", () => {
   it("drops project-only groups for scratch files", () => {
     const l = labels(contextMenuItems([node(`${SCRATCHES}/s.py`)]));
     expect(l).not.toContain("Git");
-    expect(l).not.toContain("Find Usages");
     expect(l).toContain("Refactor");
     expect(l).toContain("Reload from Disk");
   });
@@ -703,7 +700,7 @@ it("offers workspace removal for every member root", () => {
   );
 });
 
-it("offers Git and Find Usages in workspace members outside the workspace folder", () => {
+it("offers Git in workspace members outside the workspace folder", () => {
   useProject.setState({
     project: {
       root: "/work/workspaces/demo",
@@ -719,7 +716,6 @@ it("offers Git and Find Usages in workspace members outside the workspace folder
     for (const target of [node("/work/repos/a", true, true), node("/work/repos/a/src", true)])
       expect(sub(contextMenuItems([target]), "Git")).toContain("Commit…");
     expect(sub(contextMenuItems([node("/work/repos/a/x.py")]), "Git")).toContain("Annotate with Git Blame");
-    expect(labels(contextMenuItems([node("/work/repos/a/x.py")]))).toContain("Find Usages");
     // Project structure is the workspace folder's: its roots can't name a folder outside it.
     expect(labels(contextMenuItems([node("/work/repos/a/src", true)]))).not.toContain("Mark Directory as");
     // Scratches stay outside.
@@ -777,7 +773,6 @@ describe("modules outside the project folder", () => {
     importAs[kind]();
     for (const target of [node(MODULE, true, true), node(`${MODULE}/src`, true), node(`${MODULE}/a.txt`)])
       expect(sub(contextMenuItems([target]), "Subversion")).toContain(target.dir ? "Commit…" : "Commit File…");
-    expect(labels(contextMenuItems([node(`${MODULE}/a.txt`)]))).toContain("Find Usages");
     // The project's own files keep their system.
     expect(sub(contextMenuItems([node(`${ROOT}/a.txt`)]), "Git")).toContain("Commit File…");
 

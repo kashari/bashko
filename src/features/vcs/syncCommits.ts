@@ -33,7 +33,7 @@ export interface SyncSection {
   range: string;
 }
 
-export interface SyncRow {
+interface SyncRow {
   id: string;
   hash: string;
   subject: string;

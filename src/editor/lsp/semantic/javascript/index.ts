@@ -138,7 +138,7 @@ function moduleBindingsOf(tree: Tree, doc: Text): Set<string> | null {
  * (`constructor(private readonly service: S)`): with an access modifier or `readonly` it also
  * declares an instance field.
  */
-export function isParameterProperty(tree: Tree, from: number): boolean {
+function isParameterProperty(tree: Tree, from: number): boolean {
   let node: SyntaxNode | null = tree.resolveInner(from, 1);
   while (node && node.name !== "VariableDefinition" && node.name !== "ParamList") node = node.parent;
   if (node?.name !== "VariableDefinition" || node.parent?.name !== "ParamList") return false;

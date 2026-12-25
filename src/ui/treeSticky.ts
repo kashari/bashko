@@ -56,7 +56,7 @@ export interface StickyGeometry {
 /**
  * One pinned row.
  */
-export interface StickyRow {
+interface StickyRow {
   /**
    * Index of the real row in the rendered list.
    */
@@ -84,7 +84,7 @@ export interface StickyState {
 /**
  * The stack never takes more than this share of the viewport height.
  */
-export const STICKY_MAX_VIEWPORT_SHARE = 0.4;
+const STICKY_MAX_VIEWPORT_SHARE = 0.4;
 
 /**
  * Shared empty state, so callers can compare by identity.

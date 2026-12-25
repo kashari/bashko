@@ -11,7 +11,7 @@ export interface TrailerQuery {
   query: string;
 }
 
-export interface TrailerAuthorSuggestion {
+interface TrailerAuthorSuggestion {
   author: string;
   match: number[];
 }

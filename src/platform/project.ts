@@ -105,11 +105,6 @@ export function startupLaunchedProject(): boolean {
   return startupLaunchProject;
 }
 
-/** Tests only. */
-export function _resetStartupLaunchForTests() {
-  startupLaunchProject = false;
-}
-
 /** Settles once the startup launch has opened its project (if any), so a restore doesn't race it. */
 export function startupLaunchHandled(): Promise<void> {
   return (startupLaunch ?? Promise.resolve()).catch(() => {});
@@ -218,4 +213,9 @@ export function projectFolder(project: ProjectInfo | null, path: string): { root
     .filter((r) => path === r || path.startsWith(r + "/"))
     .sort((a, b) => b.length - a.length)[0];
   return root ? { root, name: basename(root) } : null;
+}
+
+/** Tests only. */
+export function _resetStartupLaunchForTests() {
+  startupLaunchProject = false;
 }

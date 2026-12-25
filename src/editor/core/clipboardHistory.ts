@@ -34,10 +34,6 @@ export function isLinewiseClipboardText(text: string): boolean {
   return entries[0]?.linewise === true && entries[0].text === text;
 }
 
-export function clearClipboardHistory() {
-  entries = [];
-}
-
 export function removeClipboardEntries(texts: readonly string[]) {
   const removed = new Set(texts);
   entries = entries.filter((e) => !removed.has(e.text));
@@ -227,4 +223,8 @@ export function installClipboardTracking(): () => void {
     document.removeEventListener("copy", onCopy);
     document.removeEventListener("cut", onCopy);
   };
+}
+
+export function clearClipboardHistory() {
+  entries = [];
 }

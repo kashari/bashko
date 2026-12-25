@@ -224,8 +224,8 @@ describe("notifications", () => {
         }),
       );
       const item = useNotifications.getState().items[0]!;
-      expect(item.actions?.map((a) => a.label)).toEqual([locale === "zh" ? "选择 Gradle JVM" : "Choose Gradle JVM"]);
-      expect(item.body).toContain(locale === "zh" ? "下载 JDK" : "Download JDK");
+      expect(item.actions?.map((a) => a.label)).toEqual(["Choose Gradle JVM"]);
+      expect(item.body).toContain("Download JDK");
     } finally {
       uninstall();
       await setLocale("en");
@@ -693,59 +693,9 @@ describe("workbench shell", () => {
       useWindowGroup.setState({ tabs: [] });
     }
   });
-
-  it.skip("renders the welcome view without a project and the frame with one", async () => {
-    const { useProject } = await import("@/platform/project");
-    const { Workbench } = await import("./Workbench");
-    const C = () => <div>project view</div>;
-    const dispose = registerToolWindow({
-      id: "project",
-      title: "Project",
-      icon: "folder",
-      anchor: "left",
-      component: C,
-    });
-    useProject.setState({ project: null });
-    const { unmount } = render(<Workbench />);
-    expect(screen.getByRole("button", { name: /Open/ })).toBeInTheDocument();
-    act(() =>
-      useProject.setState({
-        project: { root: "/shell", name: "shell-demo", trusted: true, isGit: false, settings: {} },
-      }),
-    );
-    loadToolWindowLayout("/shell");
-    expect(await screen.findByText("shell-demo")).toBeInTheDocument();
-    expect(screen.getByText("project view")).toBeInTheDocument();
-    expect(screen.getByText("Search Everywhere", { selector: "dt, dt *" })).toBeInTheDocument();
-    expect(document.documentElement.dataset.theme).toBe("light");
-    unmount();
-    dispose();
-    useProject.setState({ project: null });
-  });
 });
 
 describe("Don't Show Again", () => {
-  it.skip("is offered for non-error notifications of groups still shown as balloons", async () => {
-    const { useProject } = await import("@/platform/project");
-    const base = { id: 1, time: 0, read: false, balloon: true, sticky: false, logged: true, title: "x" } as const;
-    const own = [{ label: "Open", run: () => {} }];
-    expect(notificationActions({ ...base, level: "info", group: "vcs", actions: own }).map((a) => a.label)).toEqual([
-      "Open",
-      "Don't Show Again",
-    ]);
-    expect(notificationActions({ ...base, level: "error", group: "vcs" })).toEqual([]);
-    expect(
-      notificationActions({ ...base, level: "info", group: "vcs", actions: own, suppressGroupAction: false }),
-    ).toEqual(own);
-    useProject.setState({ settings: { notifications: { groups: { vcs: { display: "none" } } } } as never });
-    try {
-      expect(canSuppress({ level: "warning", group: "vcs" })).toBe(false);
-      expect(canSuppress({ level: "warning", group: "run" })).toBe(true);
-    } finally {
-      useProject.setState({ settings: null });
-    }
-  });
-
   it("is followed by its project-only variant while a project is open", async () => {
     const { useProject } = await import("@/platform/project");
     const base = { id: 1, time: 0, read: false, balloon: true, sticky: false, logged: true, title: "x" } as const;

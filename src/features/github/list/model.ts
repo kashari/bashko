@@ -21,9 +21,9 @@ import {
 // ---------------------------------------------------------------------------
 // Quick Filters
 
-export type QuickFilterId = "OPEN" | "YOURS" | "ASSIGNED" | "REVIEW_REQUESTS";
+type QuickFilterId = "OPEN" | "YOURS" | "ASSIGNED" | "REVIEW_REQUESTS";
 
-export interface QuickFilter {
+interface QuickFilter {
   id: QuickFilterId;
   title: string;
   filter: PrSearchValue;
@@ -114,7 +114,7 @@ export function withQuery(v: PrSearchValue, text: string): PrSearchValue {
 // History saving
 
 /** IntelliJ waits this long before keeping a search whose text did not change (chip-only changes). */
-export const CHIP_ONLY_SAVE_DELAY_MS = 10_000;
+const CHIP_ONLY_SAVE_DELAY_MS = 10_000;
 
 export interface SearchHistoryRecorder<V = PrSearchValue> {
   /** The search changed to `v` (the first call is the initial value). */
@@ -185,7 +185,7 @@ export function infoLine(number: number, date: string, author: string | null | u
   return author ? tx`${id} · created ${date}, by ${author}` : tx`${id} · created ${date}`;
 }
 
-export interface ReviewerPresentation {
+interface ReviewerPresentation {
   key: string;
   /** Avatar tooltip / list text: the full name, else the login (team: name, else slug). */
   name: string;

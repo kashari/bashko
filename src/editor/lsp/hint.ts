@@ -131,7 +131,7 @@ export function showPendingHint(view: EditorView, content: string): () => void {
   };
 }
 
-export function hideHint(view: EditorView): boolean {
+function hideHint(view: EditorView): boolean {
   if (!view.state.field(hintField, false)) return false;
   view.dispatch({ effects: setHint.of(null) });
   return true;

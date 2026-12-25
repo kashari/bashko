@@ -16,7 +16,7 @@ import { tx } from "@/platform/i18n";
 import { shortcutLabel } from "@/platform/keymap";
 import { showContextMenu, type MenuItem } from "@/ui";
 
-export const QUICK_LIST_ACTION_PREFIX = "quickList.";
+const QUICK_LIST_ACTION_PREFIX = "quickList.";
 export const QUICK_LIST_SEPARATOR = "-";
 export const QUICK_LIST_CATEGORY = "Quick Lists";
 
@@ -41,19 +41,7 @@ function fallbackId(name: string, index: number): string {
   return slug || `list-${index + 1}`;
 }
 
-/** Unique id for a newly created quick list (renaming keeps the id so Keymap bindings survive). */
-export function newQuickListId(existing: readonly QuickListValid[]): string {
-  const used = new Set(existing.map((l) => l.id));
-  const random =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID().slice(0, 8) : null;
-  if (random && !used.has(random)) return random;
-  for (let n = 1; ; n++) {
-    const candidate = `list-${n}`;
-    if (!used.has(candidate)) return candidate;
-  }
-}
-
-export function quickListDisplayName(list: Pick<QuickListValid, "name">): string {
+function quickListDisplayName(list: Pick<QuickListValid, "name">): string {
   return list.name.trim() || tx("Untitled Quick List");
 }
 

@@ -116,7 +116,7 @@ export function markDone(marks: ReplaceMarks, usages: readonly Usage[]): Replace
   return { ...marks, done };
 }
 
-export type GroupState = "pending" | "excluded" | "done" | "partial";
+type GroupState = "pending" | "excluded" | "done" | "partial";
 
 export function groupState(group: UsageGroup, marks: ReplaceMarks): GroupState {
   const keys = group.starts.map((s) => usageKey({ path: group.path, ...s }));
@@ -160,7 +160,7 @@ export interface ReplaceDeps {
   nextRequestId(): RequestId;
 }
 
-export function ipcReplaceDeps(): ReplaceDeps {
+function ipcReplaceDeps(): ReplaceDeps {
   return {
     synced: async (paths) => {
       if (!paths) return whenAllSynced();

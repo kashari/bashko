@@ -33,7 +33,7 @@ export type ToolbarSide = "left" | "center" | "right";
 export const TOOLBAR_SIDES: readonly ToolbarSide[] = ["left", "center", "right"];
 
 /** The entries shown, per group. */
-export type ShownToolbar = Omit<ToolbarLayout, "hidden">;
+type ShownToolbar = Omit<ToolbarLayout, "hidden">;
 
 export const isActionEntry = (id: string) => id.startsWith(ACTION_PREFIX);
 export const entryAction = (id: string) => id.slice(ACTION_PREFIX.length);

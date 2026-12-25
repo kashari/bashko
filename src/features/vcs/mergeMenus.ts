@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { showContextMenu, type MenuItem } from "@/ui";
 import type { MergeSide } from "./mergeModel";
 
-export type MenuPosition = { clientX: number; clientY: number };
+type MenuPosition = { clientX: number; clientY: number };
 
 function selectUnderPointer(view: EditorView, e: React.MouseEvent) {
   const at = view.posAtCoords({ x: e.clientX, y: e.clientY });

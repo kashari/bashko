@@ -20,7 +20,7 @@ const JVM_DIR = /(^|\/)(java|kotlin|scala|groovy)$/;
 
 const isAbsolute = (path: string) => path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
 
-export interface ProjectScope {
+interface ProjectScope {
   ownerRoot: string | null;
   ownerRoots: readonly RootFolder[];
   ownerDetected: readonly RootFolder[];
@@ -143,7 +143,7 @@ export function directoryFolderKind(
   return basename(path) === ".github" ? "github" : "plain";
 }
 
-export interface DirectoryIconOptions {
+interface DirectoryIconOptions {
   path: string;
   root: string | null;
   roots: readonly RootFolder[];

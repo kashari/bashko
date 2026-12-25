@@ -28,9 +28,7 @@ import {
 } from "@/platform/ipc";
 import { t, tx } from "@/platform/i18n";
 import { getContext } from "@/platform/context";
-import { usePairedHost } from "@/platform/hostCommands";
 import { isMacHost, suspendKeyboardDispatch } from "@/platform/keymap";
-import { useActiveWorkspace } from "@/platform/phoneWorkspace";
 import { closeProject, provideLeaveProjectGuard, useProject } from "@/platform/project";
 import {
   cancelRemoteConnect,
@@ -41,16 +39,12 @@ import {
 } from "@/platform/remote";
 import { workflowSettings } from "@/platform/workflowSettings";
 import {
-  maybeAgentsService,
   maybeEditorService,
   notifications,
-  runningAgentTasks as liveAgentTasks,
   runningProcesses as liveProcesses,
-  setAgentAutoResumeOnce,
   stopRunningProcesses,
   type EditorCloseSession,
   type EditorService,
-  type RunningAgentTask,
 } from "@/workbench/contributions";
 import { beginTermination, endTermination } from "./termination";
 import { RemoteCloseMessage } from "./RemoteCloseMessage";
@@ -80,13 +74,9 @@ function dirtyDocumentIds(keepUntitled = false) {
   return ids;
 }
 
-export function dirtyCount(): number {
-  return dirtyDocumentIds().size;
-}
-
 /**
  * Side-effect-free: whether this window holds unsaved text or custom documents (notebooks
- * included), unsent inline review comments, an unsaved Automation prompt or unsent Agent images.
+ * included) or unsent inline review comments.
  * Hibernation leaves such a tab awake.
  */
 export function hasUnsavedChanges(): boolean {
@@ -94,17 +84,11 @@ export function hasUnsavedChanges(): boolean {
   if ((maybeEditorService()?.dirtyCustomDocumentCount?.() ?? 0) > 0) return true;
   if (hasReviewDrafts()) return true;
   const ctx = getContext();
-  return (
-    ctx.unsavedAutomationPrompt === true || ctx.unsavedGitHubReviewComment === true || ctx.unsentAgentImages === true
-  );
+  return ctx.unsavedGitHubReviewComment === true;
 }
 
 export function confirmExitEnabled(settings: Settings | null | undefined): boolean {
   return settings?.general?.confirmExit === true;
-}
-
-export function confirmTerminateAgentsEnabled(settings: Settings | null | undefined): boolean {
-  return settings?.agents?.confirmTerminateOnClose !== false;
 }
 
 /** Last window closes instead of showing Welcome. Only an explicit choice does. */
@@ -113,13 +97,13 @@ export function closeWithoutWelcomeEnabled(settings: Settings | null | undefined
 }
 
 /** The backend choice a remote window's close applies without asking, when the user chose to remember one. */
-export function remoteCloseChoice(settings: Settings | null | undefined): "keep" | "stop" | null {
+function remoteCloseChoice(settings: Settings | null | undefined): "keep" | "stop" | null {
   const v = settings?.general?.closeRemoteWindow;
   return v === "keep" || v === "stop" ? v : null;
 }
 
 /** The confirmation guards an open project; a window without one (Welcome) exits without asking. */
-export function hasSession(state: { project: ProjectInfo | null; lightEdit: boolean }): boolean {
+function hasSession(state: { project: ProjectInfo | null; lightEdit: boolean }): boolean {
   return !!(state.project || state.lightEdit);
 }
 
@@ -150,9 +134,6 @@ export interface CloseInput {
   confirmTerminate: boolean;
   /** Running Run/Debug process names this close would terminate. */
   processes: readonly string[];
-  confirmTerminateAgents?: boolean;
-  /** Active AI agent tasks this close would pause. */
-  agentTasks?: readonly RunningAgentTask[];
   /** The paired phone already confirmed saving and closing this project. */
   saveConfirmed?: boolean;
   /** Switching projects in place carries untitled buffers into the next project. */
@@ -173,23 +154,17 @@ export interface CloseDeps {
   saveAll: EditorService["saveAll"];
   disableConfirmExit: () => Promise<void>;
   disableConfirmTerminate: () => Promise<void>;
-  disableConfirmTerminateAgents?: () => Promise<void>;
   /** Saves the Stop / Keep Backend choice of a remote window's close when Don't ask again is checked. */
   rememberRemoteClose?: (choice: "keep" | "stop") => Promise<void>;
   /** Running Run/Debug process names in this window. */
   runningProcesses: () => Promise<readonly string[]>;
-  /** Active AI agent tasks in this window. */
-  runningAgentTasks?: () => Promise<readonly RunningAgentTask[]>;
   /** Whether another window (a desktop window, a paired phone) shows this project too: leaving it stops nothing. */
   projectShared?: () => Promise<boolean>;
-  /** Arms or clears one-shot auto-resume on `ids` for the next reopen. */
-  armAutoResumeAgents?: (ids: string[], enabled: boolean) => Promise<void>;
   /** Stops them, gracefully first and SIGKILL when asked, as IDEA's close does. */
   terminate?: (kill: boolean) => Promise<void>;
   /** Resolves once no process of this window is left. */
   waitForProcesses?: () => Promise<void>;
   onSaveFailed: (e: unknown) => void;
-  confirmDiscardAutomationPrompt?: () => Promise<boolean>;
   confirmReviewDrafts?: () => Promise<boolean>;
   /** Stops custom document edits/execution before reading their final dirty state. */
   prepareClose?: () => Promise<EditorCloseSession | undefined>;
@@ -240,37 +215,9 @@ async function confirmClose(input: CloseInput, deps: CloseDeps): Promise<boolean
     // Terminated after the save question below, so cancelling that keeps the processes alive.
     terminateNames = names;
   }
-  const activeAgents = input.agentTasks ?? [];
-  let armedAgentIds: string[] = [];
-  if (input.confirmTerminateAgents && activeAgents.length > 0) {
-    const names = activeAgents.map((t) => t.title);
-    const r = await deps.ask({
-      title:
-        activeAgents.length === 1
-          ? t("app.terminateAgents.titleOne", { name: names[0]! })
-          : t("app.terminateAgents.titleMany", { count: activeAgents.length }),
-      body:
-        activeAgents.length === 1
-          ? t("app.terminateAgents.bodyOne", { name: names[0]! })
-          : t("app.terminateAgents.bodyMany", { count: activeAgents.length, names: names.join(", ") }),
-      buttons: [
-        { id: "resumeOnReopen", label: t("app.terminateAgents.resumeOnReopen") },
-        { id: "pause", label: t("app.terminateAgents.pause"), primary: true },
-      ],
-      checkbox: t("app.terminateAgents.dontAsk"),
-      icon: "warning",
-    });
-    if (r.button !== "pause" && r.button !== "resumeOnReopen") return false;
-    if (r.checked) await deps.disableConfirmTerminateAgents?.().catch(() => {});
-    if (r.button === "resumeOnReopen") {
-      armedAgentIds = activeAgents.map((t) => t.id);
-      await deps.armAutoResumeAgents?.(armedAgentIds, true).catch(() => {});
-    }
-  }
   let session: EditorCloseSession | undefined;
   let authorized = false;
   try {
-    if ((await deps.confirmDiscardAutomationPrompt?.()) === false) return false;
     if ((await deps.confirmReviewDrafts?.()) === false) return false;
     session = await deps.prepareClose?.();
     const dirty = input.dirty + (session?.dirty ?? 0);
@@ -310,7 +257,6 @@ async function confirmClose(input: CloseInput, deps: CloseDeps): Promise<boolean
   } finally {
     if (!authorized) {
       session?.cancel();
-      if (armedAgentIds.length > 0) void deps.armAutoResumeAgents?.(armedAgentIds, false).catch(() => {});
     }
   }
 }
@@ -321,7 +267,6 @@ const defaultDeps: CloseDeps = {
   saveAll: async (opts) => {
     await maybeEditorService()?.saveAll(opts);
   },
-  confirmDiscardAutomationPrompt: async () => maybeAgentsService()?.confirmDiscardAutomationPrompt?.() ?? true,
   confirmReviewDrafts: async () => !hasReviewDrafts() || confirmDiscardComments(),
   prepareClose: async () => maybeEditorService()?.prepareClose?.(),
   disableConfirmExit: async () => {
@@ -332,18 +277,12 @@ const defaultDeps: CloseDeps = {
     const r = await commands.settingsSet("global", "run.confirmTerminate", "false");
     if (r.status === "ok") useProject.setState({ settings: r.data });
   },
-  disableConfirmTerminateAgents: async () => {
-    const r = await commands.settingsSet("global", "agents.confirmTerminateOnClose", "false");
-    if (r.status === "ok") useProject.setState({ settings: r.data });
-  },
   rememberRemoteClose: async (choice) => {
     const r = await commands.settingsSet("global", "general.closeRemoteWindow", JSON.stringify(choice));
     if (r.status === "ok") useProject.setState({ settings: r.data });
   },
   runningProcesses: async () => (await liveProcesses()).map((p) => p.name),
-  runningAgentTasks: () => liveAgentTasks(),
   projectShared: () => commands.projectShared(),
-  armAutoResumeAgents: (ids, enabled) => setAgentAutoResumeOnce(ids, enabled),
   terminate: (kill) => stopRunningProcesses(kill),
   waitForProcesses: async () => {
     // oxlint-disable-next-line no-await-in-loop -- polling must finish one interval before checking processes again
@@ -396,10 +335,6 @@ async function answerOr<T, F>(answer: Promise<T>, fallback: F): Promise<T | F> {
 /** On failure ask about both running processes and drafts that might stay behind. */
 async function isShared(deps: CloseDeps): Promise<boolean | null> {
   return deps.projectShared ? answerOr(deps.projectShared(), null) : false;
-}
-
-async function agentTasksForClose(deps: CloseDeps): Promise<readonly RunningAgentTask[]> {
-  return deps.runningAgentTasks ? answerOr(deps.runningAgentTasks(), []) : [];
 }
 
 let closing = false;
@@ -537,8 +472,6 @@ async function onCloseRequested(deps: CloseDeps): Promise<boolean | "quit"> {
     const shared = !stop && (await isShared(deps)) === true;
     const stopsProject = quitting || !shared;
     const confirmTerminate = !remote.session && stopsProject && workflowSettings().run.confirmTerminate;
-    const confirmTerminateAgents =
-      (!remote.session || stop) && stopsProject && confirmTerminateAgentsEnabled(s.settings);
     const ok = await decideClose(
       {
         quitting,
@@ -546,8 +479,6 @@ async function onCloseRequested(deps: CloseDeps): Promise<boolean | "quit"> {
         confirmExit: !welcome && hasSession(s) && confirmExitEnabled(s.settings),
         confirmTerminate,
         processes: confirmTerminate ? await processNames(deps) : [],
-        confirmTerminateAgents,
-        agentTasks: confirmTerminateAgents ? await agentTasksForClose(deps) : [],
         ownDocumentsOnly: shared,
         dirty: (shared ? ownDirtyDocumentIds() : dirtyDocumentIds()).size,
         project: s.project?.displayName || s.project?.name || null,
@@ -642,21 +573,13 @@ export async function confirmLeave(
   saveConfirmed = false,
 ): Promise<boolean> {
   if (!(await closeDocumentWindows())) return false;
-  // The phone opens with keepOpen on desktops with an explicit Close Project action.
-  const retained =
-    usePairedHost.getState()?.commands.includes("mobile_close_project") ||
-    useActiveWorkspace.getState().current !== null;
-  const local = !saveConfirmed && !isRemoteWindow() && !retained;
+  const local = !saveConfirmed && !isRemoteWindow();
   const processes = local && workflowSettings().run.confirmTerminate ? await processNames(deps) : [];
-  const agentTasks =
-    local && confirmTerminateAgentsEnabled(useProject.getState().settings) ? await agentTasksForClose(deps) : [];
   // Sharing affects draft transfer, whether leaving stops running work, which dirty documents are
   // this window's to settle, and whether Don't Save must release this window's dirty buffers from
   // the surviving project registry.
   const shared =
-    local &&
-    (keepUntitled || processes.length > 0 || agentTasks.length > 0 || dirtyDocumentIds().size > 0) &&
-    (await isShared(deps));
+    local && (keepUntitled || processes.length > 0 || dirtyDocumentIds().size > 0) && (await isShared(deps));
   // Only the last local viewer can transfer drafts into another desktop project.
   const keep = keepUntitled && local && shared === false;
   return decideClose(
@@ -666,8 +589,6 @@ export async function confirmLeave(
       confirmExit: false,
       confirmTerminate: !shared && processes.length > 0,
       processes,
-      confirmTerminateAgents: !shared && agentTasks.length > 0,
-      agentTasks,
       saveConfirmed,
       keepUntitled: keep,
       ownDocumentsOnly: shared === true,
@@ -708,7 +629,6 @@ async function confirmQuit(deps: CloseDeps): Promise<boolean> {
       {
         ...raisingBeforeAsk(deps),
         prepareClose: undefined,
-        confirmDiscardAutomationPrompt: undefined,
         confirmReviewDrafts: undefined,
       },
     );
@@ -768,4 +688,8 @@ export function installCloseGuard(deps: CloseDeps = defaultDeps): () => void {
     unlisten?.();
     unsubs.forEach((u) => u());
   };
+}
+
+export function dirtyCount(): number {
+  return dirtyDocumentIds().size;
 }

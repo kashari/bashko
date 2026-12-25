@@ -2,7 +2,7 @@ import { BlockType, Direction, EditorView, RectangleMarker, layer, type BlockInf
 import type { Extension, SelectionRange } from "@codemirror/state";
 
 /** Rounds a CSS length to the nearest device pixel. */
-export function snapToDevicePixel(v: number, dpr: number): number {
+function snapToDevicePixel(v: number, dpr: number): number {
   return Math.round(v * dpr) / dpr;
 }
 
@@ -39,7 +39,7 @@ export function widenToRightEdge(
 }
 
 /** A visual row's line box, top and bottom, in layer coordinates. */
-export type RowBox = { top: number; bottom: number };
+type RowBox = { top: number; bottom: number };
 
 /**
  * Fits a selection's rectangles to whole line boxes (`rowAt(y)` gives the box of the row at `y`).

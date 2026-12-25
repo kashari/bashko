@@ -116,7 +116,7 @@ function joinedLiterals(node: SyntaxNode, host: CommentHost, out: SyntaxNode[] =
 }
 
 /** The `language=` comment right before a node: its id and the literals of the fragment that follows. */
-export function commentFragment(
+function commentFragment(
   ref: SyntaxNodeRef,
   input: Input,
   host: CommentHost,

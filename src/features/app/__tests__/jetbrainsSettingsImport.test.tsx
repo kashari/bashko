@@ -187,31 +187,3 @@ it("lists an IDE's recent projects and merges them on Import", async () => {
     }),
   );
 });
-
-it.each(["Cancel", "Import"])("confirms data-source-only imports without project settings: %s", async (button) => {
-  const source = { id: "test", name: "production", host: "db", global: true };
-  const files = { "options/dataSources.xml": "<application/>", "options/dataSources.local.xml": "<application/>" };
-  read.mockResolvedValue({ status: "ok", data: { entries: Object.keys(files), files } });
-  parseDataSources.mockReturnValue({ sources: [source], skipped: 1 });
-  render(<MessagesHost />);
-  let done!: Promise<void>;
-  await act(async () => {
-    done = importJetBrainsSettings("/settings.zip");
-  });
-  expect(await screen.findByText("1 to import, 1 skipped")).toBeInTheDocument();
-  expect(parseDataSources).toHaveBeenCalledWith(
-    files["options/dataSources.xml"],
-    files["options/dataSources.local.xml"],
-    "/home/test",
-  );
-  expect(importDataSources).not.toHaveBeenCalled();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: button }));
-    await done;
-  });
-  expect(set).not.toHaveBeenCalled();
-  if (button === "Import") {
-    expect(importDataSources).toHaveBeenCalledExactlyOnceWith([source]);
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ body: "Data sources added: 1" }));
-  } else expect(importDataSources).not.toHaveBeenCalled();
-});

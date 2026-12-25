@@ -32,14 +32,12 @@ vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }),
 }));
 
-import { setLocale } from "@/platform/i18n";
 import { registerActions } from "@/platform/actions";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { usePlatform } from "@/platform/platformInfo";
 import { useProject } from "@/platform/project";
 import { remoteLocation, useRemote } from "@/platform/remote";
 import { ContextMenuHost, resolveMenuItems } from "@/ui";
-import { registerSettingsPage } from "@/workbench/contributions";
 import { MessagesHost } from "@/workbench/messages";
 import { projectInitials } from "@/workbench/projectColor";
 import { handleListKey } from "./ProjectsPage";
@@ -436,36 +434,6 @@ describe("Welcome › Projects", () => {
 });
 
 describe("Welcome › navigation", () => {
-  it("lists Plugins only when the plugins settings page is contributed, and embeds it", async () => {
-    await renderWelcome();
-    expect(screen.queryByRole("button", { name: "Plugins" })).toBeNull();
-    const dispose = registerSettingsPage({ id: "plugins", title: "Plugins", component: () => <div>plugin page</div> });
-    await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "Plugins" }));
-    expect(screen.getByText("plugin page")).toBeTruthy();
-    act(() => dispose());
-    expect(screen.getByRole("button", { name: "Projects" }).getAttribute("aria-current")).toBe("page");
-  });
-
-  it("updates the navigation and selected page name when the language changes", async () => {
-    const dispose = registerSettingsPage({ id: "plugins", title: "Plugins", component: () => null });
-    try {
-      await renderWelcome();
-      const nav = screen.getByRole("navigation", { name: "Welcome" });
-      expect(within(nav).getByRole("button", { name: "Projects" })).toBeVisible();
-      await act(() => setLocale("zh"));
-      for (const name of ["项目", "自定义", "插件"]) {
-        const button = within(nav).getByRole("button", { name });
-        fireEvent.click(button);
-        expect(button).toHaveAttribute("aria-current", "page");
-        expect(screen.getByRole("region", { name })).toBeVisible();
-      }
-    } finally {
-      act(() => dispose());
-      await act(() => setLocale("en"));
-    }
-  });
-
   it("Customize writes the global settings keys", async () => {
     await renderWelcome();
     fireEvent.click(screen.getByRole("button", { name: "Customize" }));

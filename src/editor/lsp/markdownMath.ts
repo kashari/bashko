@@ -18,10 +18,7 @@ interface MathToken extends Tokens.Generic {
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export const declaresMathMacros = (source: string) =>
-  /\\(?:(?:re)?new(?:command|environment)|def|let|DeclareMathOperator)\b/.test(source);
-
-export function mathPlaceholder(tex: string, display: boolean, block = display): string {
+function mathPlaceholder(tex: string, display: boolean, block = display): string {
   const tag = block ? "div" : "span";
   const mode = display ? "display" : "inline";
   return `<${tag} data-math="${mode}">${escapeHtml(tex)}</${tag}>`;
@@ -151,7 +148,7 @@ function maskInlineMath(src: string, strictBrackets = false): string {
   return start ? out + src.slice(start) : src;
 }
 
-export function* inlineMathSpans(src: string, protectedDollar = PROTECTED_INLINE_DOLLAR, strictBrackets = false) {
+function* inlineMathSpans(src: string, protectedDollar = PROTECTED_INLINE_DOLLAR, strictBrackets = false) {
   const delimiters = /[$\\]/g;
   for (let at = delimiters.exec(src); at; at = delimiters.exec(src)) {
     const i = at.index;

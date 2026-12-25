@@ -39,7 +39,7 @@ import { hasPrimaryModifier, registerKeyClaim, suspendKeyboardDispatch } from "@
  * `default`: filled accent button, triggered by Enter. `cancel`: Esc / close
  * button do the same. `extra`: any other action.
  */
-export type DialogButtonRole = "default" | "cancel" | "extra";
+type DialogButtonRole = "default" | "cancel" | "extra";
 
 export interface DialogButton {
   label: string;
@@ -60,7 +60,7 @@ export function dialogPlatformOf(os: string): DialogPlatform {
   return os === "windows" || os === "linux" ? "other" : "mac";
 }
 
-export function useDialogPlatform(override?: DialogPlatform): DialogPlatform {
+function useDialogPlatform(override?: DialogPlatform): DialogPlatform {
   const os = usePlatform((s) => s.os);
   return override ?? dialogPlatformOf(os);
 }
@@ -210,7 +210,7 @@ function SheetHeader({
   );
 }
 
-export interface DialogProps {
+interface DialogProps {
   open: boolean;
   /** Cancel: Escape, the close button / light, and `cancel` buttons without a handler. */
   onClose: () => void;

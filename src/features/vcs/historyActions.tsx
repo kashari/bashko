@@ -161,7 +161,7 @@ function activeFileHistoryTarget(): string | null {
 }
 
 /** Commits an action refers to: its argument (commit list or commit), else the Git Log selection. */
-export function commitsArg(arg: unknown): Commit[] {
+function commitsArg(arg: unknown): Commit[] {
   if (Array.isArray(arg)) return arg.filter((x): x is Commit => !!x && typeof x === "object" && "id" in x);
   if (arg) {
     const c = commitArg(arg);

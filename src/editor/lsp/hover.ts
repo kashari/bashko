@@ -39,7 +39,6 @@ import { requestNavigation } from "./configurationNavigation";
 import { offsetToPos, rangeToOffsets } from "./positions";
 import { showHint } from "./hint";
 import { caretAnchor, focusPopup, openPopup, useLspPopup, type DefinitionTarget, type DocEntry } from "./popupStore";
-import { selectedLookupDoc, showLookupDocs } from "./completion";
 import { readFileLines, targetLabel, withDocument } from "./files";
 import { docWindowVisible, hoverDoc, moveDocPopupToWindow, showInDocWindow } from "./docs";
 import { appendHoverDocumentation } from "./hoverAppend";
@@ -348,16 +347,8 @@ function offerQuickFix(view: EditorView, before: HTMLElement, from: number, to: 
  * ⌘/Ctrl is held the ⌘-hover link and its brief info (`navigation.ts`) own the
  * pointer, as in IDEA. Inlay hints and folded code have their own tooltips.
  */
-export function hoverYields(): boolean {
+function hoverYields(): boolean {
   return navigationModifierHeld() || !!pointerTarget()?.closest?.(".cm-lsp-inlay, .cm-foldPlaceholder");
-}
-
-/** The editor's standard hover card: selectable content in a themed popup. */
-export function hoverCard(children: HTMLElement[]): HTMLElement {
-  const dom = document.createElement("div");
-  dom.className = `cm-lsp-hover ${selectableText}`;
-  for (const child of children) dom.appendChild(child);
-  return dom;
 }
 
 /** Problems always; quick documentation per Settings › Editor › Code Editing. */
@@ -575,16 +566,6 @@ export async function quickDocumentation(view: EditorView) {
   const gone = () => !view.dom.isConnected && !docWindowVisible();
   // Only the popup needs the caret offset inside the text; a save trimming lines above can leave it past the end.
   const stale = () => gone() || (pos > view.state.doc.length && !docWindowVisible());
-  const lookup = showLookupDocs(view);
-  if (lookup === "shown") return;
-  if (lookup === "showing") {
-    // The item's documentation doesn't depend on the text typed while it loads.
-    const doc = await selectedLookupDoc(view).catch(() => null);
-    if (gone()) return;
-    if (!doc) showHint(view, "No documentation found");
-    else showDoc(view, { markup: doc.markup, language: doc.language }, Math.min(pos, view.state.doc.length));
-    return;
-  }
   try {
     const hover = await requestHoverWithCommentDocs(view, pos);
     if (stale()) return;

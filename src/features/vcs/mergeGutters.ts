@@ -190,7 +190,7 @@ export function resultControls(controls: MergeControls): Extension {
 }
 
 /** A change's type (MergeConflictType): a conflict, else how the changed side(s) differ from the base. */
-export type MergeChangeType = "conflict" | DiffKind;
+type MergeChangeType = "conflict" | DiffKind;
 
 /** The type a change is painted in, the same in the three panes and the bands between them. */
 export function mergeChangeType(c: MergeChange): MergeChangeType {
@@ -200,7 +200,7 @@ export function mergeChangeType(c: MergeChange): MergeChangeType {
 }
 
 /** Each side's differences from the base by IDEA's rules (line fragments and the words inside them). */
-export interface MergeWords {
+interface MergeWords {
   readonly left: readonly Chunk[];
   readonly right: readonly Chunk[];
 }

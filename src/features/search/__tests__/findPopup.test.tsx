@@ -843,13 +843,9 @@ describe("Find in Files module picker", () => {
     useProject.setState({ project: null });
   });
 
-  it("shows module names as written in Chinese and translates only the unnamed project", async () => {
-    const { _resetI18nForTests, setLocale, tx } = await import("@/platform/i18n");
-    await setLocale("zh");
+  it("shows module names and their folders", async () => {
+    const { tx } = await import("@/platform/i18n");
     try {
-      // Precondition: the zh catalog translates these words, so a translated label would differ.
-      expect(tx("dev")).not.toBe("dev");
-      expect(tx("Project")).not.toBe("Project");
       useFindPopup.setState({ scopeTab: "module", module: "" });
       render(<FindInFilesOverlay />);
       act(() => showFindPopup(false, { query: "order" }));
@@ -896,7 +892,6 @@ describe("Find in Files module picker", () => {
       ).toEqual(["p", "testtest"]);
     } finally {
       useProjectRoots.setState({ root: null, detected: [] });
-      _resetI18nForTests();
     }
   });
 });

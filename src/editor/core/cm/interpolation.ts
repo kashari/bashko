@@ -1,7 +1,7 @@
 import { StringStream, type StreamParser } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
-export type InterpolationDialect = "Kotlin" | "Scala" | "Dart" | "Groovy" | "C#";
+type InterpolationDialect = "Kotlin" | "Scala" | "Dart" | "Groovy" | "C#";
 type Literal = {
   quote: string;
   interpolate: boolean;

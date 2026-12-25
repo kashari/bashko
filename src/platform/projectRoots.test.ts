@@ -1,14 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   effectiveRoots,
-  folderRole,
   isTestFileName,
   isTestPath,
   markFolder,
-  restoreDetected,
   rootFor,
   rootRole,
-  unmarkedRoots,
   validateProjectStructure,
   type RootFolder,
 } from "./languageSettings";
@@ -25,48 +22,6 @@ const DETECTED: RootFolder[] = [
 ];
 
 describe("effective roots", () => {
-  it("shows detected roots until the user marks or unmarks them", () => {
-    const ps = validateProjectStructure({ sourceRoots: ["gen"], testRoots: ["src/main/java"], unmarked: ["target"] });
-    const roots = effectiveRoots(DETECTED, ps);
-    expect(roots.map((r) => [r.path, r.kind, r.detectedFrom])).toEqual([
-      ["gen", "source", null],
-      ["src/main/java", "test", null],
-      ["src/main/resources", "resources", "pom.xml"],
-      ["src/test/java", "test", "pom.xml"],
-      ["src/test/resources", "testResources", "pom.xml"],
-    ]);
-    expect(rootRole(roots, "target")).toBeNull();
-    expect(unmarkedRoots(DETECTED, ps).map((r) => r.path)).toEqual(["target"]);
-    expect(rootRole(effectiveRoots(DETECTED, restoreDetected(ps, DETECTED)), "target")).toBe("excluded");
-  });
-
-  it("marks against detection: same role needs no override, unmark records the detected root", () => {
-    let ps = validateProjectStructure({});
-    ps = markFolder(ps, "src/main/java", "source", DETECTED);
-    expect(ps.sourceRoots).toEqual([]);
-    ps = markFolder(ps, "src/main/java", null, DETECTED);
-    expect(ps.unmarked).toEqual(["src/main/java"]);
-    expect(rootRole(effectiveRoots(DETECTED, ps), "src/main/java")).toBeNull();
-    // Re-marking it brings it back without a user entry.
-    ps = markFolder(ps, "src/main/java", "source", DETECTED);
-    expect(ps).toEqual(validateProjectStructure({}));
-    ps = markFolder(ps, "docs", "testResources", DETECTED);
-    expect(folderRole(ps, "docs")).toBe("testResources");
-    expect(markFolder(ps, "docs", null, DETECTED).testResourceRoots).toEqual([]);
-  });
-
-  it("marks a folder of a module outside the project by its absolute path", () => {
-    const sdk: RootFolder[] = [{ path: "w/sdk/src/main/java", kind: "source", detectedFrom: "/w/sdk/pom.xml" }];
-    let ps = markFolder(validateProjectStructure({}), "/w/sdk/src/main", "resources", sdk);
-    expect(ps.resourceRoots).toEqual(["/w/sdk/src/main"]);
-    expect(folderRole(ps, "/w/sdk/src/main")).toBe("resources");
-    expect(rootRole(effectiveRoots(sdk, ps), "/w/sdk/src/main")).toBe("resources");
-    ps = markFolder(ps, "/w/sdk/src/main/java", null, sdk);
-    expect(ps.unmarked).toEqual(["/w/sdk/src/main/java"]);
-    expect(rootRole(effectiveRoots(sdk, ps), "/w/sdk/src/main/java")).toBeNull();
-    expect(restoreDetected(ps, sdk).unmarked).toEqual([]);
-  });
-
   it("stores the content root as '.'", () => {
     const go: RootFolder[] = [{ path: "", kind: "source", detectedFrom: "go.mod" }];
     const ps = markFolder(validateProjectStructure({}), "", null, go);

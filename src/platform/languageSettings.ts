@@ -87,7 +87,7 @@ const DEFAULT_RUFF_FORMATTER: LanguagesValid["ruff"] = {
 const PHP_FORMATTERS: readonly PhpFormatterChoice[] = ["auto", "phpCsFixer", "pint", "languageServer"];
 
 /** `languages.php.languageLevel` values, newest first; `""` = Auto (from `composer.json`). */
-export const PHP_LANGUAGE_LEVELS = [
+const PHP_LANGUAGE_LEVELS = [
   "",
   "8.5",
   "8.4",
@@ -105,7 +105,7 @@ export const PHP_LANGUAGE_LEVELS = [
 
 /** `languages.java.languageLevel` values; `""` = SDK default (Auto). Levels before 8 need a jdtls
  *  that still compiles them (Settings › Languages & Frameworks › Language Servers). */
-export const JAVA_LANGUAGE_LEVELS = [
+const JAVA_LANGUAGE_LEVELS = [
   "",
   "5",
   "6",
@@ -142,14 +142,14 @@ export interface ProjectLibraryValid {
   scope: DependencyScopeValid;
 }
 
-export interface ModuleDependencyValid {
+interface ModuleDependencyValid {
   kind: "library" | "module";
   target: string;
   scope: DependencyScopeValid;
   exported: boolean;
 }
 
-export interface ModuleStructureValid {
+interface ModuleStructureValid {
   jdk: string;
   languageLevel: (typeof JAVA_LANGUAGE_LEVELS)[number];
   compilerOutput: string;
@@ -157,8 +157,8 @@ export interface ModuleStructureValid {
   dependencies: ModuleDependencyValid[];
 }
 
-export const FACET_KINDS = ["groovy", "hibernate", "jpa", "javaee", "kotlin", "spring", "web"] as const;
-export type FacetKind = (typeof FACET_KINDS)[number];
+const FACET_KINDS = ["groovy", "hibernate", "jpa", "javaee", "kotlin", "spring", "web"] as const;
+type FacetKind = (typeof FACET_KINDS)[number];
 export const WEB_DESCRIPTOR_VERSIONS = ["2.4", "2.5", "3.0", "3.1", "4.0", "5.0", "6.0", "6.1"] as const;
 
 export interface FacetConfigValid {
@@ -169,11 +169,11 @@ export interface FacetConfigValid {
   descriptorVersion?: string;
 }
 
-export type ArtifactKindValid = "jar" | "war" | "warExploded";
+type ArtifactKindValid = "jar" | "war" | "warExploded";
 
-export const ARTIFACT_KINDS = ["jar", "war", "warExploded"] as const;
+const ARTIFACT_KINDS = ["jar", "war", "warExploded"] as const;
 
-export interface ArtifactConfigValid {
+interface ArtifactConfigValid {
   name: string;
   kind: ArtifactKindValid;
   module: string;
@@ -344,19 +344,13 @@ export interface ProjectStructureValid {
 }
 
 /** The folder lists of `ProjectStructureValid` (marks). */
-export type FolderListKey =
-  | "sourceRoots"
-  | "testRoots"
-  | "resourceRoots"
-  | "testResourceRoots"
-  | "excluded"
-  | "unmarked";
+type FolderListKey = "sourceRoots" | "testRoots" | "resourceRoots" | "testResourceRoots" | "excluded" | "unmarked";
 
-export const PYTHON_TEST_RUNNERS = ["auto", "pytest", "unittest"] as const;
-export type PythonTestRunner = (typeof PYTHON_TEST_RUNNERS)[number];
+const PYTHON_TEST_RUNNERS = ["auto", "pytest", "unittest"] as const;
+type PythonTestRunner = (typeof PYTHON_TEST_RUNNERS)[number];
 
-export const PYTHON_PROFILERS = ["auto", "cprofile", "py-spy", "yappi"] as const;
-export type PythonProfiler = (typeof PYTHON_PROFILERS)[number];
+const PYTHON_PROFILERS = ["auto", "cprofile", "py-spy", "yappi"] as const;
+type PythonProfiler = (typeof PYTHON_PROFILERS)[number];
 
 export const DEFAULT_LANGUAGES: LanguagesValid = {
   sdks: {},
@@ -718,53 +712,6 @@ export function validateLanguages(raw: unknown): LanguagesValid {
   };
 }
 
-/**
- * Markdown preview (and notebook Markdown cell) font size in px: Languages &
- * Frameworks › Markdown, else the editor font size, as IDEA defaults it.
- */
-export function markdownPreviewFontSize(settings: unknown): number {
-  const s = obj(settings);
-  const editorSize = obj(s.editor).fontSize;
-  return (
-    previewSize(obj(obj(s.languages).markdown).previewFontSize) ??
-    // 13: the editor's default font size.
-    (typeof editorSize === "number" && editorSize > 0 ? editorSize : 13)
-  );
-}
-
-/** Languages & Frameworks › Markdown › Commands of `settings`. */
-export function markdownCommandSettings(
-  settings: unknown,
-): Pick<LanguagesValid["markdown"], "runCommands" | "commandDirectory"> {
-  const markdown = validateLanguages(obj(settings).languages).markdown;
-  return { runCommands: markdown.runCommands, commandDirectory: markdown.commandDirectory };
-}
-
-/** Reactive `markdownPreviewFontSize` of the open project. */
-export function useMarkdownPreviewFontSize(): number {
-  return useProject((s) => markdownPreviewFontSize(s.settings));
-}
-
-export function currentMarkdownDefaultViewMode(): MarkdownDefaultViewMode {
-  return markdownDefaultViewMode(useProject.getState().settings?.languages?.markdown?.defaultViewMode);
-}
-
-export function useMarkdownDefaultViewMode(): MarkdownDefaultViewMode {
-  return useProject((s) => markdownDefaultViewMode(s.settings?.languages?.markdown?.defaultViewMode));
-}
-
-export function useMarkdownPreviewLayout(): MarkdownPreviewLayout {
-  return useProject((s) => markdownPreviewLayout(s.settings?.languages?.markdown?.previewLayout));
-}
-
-export function useMarkdownSoftLineBreaks(): MarkdownSoftLineBreaks {
-  return useProject((s) => markdownSoftLineBreaks(s.settings?.languages?.markdown?.softLineBreaks));
-}
-
-export function useMdxExecutionPolicy(): MdxExecutionPolicy {
-  return useProject((s) => mdxExecutionPolicy(s.settings?.languages?.markdown?.mdxExecution));
-}
-
 function validateModuleDependencies(raw: unknown): ModuleDependencyValid[] {
   if (!Array.isArray(raw)) return [];
   const out: ModuleDependencyValid[] = [];
@@ -899,7 +846,7 @@ export function effectiveContentRoots(ps: ProjectStructureValid): string[] {
 /** Root kinds, as in IDEA's Project Structure (`ide-workspace::roots::RootKind`). */
 export type FolderRole = "source" | "test" | "resources" | "testResources" | "excluded";
 
-export const FOLDER_ROLES: readonly FolderRole[] = ["source", "test", "resources", "testResources", "excluded"];
+const FOLDER_ROLES: readonly FolderRole[] = ["source", "test", "resources", "testResources", "excluded"];
 
 const ROLE_KEYS: Record<FolderRole, Exclude<FolderListKey, "unmarked">> = {
   source: "sourceRoots",
@@ -915,15 +862,6 @@ export interface RootFolder {
   path: string;
   kind: FolderRole;
   detectedFrom: string | null;
-}
-
-/** User-marked role of a project-relative folder (exact match), or null. */
-export function folderRole(ps: ProjectStructureValid, rel: string): FolderRole | null {
-  const r = storedFolder(rel);
-  for (const role of FOLDER_ROLES) {
-    if (ps[ROLE_KEYS[role]].includes(r)) return role;
-  }
-  return null;
 }
 
 /**
@@ -1002,17 +940,6 @@ export function markFolder(
     next[ROLE_KEYS[role]] = [...next[ROLE_KEYS[role]], r].sort();
   }
   return next;
-}
-
-/** Detected roots the user unmarked. */
-export function unmarkedRoots(detected: readonly RootFolder[], ps: ProjectStructureValid): RootFolder[] {
-  const unmarked = ps.unmarked.map(folderKey);
-  return detected.filter((d) => unmarked.includes(d.path));
-}
-
-/** Brings back every unmarked detected root. */
-export function restoreDetected(ps: ProjectStructureValid, detected: readonly RootFolder[]): ProjectStructureValid {
-  return { ...ps, unmarked: ps.unmarked.filter((p) => !detected.some((d) => d.path === folderKey(p))) };
 }
 
 /** Settings keys of `ProjectStructureValid`, in a stable order. */

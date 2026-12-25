@@ -27,7 +27,7 @@ export function confirmDeleteComment(): Promise<boolean> {
   });
 }
 
-export interface CommentItemProps {
+interface CommentItemProps {
   variant?: ChatItemVariant;
   author: GHActor | null;
   createdAt: string | null;

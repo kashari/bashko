@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { executeAction } from "@/platform/actions";
-import { activate as activateViewers } from "./index";
+import { activate as activateViewers } from "./images";
 import { GRID_MIN_ZOOM, ImageViewer, useImageViewers } from "./ImageViewer";
 import { imageInput } from "./fileKinds";
 import styles from "./Viewers.module.css";

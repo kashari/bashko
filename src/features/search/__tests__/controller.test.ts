@@ -167,30 +167,6 @@ describe("SeController", () => {
     });
   });
 
-  it.each(["all", "symbols"] as const)("finds database tables from the editor in %s", async (tab) => {
-    const open = vi.fn();
-    const { c, last } = setup({
-      databaseObjects: async () =>
-        ["Alpha", "Beta"].map((container) => ({
-          key: container,
-          name: "stock_levels",
-          container,
-          icon: "db-table",
-          open,
-        })),
-    });
-    c.run({ query: "stock_levels", tab, includeNonProject: false, extra: {} });
-    await flush();
-    const rows = buildRows(last().sections, { headers: false, mix: tab === "all" ? "stock_levels" : undefined });
-    expect(rows).toMatchObject([
-      { title: "stock_levels", category: "Alpha" },
-      { title: "stock_levels", category: "Beta" },
-    ]);
-    expect(rows[0]?.key).not.toBe(rows[1]?.key);
-    if (rows[1]?.kind === "action") rows[1].run?.({} as import("@/platform/context").ContextKeys);
-    expect(open).toHaveBeenCalledOnce();
-  });
-
   it("filters recent actions when disabled actions are excluded", async () => {
     const { c, last } = setup({
       actions: () => [
@@ -758,35 +734,6 @@ describe("SeController", () => {
     c.run({ query: "needle", tab: "text", includeNonProject: false, fileSet: "test", extra: {} });
     await flush();
     expect(searchText.mock.calls.at(-1)![1].scope).toEqual({ kind: "fileSet", set: "test" });
-  });
-});
-
-describe("Endpoints in the All tab", () => {
-  it("answers a request path with the controller method that serves it", async () => {
-    const routes = [
-      {
-        method: "POST",
-        url: "/deeplink/menu/search",
-        controller: "DeepLinkController",
-        methodName: "searchMenus",
-        path: "/p/tg-tenant-server/src/main/java/DeepLinkController.java",
-        rel: "tg-tenant-server/src/main/java/DeepLinkController.java",
-        line: 45,
-        col: 4,
-      },
-    ];
-    const { c, last } = setup({ root: () => "/p", routes: async () => routes });
-    c.run({ query: "/deeplink/menu/search/", tab: "endpoints", includeNonProject: false, extra: {} });
-    await flush();
-    expect(last().sections.get("endpoints")?.items).toHaveLength(1);
-    c.run({ query: "/tg-tenant/deeplink/menu/search", tab: "all", includeNonProject: false, extra: {} });
-    await flush();
-    const section = last().sections.get("endpoints");
-    expect(section?.items).toHaveLength(1);
-    expect(section?.items[0]).toMatchObject({ kind: "symbol", container: "DeepLinkController.searchMenus", line: 45 });
-    // The All tab mixes its sections into one list; an endpoint has to be in it.
-    const rows = buildRows(last().sections, { headers: false, mix: "/tg-tenant/deeplink/menu/search" });
-    expect(rows.map((r) => (r.kind === "symbol" ? r.container : r.kind))).toContain("DeepLinkController.searchMenus");
   });
 });
 

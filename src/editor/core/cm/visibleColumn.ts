@@ -85,7 +85,7 @@ export function visibleWidth(text: string, tabSize: number): number {
   return visibleColumn(text, text.length, tabSize);
 }
 
-export type ColumnBias = "nearest" | "before" | "after";
+type ColumnBias = "nearest" | "before" | "after";
 
 /**
  * The UTF-16 offset in `text` at visible column `col`. A column inside a wide

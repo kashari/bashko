@@ -17,7 +17,7 @@ import styles from "./SourcePreview.module.css";
 import { useSelectionBoundary } from "./useSelectionBoundary";
 import { tx } from "@/platform/i18n";
 
-export interface SourceHighlight {
+interface SourceHighlight {
   line: number;
   /** UTF-16 column ranges in the line. */
   ranges: ReadonlyArray<readonly [number, number]>;
@@ -37,7 +37,7 @@ type Highlighter = ((from: number, to: number) => SourceToken[]) | null;
 /** Parses `text` (the file at `path`) for syntax colours; null leaves it plain. */
 export type SourceColorizer = (text: string, path: string) => Promise<Highlighter>;
 
-export interface SourcePreviewProps {
+interface SourcePreviewProps {
   path: string | null;
   /** 0-based line to centre and mark as current. */
   line: number;

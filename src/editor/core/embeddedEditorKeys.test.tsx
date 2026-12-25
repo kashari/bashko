@@ -16,7 +16,6 @@ import {
 } from "@/platform/keymap";
 import { setFocusedToolWindow } from "@/workbench/toolwindows/store";
 import { _provideCodePreview } from "@/editor/api";
-import { registerNavigationActions } from "@/editor/navigation";
 import { CodePreview } from "@/features/search/find/parts";
 import { registerVcsActions } from "@/features/vcs/actions";
 import { viewerBase } from "@/features/vcs/cm";
@@ -47,7 +46,7 @@ beforeAll(() => {
   _provideCodePreview((path, editable) =>
     previewExtensions(path, useProject.getState().settings?.editor, ipcBackend, editable),
   );
-  disposers.push(registerEditorActions(), registerNavigationActions(), registerVcsActions());
+  disposers.push(registerEditorActions(), registerVcsActions());
   // Show Diff with its own `when` / `keyWhen`, recording whether ⌘D / Ctrl+D reached it.
   const diff = getAction("vcs.showDiff") as Action;
   registerAction({ ...diff, run: showDiff });

@@ -13,25 +13,19 @@ import {
   Annotation,
   EditorSelection,
   EditorState,
-  Prec,
   StateEffect,
   StateField,
   Transaction,
   type ChangeSet,
-  type Extension,
 } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
-  ViewPlugin,
-  keymap,
   repositionTooltips,
   showTooltip,
   type Tooltip,
   type ViewUpdate,
 } from "@codemirror/view";
-import { completionStatus } from "@codemirror/autocomplete";
-import { isExternalChange, settleWorkspaceEdit } from "@/editor/api";
 import { tooltipBounds } from "@/editor/core/cm/setup";
 import { tx } from "@/platform/i18n";
 
@@ -40,7 +34,7 @@ export interface Span {
   to: number;
 }
 
-export interface InplaceSession {
+interface InplaceSession {
   /** The name being edited. */
   primary: Span;
   /** Its other occurrences in this file, kept equal to `primary`. */
@@ -195,46 +189,12 @@ function nameLookup(view: EditorView, session: InplaceSession, suggestions: read
 const primaryMark = Decoration.mark({ class: "cm-lsp-inplace cm-lsp-inplace-primary" });
 const occurrenceMark = Decoration.mark({ class: "cm-lsp-inplace" });
 
-/** True when every change of `changes` lies within `span` (boundaries included). */
-export function changesWithin(changes: ChangeSet, span: Span): boolean {
-  let inside = true;
-  changes.iterChangedRanges((fromA, toA) => {
-    if (fromA < span.from || toA > span.to) inside = false;
-  });
-  return inside;
-}
-
-/** Linked editing: an edit inside the name is repeated on every other occurrence. */
-const mirror = EditorState.transactionFilter.of((tr) => {
-  const s = tr.startState.field(sessionField, false);
-  if (!s || !tr.docChanged || tr.annotation(inplaceEdit) || isExternalChange(tr)) return tr;
-  if (!changesWithin(tr.changes, s.primary)) return tr;
-  const primary = mapSpan(s.primary, tr.changes);
-  const name = tr.newDoc.sliceString(primary.from, primary.to);
-  const changes = s.others.map((o) => ({ ...mapSpan(o, tr.changes), insert: name }));
-  return [tr, { changes, sequential: true, annotations: [inplaceEdit.of(true), Transaction.addToHistory.of(false)] }];
-});
-
-export function inplaceSession(state: EditorState): InplaceSession | null {
+function inplaceSession(state: EditorState): InplaceSession | null {
   return state.field(sessionField, false) ?? null;
 }
 
-export function inplaceRenameActive(state: EditorState): boolean {
-  return !!inplaceSession(state);
-}
-
-/** Starts editing `primary` in place, its `others` linked; the name is preselected (IDEA's "Preselect old name"). */
-export function startInplaceRename(view: EditorView, session: Omit<InplaceSession, "oldName">): void {
-  const oldName = view.state.sliceDoc(session.primary.from, session.primary.to);
-  view.dispatch({
-    effects: startSession.of({ ...session, oldName }),
-    selection: EditorSelection.range(session.primary.from, session.primary.to),
-    scrollIntoView: true,
-  });
-}
-
 /** Replaces the name being edited (and so its occurrences) with `name`, selected. */
-export function putSuggestion(view: EditorView, name: string): boolean {
+function putSuggestion(view: EditorView, name: string): boolean {
   const s = inplaceSession(view.state);
   if (!s) return false;
   const { from, to } = s.primary;
@@ -244,18 +204,6 @@ export function putSuggestion(view: EditorView, name: string): boolean {
     annotations: Transaction.addToHistory.of(false),
   });
   return true;
-}
-
-/** ↑ / ↓ over the suggestions; false without any (the key then moves the caret, ending the session). */
-export function cycleSuggestion(view: EditorView, delta: 1 | -1): boolean {
-  const s = inplaceSession(view.state);
-  const list = s?.suggestions;
-  // An open lookup keeps the arrows.
-  if (!s || !list?.length || completionStatus(view.state) === "active") return false;
-  const current = view.state.sliceDoc(s.primary.from, s.primary.to);
-  const i = list.indexOf(current);
-  const next = list[i < 0 ? (delta > 0 ? 0 : list.length - 1) : (i + delta + list.length) % list.length]!;
-  return putSuggestion(view, next);
 }
 
 /** Puts the caret past the semicolon (or the line end) after `pos`, as IDEA does after a postfix `.var`. */
@@ -283,7 +231,7 @@ function caretToStatementEnd(view: EditorView): void {
  * Ends the session, putting the old name back everywhere. Returns the name
  * that was typed (null without a session). `commit` then runs the rename.
  */
-export function endInplaceRename(view: EditorView, how: "commit" | "cancel" | "restore"): string | null {
+function endInplaceRename(view: EditorView, how: "commit" | "cancel" | "restore"): string | null {
   const s = inplaceSession(view.state);
   if (!s) return null;
   const typed = view.state.sliceDoc(s.primary.from, s.primary.to);
@@ -305,47 +253,4 @@ export function endInplaceRename(view: EditorView, how: "commit" | "cancel" | "r
   if (how === "commit" && s.caretAfterCommit) caretToStatementEnd(view);
   s.onEnd?.();
   return typed;
-}
-
-/** Leaving the name (caret or an edit elsewhere) finishes the rename, like IDEA's template. */
-const watcher = ViewPlugin.fromClass(
-  class {
-    constructor(private view: EditorView) {}
-    update(u: ViewUpdate) {
-      const s = inplaceSession(u.state);
-      if (!s || !inplaceSession(u.startState)) return;
-      const head = u.state.selection.main.head;
-      const outside = head < s.primary.from || head > s.primary.to || u.state.selection.ranges.length > 1;
-      const foreignEdit = u.transactions.some((tr) => {
-        const before = inplaceSession(tr.startState);
-        return (
-          !!before &&
-          tr.docChanged &&
-          !tr.annotation(inplaceEdit) &&
-          !isExternalChange(tr) &&
-          !changesWithin(tr.changes, before.primary)
-        );
-      });
-      // Undoing the refactoring from its notification puts the introduced name back first.
-      const settle = u.transactions.some((tr) => tr.effects.some((e) => e.is(settleWorkspaceEdit)));
-      if (settle) queueMicrotask(() => endInplaceRename(this.view, "cancel"));
-      else if (outside || foreignEdit) queueMicrotask(() => endInplaceRename(this.view, "commit"));
-    }
-  },
-);
-
-const keys = Prec.highest(
-  keymap.of([
-    { key: "Enter", run: (v) => endInplaceRename(v, "commit") !== null },
-    { key: "Tab", run: (v) => endInplaceRename(v, "commit") !== null },
-    { key: "Escape", run: (v) => endInplaceRename(v, "cancel") !== null },
-    // Undo while renaming restores the old name instead of undoing earlier edits.
-    { key: "Mod-z", run: (v) => endInplaceRename(v, "cancel") !== null },
-    { key: "ArrowDown", run: (v) => cycleSuggestion(v, 1) },
-    { key: "ArrowUp", run: (v) => cycleSuggestion(v, -1) },
-  ]),
-);
-
-export function inplaceRenameExtension(): Extension {
-  return [sessionField, mirror, watcher, keys];
 }

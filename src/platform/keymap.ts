@@ -361,44 +361,6 @@ function usableExtensionBindings(extensions: Keymap | undefined = {}): Keymap {
   return usable;
 }
 
-/**
- * Default bindings contributed by an extension (a plugin's `keymaps`), below
- * the preset and the user's: dropped when the keystroke is already taken.
- * Returns a disposer.
- */
-export function registerExtensionBindings(actionId: string, bindings: string[]): () => void {
-  // A declaration spells keys by their event code (`Backslash`); a keystroke resolves to the
-  // character it types (`\`). Without this, `Ctrl+Backslash` from a plugin never matched the key
-  // pressed and the binding looked like it was being dropped.
-  const valid = bindings.filter(isValidBinding).map(spellAsKeystroke);
-  useKeymap.setState((s) => ({ extensions: { ...(s.extensions ?? {}), [actionId]: valid } }));
-  return () =>
-    useKeymap.setState((s) => {
-      if (s.extensions?.[actionId] !== valid) return s;
-      const { [actionId]: _, ...rest } = s.extensions ?? {};
-      return { extensions: rest };
-    });
-}
-
-/**
- * `Ctrl+Backslash` → `Ctrl+\`: the spelling `keyFromEvent` produces for the same key. A plugin
- * names keys by their event code because that is what is stable across layouts; the keymap
- * compares keystrokes by the character they type. Without this translation the two never meet.
- */
-function spellAsKeystroke(binding: string): string {
-  return binding
-    .split(/(\s+)/)
-    .map((part) => {
-      if (!part || /^\s+$/.test(part) || part.includes("+") === false) return part;
-      const plus = part.lastIndexOf("+");
-      const head = part.slice(0, plus + 1);
-      const key = part.slice(plus + 1);
-      const typed = CODE_NAMES[key as keyof typeof CODE_NAMES];
-      return typed ? head + typed : part;
-    })
-    .join("");
-}
-
 const MOD_ORDER = MODIFIERS;
 
 /** Canonical form: modifiers in fixed order, so `Shift+Meta+o` == `Meta+Shift+O`. */
@@ -937,118 +899,8 @@ export function dispatchMouseShortcut(e: MouseEvent, prepare?: (id: string) => b
   return false;
 }
 
-/**
- * Actions a shortcut passed on by a plugin's frame may run (`dispatchForwardedKey`) when the plugin
- * does not hold `ide.commands`: saving, closing the editor tab, settings, and those that only move
- * the caret or focus, or show a popup or tool window. The frame's page may send any key at any time,
- * so nothing that runs, changes or sends something is listed: not themes, schemes, zoom or
- * bookmarks, nor opening, merging or closing windows and tabs, nor the terminal (showing it starts
- * a shell). Exact ids, never prefixes; a test checks that each one is still registered.
- */
-export const FORWARDABLE_ACTIONS: ReadonlySet<string> = new Set([
-  "file.save",
-  "file.settings",
-  "editor.closeTab",
-  "navigate.back",
-  "navigate.forward",
-  "navigate.lastEditLocation",
-  "navigate.nextEditLocation",
-  "navigate.gotoLine",
-  "navigate.gotoClass",
-  "navigate.gotoFile",
-  "navigate.gotoSymbol",
-  "navigate.searchEverywhere",
-  "navigate.findAction",
-  "navigate.searchText",
-  "navigate.recentFiles",
-  "navigate.recentLocations",
-  "navigate.switcher",
-  "navigate.switcherBack",
-  "navigate.fileStructure",
-  "navigate.navigationBar",
-  "navigate.selectIn",
-  "navigate.selectInProjectView",
-  "navigate.showFilePath",
-  "navigate.showBookmarks",
-  ...Array.from({ length: 10 }, (_, d) => `navigate.gotoBookmark${d}`),
-  "navigate.declaration",
-  "navigate.typeDeclaration",
-  "navigate.implementation",
-  "navigate.superMethod",
-  "navigate.callHierarchy",
-  "navigate.typeHierarchy",
-  "navigate.methodHierarchy",
-  "navigate.nextError",
-  "navigate.prevError",
-  "navigate.nextMethod",
-  "navigate.previousMethod",
-  "navigate.nextOccurrence",
-  "navigate.prevOccurrence",
-  "navigate.nextHighlightedUsage",
-  "navigate.prevHighlightedUsage",
-  "toolwindow.project",
-  "toolwindow.structure",
-  "toolwindow.problems",
-  "toolwindow.find",
-  "toolwindow.bookmarks",
-  "toolwindow.git",
-  "toolwindow.commit",
-  "toolwindow.run",
-  "toolwindow.debug",
-  "toolwindow.hideActive",
-  "toolwindow.hideAll",
-  "toolwindow.hideSide",
-  "toolwindow.jumpToLast",
-  "toolwindow.focusEditor",
-  "toolwindow.maximize",
-  "toolwindow.resizeUp",
-  "toolwindow.resizeDown",
-  "toolwindow.resizeLeft",
-  "toolwindow.resizeRight",
-  "window.maximizeActiveView",
-  "window.next",
-  "window.previous",
-  "window.nextTab",
-  "window.previousTab",
-]);
-
-const restrictedKeys = new WeakSet<Event>();
 /** Keydowns whose target hands the keymap only some actions (a terminal: IDEA's allowed actions). */
 const keyActionLimits = new WeakMap<Event, (id: string) => boolean>();
-
-/**
- * Lets only the actions `allowed` accepts run for keydown `e`. A component that passes a
- * keystroke on for one of its allowed actions (the terminal's New Tab) uses it so that
- * another action sharing the key, such as a user's binding without a context, doesn't run there.
- */
-export function limitKeyActions(e: Event, allowed: (id: string) => boolean): void {
-  keyActionLimits.set(e, allowed);
-}
-
-function isForwardableAction(id: string, target: EventTarget | null): boolean {
-  if (FORWARDABLE_ACTIONS.has(id)) return true;
-  const el = target instanceof Element ? target : null;
-  // A frame rendered inside an already-open tool window may always toggle that enclosing pane,
-  // and a plugin frame may toggle its own contributed `toolwindow.plugin.<pluginId>.*` windows.
-  const hostToolWindow = el?.closest("[data-toolwindow]")?.getAttribute("data-toolwindow");
-  if (hostToolWindow && hostToolWindow !== "terminal" && id === `toolwindow.${hostToolWindow}`) {
-    return true;
-  }
-  const hostPlugin = el?.getAttribute("data-plugin-webview");
-  return !!hostPlugin && id.startsWith(`toolwindow.plugin.${hostPlugin}.`);
-}
-
-/**
- * Dispatches on `target` a shortcut that a plugin's sandboxed frame says was pressed in it and left
- * alone, for the keymap. The page can post one at any time, so unless the plugin may run any IDE
- * action (`anyAction`: it holds `ide.commands`), the keymap runs only `FORWARDABLE_ACTIONS` from it,
- * and it neither starts nor finishes a chord and takes no part in a double-modifier gesture.
- */
-export function dispatchForwardedKey(target: EventTarget, init: KeyboardEventInit, anyAction = false): void {
-  const e = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
-  if (!anyAction) restrictedKeys.add(e);
-  target.dispatchEvent(e);
-}
 
 /**
  * Runs the actions bound to a mouse `stroke`: later presets / overrides win,
@@ -1136,13 +988,8 @@ export function installKeyboardDispatcher(
       doubleModifier.reset();
       return;
     }
-    const restricted = restrictedKeys.has(e);
     const limit = keyActionLimits.get(e);
-    if (restricted) {
-      reset();
-      if (KEY_MODIFIER[e.key]) return;
-    }
-    if (doubleModifier.keyDown(e, restricted ? undefined : heldAction)) return;
+    if (doubleModifier.keyDown(e, heldAction)) return;
     if (isImeKey(e)) return;
     const stroke = strokeOf(e);
     if (!stroke) return;
@@ -1211,7 +1058,6 @@ export function installKeyboardDispatcher(
       const navigation = NAVIGATION_KEYS[id];
       if (
         navigation &&
-        !restricted &&
         (!limit || limit(id)) &&
         !(action && actionEnabledForKey(action, e)) &&
         seq !== (navigation.shift ? `Shift+${navigation.key}` : navigation.key)
@@ -1227,7 +1073,6 @@ export function installKeyboardDispatcher(
       // An editor edit pressed in a text field changes the field's selected text the same way.
       if (
         action?.fieldEdit &&
-        !restricted &&
         (!limit || limit(id)) &&
         !actionEnabledForKey(action, e) &&
         editField(e.composedPath()[0] ?? e.target, action.fieldEdit)
@@ -1237,12 +1082,7 @@ export function installKeyboardDispatcher(
         reset();
         return;
       }
-      if (
-        action &&
-        (!limit || limit(id)) &&
-        actionEnabledForKey(action, e) &&
-        (!restricted || isForwardableAction(id, e.target))
-      ) {
+      if (action && (!limit || limit(id)) && actionEnabledForKey(action, e)) {
         e.preventDefault();
         e.stopPropagation();
         reset();
@@ -1254,7 +1094,7 @@ export function installKeyboardDispatcher(
         return;
       }
     }
-    if (!restricted && bindings.some(([b, id]) => b.startsWith(seq + " ") && !!getAction(id))) {
+    if (bindings.some(([b, id]) => b.startsWith(seq + " ") && !!getAction(id))) {
       e.preventDefault();
       e.stopPropagation();
       pending.push(stroke);

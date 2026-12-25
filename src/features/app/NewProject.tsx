@@ -77,7 +77,7 @@ export function showNewProject() {
 }
 
 /** Opens a project the New Project window created, like the in-page dialog does. */
-export function openCreatedProject(dir: string) {
+function openCreatedProject(dir: string) {
   void getCurrentWebviewWindow()
     .setFocus()
     .catch(() => {});

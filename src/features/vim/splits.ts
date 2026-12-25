@@ -10,7 +10,7 @@ const WINDOW_ACTION = "openideaWindowCommand";
 const RESIZE_STEP_PERCENT = 5;
 const SHADOWED = "\u0000";
 
-export type VimWindowCmd =
+type VimWindowCmd =
   | "h"
   | "j"
   | "k"
@@ -129,7 +129,7 @@ export function parseWincmd(
 }
 
 /** Resolves a Vim window command into the OpenIDEA action id and optional argument. */
-export function actionForWindowCommand(cmd: VimWindowCmd, repeat = 1): { id: string; arg?: unknown } {
+function actionForWindowCommand(cmd: VimWindowCmd, repeat = 1): { id: string; arg?: unknown } {
   const count = Math.max(1, Math.floor(repeat) || 1);
   switch (cmd) {
     case "h":

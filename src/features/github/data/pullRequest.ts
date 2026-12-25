@@ -50,9 +50,9 @@ interface Slices {
   participants: GHUser[];
 }
 
-export type PullRequestSlice = keyof Slices;
+type PullRequestSlice = keyof Slices;
 
-export interface TimelineState {
+interface TimelineState {
   items: GHPRTimelineItem[];
   /** Cursor after the last loaded item. */
   cursor: string | null;

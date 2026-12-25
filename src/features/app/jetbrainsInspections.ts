@@ -45,7 +45,7 @@ const LEVELS: Record<string, InspectionLevel> = {
 
 const SPELLING_KEYS = new Set<string>(Object.values(SPELLING_OPTIONS));
 
-export interface JetBrainsInspectionsImport {
+interface JetBrainsInspectionsImport {
   /** Writes to the global layer: `inspections.default` and/or `inspections.ideProfiles`. */
   writes: [key: string, value: unknown][];
   /**

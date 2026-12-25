@@ -21,7 +21,7 @@ const SECTIONS: ReadonlySet<string> = new Set([
   "optionalDependencies",
 ]);
 
-export interface NpmDependency {
+interface NpmDependency {
   package: string;
   /** Which string the offset is on: the entry key (the name) or its value (the range). */
   part: "name" | "version";

@@ -16,17 +16,11 @@ import type {
   SymbolMatch,
   WorkspaceSymbol,
 } from "@/platform/ipc";
-import type {
-  DatabaseSearchObject,
-  SearchCategory,
-  EndpointEntry,
-  SettingsSearchEntry,
-} from "@/workbench/contributions";
+import type { SearchCategory, SettingsSearchEntry } from "@/workbench/contributions";
 import { isClassFile } from "@/platform/classFiles";
 import { archiveDiskPath } from "@/platform/fileManager";
 import { basename } from "../common/open";
 import { parseLocationQuery } from "../common/query";
-import { matchRoutes } from "./routes";
 import { passesFilter, type ResolvedFilter } from "./filters";
 import {
   isCustomTab,
@@ -37,7 +31,6 @@ import {
   fileItem,
   folderItem,
   matchActions,
-  matchDatabaseObjects,
   matchOutsideFiles,
   matchSettings,
   mergeActionResults,
@@ -62,7 +55,6 @@ export interface SeDeps {
   findLibraryFiles?(query: string, limit: number): Promise<FileMatch[]>;
   /** Files outside the project index listed with its matches (Scratches). */
   outsideFiles?(): Promise<OutsideFile[]>;
-  databaseObjects?(): Promise<DatabaseSearchObject[]>;
   findSymbols(query: string, filter: SymbolFilter, limit: number): Promise<SymbolMatch[]>;
   /** Optional language-server symbols; rejects with `unavailable` when no server. */
   workspaceSymbols?(request: RequestId, query: string): Promise<WorkspaceSymbol[]>;
@@ -80,12 +72,10 @@ export interface SeDeps {
   now(): number;
   /** Whether `path` is in a root-based named scope ("Project Test Files" …). */
   inFileSet?(set: ProjectFileSet, path: string): boolean;
-  /** Endpoints of the project, for request-path matches. */
-  routes?(): Promise<EndpointEntry[]>;
   categories?(): readonly SearchCategory[];
 }
 
-export interface SeRequest {
+interface SeRequest {
   query: string;
   tab: SeTab;
   includeNonProject: boolean;
@@ -111,9 +101,9 @@ export interface SeSnapshot {
   tab: SeTab | null;
 }
 
-export const TEXT_MIN_QUERY = 2;
+const TEXT_MIN_QUERY = 2;
 
-export function sectionLimit(tab: SeTab, section: SectionId, extra: number): number {
+function sectionLimit(tab: SeTab, section: SectionId, extra: number): number {
   if (section === "recent" || section === "recentActions") return RECENT_LIMIT + extra;
   const limit = (tab === "all" ? ALL_TAB_LIMIT : TAB_LIMIT) + extra;
   return isCustomTab(section) ? Math.min(200, limit) : limit;
@@ -123,7 +113,7 @@ export function sectionLimit(tab: SeTab, section: SectionId, extra: number): num
 const byScore = (a: { m: FileMatch; folder: boolean }, b: { m: FileMatch; folder: boolean }) =>
   b.m.score - a.m.score || Number(a.folder) - Number(b.folder);
 
-const LITERAL_SECTIONS: ReadonlySet<SectionId> = new Set(["endpoints", "actions", "text"]);
+const LITERAL_SECTIONS: ReadonlySet<SectionId> = new Set(["actions", "text"]);
 
 export class SeController {
   private gen = 0;
@@ -141,10 +131,6 @@ export class SeController {
     private readonly deps: SeDeps,
     private readonly onChange: (s: SeSnapshot) => void,
   ) {}
-
-  invalidateEndpoints() {
-    this.signatures.delete("endpoints");
-  }
 
   invalidateCategories() {
     for (const id of this.sections.keys())
@@ -172,7 +158,7 @@ export class SeController {
     const parsed = parseLocationQuery(req.query, this.deps.root());
     const text = parsed.text.trim();
     // `File.kt:42` is a location only where a result opens at it; text, actions,
-    // endpoints and plugin categories match the query as typed (`localhost:8080`).
+    // and plugin categories match the query as typed (`localhost:8080`).
     const raw = req.query.trim();
     const directoriesOnly = (req.tab === "all" || req.tab === "files") && raw.endsWith("/") && text.length > 1;
     const queryOf = (id: SectionId) => (LITERAL_SECTIONS.has(id) || isCustomTab(id) ? raw : text);
@@ -428,17 +414,6 @@ export class SeController {
         case "symbols":
           await this.startSymbols(id, gen, text, limit, req);
           break;
-        case "database": {
-          const skip = this.scopeFilter(req) || req.filter?.excludedLanguages?.includes("sql");
-          const objects = skip ? [] : await this.deps.databaseObjects?.();
-          if (!this.isLive(id, gen)) return;
-          const hits = matchDatabaseObjects(objects ?? [], text);
-          this.set(id, gen, hits.slice(0, limit), hits.length > limit, false);
-          break;
-        }
-        case "endpoints":
-          await this.startEndpoints(id, gen, text, limit, req);
-          break;
         case "actions": {
           const hits = matchActions(this.deps.actions(), text, {
             isEnabled: (a) => this.deps.isEnabled(a),
@@ -464,14 +439,6 @@ export class SeController {
       // Unavailable sources (no project, no index yet) simply contribute nothing.
       this.set(id, gen, [], false, false);
     }
-  }
-
-  /** Project endpoints by request path (`/menu/search`), ranked in memory. */
-  private async startEndpoints(id: SectionId, gen: number, text: string, limit: number, req: SeRequest) {
-    const routes = (await this.deps.routes?.().catch((): EndpointEntry[] => [])) ?? [];
-    const { items, hasMore } = matchRoutes(routes, text, limit);
-    const keep = this.scopeFilter(req);
-    this.set(id, gen, keep ? items.filter((i) => keep(i.path)) : items, hasMore, false);
   }
 
   private async startSymbols(id: "classes" | "symbols", gen: number, text: string, limit: number, req: SeRequest) {

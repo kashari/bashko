@@ -50,7 +50,7 @@ export interface PopupAction {
 
 export const popupActionLabel = (action: PopupAction): string => (action.verbatim ? action.label : tx(action.label));
 
-export type BranchGroup = "recent" | "local" | "remote";
+type BranchGroup = "recent" | "local" | "remote";
 
 export type BranchRow =
   /** Section header; an empty label draws a separator. */
@@ -107,7 +107,7 @@ export interface PrefixItem<T> {
 }
 
 /** A row of a prefix tree: a folder, or an item shown by the rest of its name. */
-export type PrefixRow<T> =
+type PrefixRow<T> =
   | { type: "folder"; key: string; label: string; depth: number; expanded: boolean }
   | { type: "leaf"; item: T; label: string; depth: number; matches: number[] | null };
 

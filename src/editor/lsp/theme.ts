@@ -19,8 +19,6 @@ const tooltipSurface = {
 
 const completionInsets = { edge: 4, padding: 6, icon: 16, gap: 6 };
 const lookupRowHeight = "max(var(--h-list-row), calc(var(--openidea-editor-font-size, var(--fs-code)) * 1.7))";
-export const completionLabelOffset =
-  1 + completionInsets.edge + completionInsets.padding + completionInsets.icon + completionInsets.gap;
 
 const completionRowMetrics = {
   // Rows grow with the editor font size (lookup text uses the editor font, as typed text does).

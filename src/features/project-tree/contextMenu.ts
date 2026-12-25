@@ -5,7 +5,7 @@ import type { PathKind } from "@/platform/copyPath";
 import { useBuildModel } from "@/platform/buildModel";
 import { getContext } from "@/platform/context";
 import { canOpenWithSystemApp, canRevealInFileManager, fileManagerName } from "@/platform/fileManager";
-import { formatBinding, hostBinding, isMacHost, shortcutLabel } from "@/platform/keymap";
+import { formatBinding, hostBinding, shortcutLabel } from "@/platform/keymap";
 import { effectiveContentRoots, validateProjectStructure } from "@/platform/languageSettings";
 import { isAbsolutePath } from "@/platform/paths";
 import { relativePath, useProject } from "@/platform/project";
@@ -37,7 +37,6 @@ import {
   referencesFor,
   delegate,
   deleteSelection,
-  findFileUsages,
   folderOf,
   openCopyDialog,
   openFile,
@@ -57,7 +56,7 @@ import { isUnavailablePath, useProjectTree } from "./store";
 import { gitEnabled } from "@/platform/gitEnabled";
 
 /** Keys handled by the project view itself (the default keymap has no entries for them). */
-export const LOCAL_KEYS: Record<string, string> = {
+const LOCAL_KEYS: Record<string, string> = {
   "project.newMenu": "Meta+N",
   "project.rename": "Shift+F6",
   "project.move": "F6",
@@ -338,13 +337,6 @@ export function contextMenuItems(
   );
 
   push(
-    inWorkspace &&
-      singleFile && {
-        id: "findUsages",
-        label: "Find Usages",
-        shortcut: keyLabel("project.findUsages"),
-        run: () => void findFileUsages(singleFile.path),
-      },
     !!folder && delegated("find.inPath", { directory: folder }, "Find in Files…", { icon: "search" }),
     !!folder && delegated("find.replaceInPath", { directory: folder }, "Replace in Files…"),
     { kind: "separator" },
@@ -372,13 +364,6 @@ export function contextMenuItems(
         label: nonRoot.length === 1 ? (nonRoot[0]!.dir ? "Copy Directory…" : "Copy File…") : "Copy…",
         shortcut: keyLabel("project.copyElement"),
         run: () => openCopyDialog(nonRoot),
-      },
-      nonRoot.length > 0 && { kind: "separator" },
-      nonRoot.length > 0 && {
-        id: "safeDelete",
-        label: "Safe Delete…",
-        shortcut: formatBinding(isMacHost() ? "Meta+Backspace" : "Delete"),
-        run: () => void deleteSelection(nodes),
       },
     ]),
     {

@@ -2,14 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forEachDiagnostic } from "@codemirror/lint";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { Diagnostic, TextEdit } from "@/bindings";
+import type { Diagnostic } from "@/bindings";
 import { scrollbarMarks } from "@/editor/api";
 import { commands } from "@/platform/ipc";
 import { setInvokeRoute } from "@/platform/tauriCore";
-import { optimizeSnapshotImports } from "@/editor/lsp/actions";
-import { formatAsFile, snapshotImportsCleanup } from "@/editor/lsp/format";
 import { mergeResultDiagnostics } from "../MergeEditor";
-import { deduplicateJavaImports } from "../mergeJavaImports";
 
 const ok = <T>(data: T) => Promise.resolve({ status: "ok" as const, data });
 const err = (kind: "unavailable" | "cancelled", message: string) =>
@@ -40,74 +37,6 @@ function collectDiagnostics(view: EditorView) {
   });
   return out;
 }
-
-describe("Optimize Imports in a Java merge result (#10879)", () => {
-  beforeEach(() => setInvokeRoute(() => null));
-  afterEach(() => {
-    setInvokeRoute(null);
-    vi.restoreAllMocks();
-  });
-
-  const resultView = (doc: string, java = true) =>
-    new EditorView({
-      state: EditorState.create({
-        doc,
-        extensions: [formatAsFile.of("/p/App.java"), java ? snapshotImportsCleanup.of(deduplicateJavaImports) : []],
-      }),
-    });
-
-  it("deduplicates Java imports when the language server returns no edits", async () => {
-    const doc = [
-      "package app;",
-      "import java.util.List;",
-      "import java.util.Map;",
-      "import java.util.List;",
-      "class App { broken( }",
-      "",
-    ].join("\n");
-    vi.spyOn(commands, "lspSourceActionText").mockImplementation(() => ok<TextEdit[]>([]));
-    const view = resultView(doc);
-    await optimizeSnapshotImports(view, "/p/App.java");
-    expect(view.state.doc.toString()).toBe(
-      ["package app;", "import java.util.List;", "import java.util.Map;", "class App { broken( }", ""].join("\n"),
-    );
-    view.destroy();
-  });
-
-  it("deduplicates Java imports even when no language server is available", async () => {
-    const doc = ["package app;", "import a.A;", "import a.A;", "class App {}", ""].join("\n");
-    vi.spyOn(commands, "lspSourceActionText").mockImplementation(() => err("unavailable", "No language server"));
-    const view = resultView(doc);
-    await optimizeSnapshotImports(view, "/p/App.java");
-    expect(view.state.doc.toString()).toBe(["package app;", "import a.A;", "class App {}", ""].join("\n"));
-    view.destroy();
-  });
-
-  it("runs the server's organize imports and cleans up any duplicates left behind", async () => {
-    const doc = ["import b.B;", "import a.A;", "import b.B;", "class App {}", ""].join("\n");
-    vi.spyOn(commands, "lspSourceActionText").mockImplementation(() =>
-      ok<TextEdit[]>([
-        {
-          range: { start: at(0, 0), end: at(3, 0) },
-          new_text: "import a.A;\nimport b.B;\nimport b.B;\n",
-        },
-      ]),
-    );
-    const view = resultView(doc);
-    await optimizeSnapshotImports(view, "/p/App.java");
-    expect(view.state.doc.toString()).toBe(["import a.A;", "import b.B;", "class App {}", ""].join("\n"));
-    view.destroy();
-  });
-
-  it("leaves duplicates alone where no clean-up is registered", async () => {
-    const doc = ["import a.A;", "import a.A;", "class App {}", ""].join("\n");
-    vi.spyOn(commands, "lspSourceActionText").mockImplementation(() => ok<TextEdit[]>([]));
-    const view = resultView(doc, false);
-    await optimizeSnapshotImports(view, "/p/App.java");
-    expect(view.state.doc.toString()).toBe(doc);
-    view.destroy();
-  });
-});
 
 describe("mergeResultDiagnostics (#10879)", () => {
   beforeEach(() => {

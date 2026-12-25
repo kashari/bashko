@@ -79,13 +79,6 @@ describe("Commit tool window Preview Diff (#1599)", () => {
     useVcs.setState({ available: true, root: "/p", repo: "/p", roots: ["/p"], status: [] });
   });
 
-  it.skip("offers a Preview Diff toggle in the changes toolbar, off by default", () => {
-    render(<CommitToolWindow />);
-    const toggle = screen.getByRole("button", { name: "Preview Diff" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByTestId("diff-preview")).toBeNull();
-  });
-
   it("shows an embedded diff pane beside the changes when enabled", () => {
     useVcs.setState({ status: [modified("/p/a.ts")] });
     render(<CommitToolWindow />);
@@ -134,24 +127,6 @@ describe("Commit tool window Preview Diff (#1599)", () => {
     fireEvent.keyDown(handle!, { key: "ArrowLeft" });
     expect(screen.getByTestId("diff-preview")).toBeTruthy();
     expect(screen.getByRole("tree", { name: "Changes" })).toBeTruthy();
-  });
-
-  it.skip("hides the pane when disabled and persists the toggle state", () => {
-    useVcs.setState({ status: [modified("/p/a.ts")] });
-    render(<CommitToolWindow />);
-    selectFirstFile();
-    const toggle = screen.getByRole("button", { name: "Preview Diff" });
-    act(() => toggle.click());
-    expect(useCommit.getState().commitDiffPreview).toBe(true);
-    expect(localStorage.getItem("openidea.vcs.commitDiffPreview")).toBe("true");
-    expect(screen.getByTestId("diff-preview")).toHaveAttribute("data-path", "/p/a.ts");
-    act(() => toggle.click());
-    expect(useCommit.getState().commitDiffPreview).toBe(false);
-    expect(localStorage.getItem("openidea.vcs.commitDiffPreview")).toBe("false");
-    expect(screen.queryByTestId("diff-preview")).toBeNull();
-    expect(previewHandle()).toBeUndefined();
-    // The tree keeps its selection across the toggling.
-    expect(screen.getByText("a.ts").closest('[role="treeitem"]')).toHaveAttribute("aria-selected", "true");
   });
 
   it("shows an empty state until exactly one file is selected", () => {

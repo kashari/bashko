@@ -37,7 +37,7 @@ export const useNewComments = create<{ comments: NewComment[] }>(() => ({ commen
 const dirtyCommentEditors = new Set<number>();
 let nextEditorId = 0;
 
-export function hasGitHubCommentDrafts(): boolean {
+function hasGitHubCommentDrafts(): boolean {
   return (
     dirtyCommentEditors.size > 0 ||
     useNewComments.getState().comments.some((c) => c.text.trim().length > 0) ||

@@ -1,4 +1,3 @@
-import type { BuildTool } from "@/bindings";
 import { getContext } from "@/platform/context";
 import { tx } from "@/platform/i18n";
 import { argKeys, contextFor, getAction, isActionVisible } from "@/platform/actions";
@@ -90,7 +89,7 @@ export function projectViewRoots(map: ReadonlyMap<string, ProjectViewRootContrib
 // link on the Git remote), each item's `preview` the copied text.
 // `copyPasteSpecial` is the editor's Copy / Paste Special › submenu (http-client: Convert to cURL and Copy).
 
-export type ContextMenuId =
+type ContextMenuId =
   | "editor"
   | "projectView"
   | "editorTab"
@@ -112,7 +111,7 @@ export type ContextMenuId =
  * `Entry::Dynamic`, e.g. `pluginTools` at the end of Tools) and in-app toolbars
  * (`commitMessage`, above the commit message). Each runs `action`.
  */
-export interface MenuSlotItem {
+interface MenuSlotItem {
   action: string;
   arg?: string | null;
   label: string;
@@ -126,15 +125,7 @@ export interface MenuSlotItem {
 
 export const useMenuSlotItems = create<{ slots: Record<string, MenuSlotItem[]> }>(() => ({ slots: {} }));
 
-export function registerMenuSlotItem(slot: string, item: MenuSlotItem): () => void {
-  useMenuSlotItems.setState((s) => ({ slots: { ...s.slots, [slot]: [...(s.slots[slot] ?? []), item] } }));
-  return () =>
-    useMenuSlotItems.setState((s) => ({
-      slots: { ...s.slots, [slot]: (s.slots[slot] ?? []).filter((i) => i !== item) },
-    }));
-}
-
-export interface ProjectViewMenuContext {
+interface ProjectViewMenuContext {
   viewId: string;
   nodes: { id: string; kind: "file" | "directory" | "virtualFolder"; path?: string }[];
 }
@@ -180,7 +171,7 @@ export interface RenderedDocMenuContext {
   translated: boolean;
 }
 
-export interface MenuGroupContribution {
+interface MenuGroupContribution {
   id: string;
   menus: ContextMenuId[];
   /** Lower first. */
@@ -224,7 +215,7 @@ export function menuGroupItems(menu: ContextMenuId, ctx: MenuGroupContext): Menu
   return out;
 }
 
-export interface GitMenuContext {
+interface GitMenuContext {
   /** The file or directory the menu targets (one path, or the selection). */
   paths: string[];
   /** Whether any target is a directory (Git menus of folders scope some actions). */
@@ -390,51 +381,9 @@ export function provideProjectViewExpanded(get: () => string[]): () => void {
   };
 }
 
-/** Expanded project view folders (absolute paths); empty without a project view. */
-export const projectViewExpanded = (): string[] => projectExpanded?.() ?? [];
-
 /** Called by the project view with the folders it newly expanded. */
 export function notifyProjectViewExpanded(paths: readonly string[]): void {
   for (const listener of projectExpandedListeners) listener(paths);
-}
-
-export function onProjectViewExpanded(listener: (paths: readonly string[]) => void): () => void {
-  projectExpandedListeners.add(listener);
-  return () => projectExpandedListeners.delete(listener);
-}
-
-const buildSyncedListeners = new Set<(tool: BuildTool, ok: boolean) => void>();
-
-/** Called by build tools when a Maven or Gradle sync finishes. */
-export function notifyBuildSynced(tool: BuildTool, ok: boolean): void {
-  for (const listener of buildSyncedListeners) listener(tool, ok);
-}
-
-export function onBuildSynced(listener: (tool: BuildTool, ok: boolean) => void): () => void {
-  buildSyncedListeners.add(listener);
-  return () => buildSyncedListeners.delete(listener);
-}
-
-/** One Java debug session's HotSwap reload: what it redefined, and how it went. */
-export interface JavaClassesRedefinedEvent {
-  /** The debug session's id. */
-  session: string;
-  /** Its run configuration's id; null for a session started without one (an attach). */
-  config: string | null;
-  classes: string[];
-  error: string | null;
-}
-
-const javaClassesRedefinedListeners = new Set<(event: JavaClassesRedefinedEvent) => void>();
-
-/** Called by the debugger after a session's HotSwap reload (the plugin runtime posts `java-classes-redefined`). */
-export function notifyJavaClassesRedefined(event: JavaClassesRedefinedEvent): void {
-  for (const listener of javaClassesRedefinedListeners) listener(event);
-}
-
-export function onJavaClassesRedefined(listener: (event: JavaClassesRedefinedEvent) => void): () => void {
-  javaClassesRedefinedListeners.add(listener);
-  return () => javaClassesRedefinedListeners.delete(listener);
 }
 
 // Commit / Local Changes selection while that tool window has focus. Provided by
@@ -447,9 +396,6 @@ export function provideChangesViewSelection(get: () => string[]): () => void {
     if (changesSelection === get) changesSelection = undefined;
   };
 }
-
-/** Selected change-tree paths (absolute) while Commit/Local Changes is focused. */
-export const changesViewSelection = (): string[] => changesSelection?.() ?? [];
 
 /** The project view node the user last selected; `dir` decides the icon and popup of the last crumb. */
 export interface ProjectViewLead {

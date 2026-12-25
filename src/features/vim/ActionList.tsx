@@ -22,7 +22,7 @@ import styles from "./ActionList.module.css";
 
 const ROW_HEIGHT = 44;
 
-export interface VimActionEntry {
+interface VimActionEntry {
   id: string;
   ideaIds: readonly string[];
   title: string;

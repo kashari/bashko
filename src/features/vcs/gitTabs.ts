@@ -17,7 +17,7 @@ export interface ContentTab {
   count?: number;
 }
 
-export interface StashTabsInput {
+interface StashTabsInput {
   combine: boolean;
   shelfCount: number;
   stashCount: number;
@@ -49,7 +49,7 @@ export function logTabLabel(t: LogTab): string {
   return t.kind === "history" ? tx`History: ${baseName(t.target)}` : tx`Log: ${t.target}`;
 }
 
-export interface GitTabsInput extends StashTabsInput {
+interface GitTabsInput extends StashTabsInput {
   /** Modal commit interface: the Git window also shows the local changes, shelves and stashes. */
   modal: boolean;
   logTabs: readonly LogTab[];

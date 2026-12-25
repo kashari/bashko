@@ -44,7 +44,7 @@ import { currentRepo, vcsKindOf } from "./store";
 import styles from "./common.module.css";
 
 /** One comparison open in the tool window: IDEA's closable tab of the VCS changes view. */
-export interface CompareTab {
+interface CompareTab {
   id: number;
   title: string;
   from: Revision;
@@ -55,7 +55,7 @@ export interface CompareTab {
 }
 
 /** The caption of a comparison, as on the comparison window's title bar. */
-export function comparisonTitle(from: Revision, to: Revision | null): string {
+function comparisonTitle(from: Revision, to: Revision | null): string {
   return to
     ? tx`Changes between ${from.label} and ${to.label}`
     : tx`Changes between ${from.label} and Local Working Tree`;
@@ -309,7 +309,7 @@ export function CompareTabs() {
 }
 
 /** The file of a comparison whose diff is `input`, with the comparison's current side order. */
-export function comparisonFileForInput(
+function comparisonFileForInput(
   files: readonly ComparisonFile[],
   input: EditorInput | null | undefined,
   from: Revision,

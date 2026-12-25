@@ -79,21 +79,6 @@ export function bracketSyntax(): BracketSyntax {
 }
 
 /**
- * The language list changed (a plugin added or removed languages): fetch it
- * again. Open documents follow through their `docLanguage` events.
- */
-export function refreshLanguageInfos(): Promise<unknown> {
-  infosPromise = null;
-  return infosBackend ? loadLanguageInfos(infosBackend) : Promise.resolve();
-}
-
-/** Test hook. */
-export function _resetLanguages() {
-  infos = null;
-  infosPromise = null;
-}
-
-/**
  * `uiMode` of the backend language for a file name (longest extension first,
  * like the backend's detection); `undefined` when the languages are not loaded
  * or none matches.
@@ -974,7 +959,7 @@ function indentationCode(text: string, lineComment: string | undefined): string 
  * Elixir, HCL, Terraform…): preserves the previous line's indentation and
  * indents one unit deeper after a block opener (`:`, `{`, `(`, `[` or keyword).
  */
-export function fallbackIndent(language?: string): Extension {
+function fallbackIndent(language?: string): Extension {
   return indentService.of((cx, pos) => {
     if (cx.state.facet(languageFacet) && !BRACE_INDENT_OVER_MODE.has(language ?? "")) return undefined;
     const lineComment = cx.state.languageDataAt<{ line?: string }>("commentTokens", pos)[0]?.line;
@@ -1051,4 +1036,10 @@ export function commentTokens(info: LanguageInfo | undefined, language = info?.i
   if (hasComments && lang && SCRIPT_RANGE_LANGUAGES.has(lang)) out.push(scriptRangesField);
   if (needsIndent) out.push(Prec.lowest(fallbackIndent(lang)));
   return out;
+}
+
+/** Test hook. */
+export function _resetLanguages() {
+  infos = null;
+  infosPromise = null;
 }

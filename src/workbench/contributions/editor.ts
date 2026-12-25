@@ -148,11 +148,6 @@ export function notifyTabTitlesChanged() {
  */
 export const useEditorTabTints = create<{ revision: number }>(() => ({ revision: 0 }));
 
-/** A `tabTint` kind's colour may have changed (a data source's colour was edited). */
-export function notifyTabTintsChanged() {
-  useEditorTabTints.setState((s) => ({ revision: s.revision + 1 }));
-}
-
 /** Bumped by `notifyEditorDocumentChanged`; selectors reading `isDirty` re-run on it. */
 export const useEditorDocuments = create<{ revision: number }>(() => ({ revision: 0 }));
 export const useStandaloneEditor = create<{ title: string | null }>(() => ({ title: null }));
@@ -190,15 +185,6 @@ export interface EditorOutline {
 
 export const useEditorOutlines = create<{ byTab: ReadonlyMap<string, EditorOutline> }>(() => ({ byTab: new Map() }));
 
-export function setEditorOutline(tabId: string, outline: EditorOutline | null) {
-  useEditorOutlines.setState(({ byTab }) => {
-    const next = new Map(byTab);
-    if (outline) next.set(tabId, outline);
-    else next.delete(tabId);
-    return { byTab: next };
-  });
-}
-
 // Split panes can share the same input, while each tab has its own view state.
 const viewTitles = new Map<string, { input: EditorInput; title: string }>();
 
@@ -225,7 +211,7 @@ export function registerEditorTabViewTitle(tabId: string, input: EditorInput, ti
 // the file (size, binary content); the first non-null answer wins.
 
 /** Resources acquired while resolving belong to the request until its tab is admitted. */
-export interface FileEditorResolutionContext {
+interface FileEditorResolutionContext {
   /** Commit is synchronous: no close/project transition may interleave with tab insertion. */
   onAdmission(commit: () => void, rollback: () => Promise<void>): void;
   /**
@@ -264,19 +250,12 @@ export function registerFileEditorProvider(p: FileEditorProvider): () => void {
  * `vscode-notebook-cell:` URI): the editor hands them over instead of opening
  * them as a server-provided virtual document.
  */
-export interface UriOpener {
+interface UriOpener {
   scheme: string;
   open(uri: string, options: OpenOptions): Promise<void>;
 }
 
 const uriOpeners = new Map<string, UriOpener>();
-
-export function registerUriOpener(o: UriOpener): () => void {
-  uriOpeners.set(o.scheme, o);
-  return () => {
-    if (uriOpeners.get(o.scheme) === o) uriOpeners.delete(o.scheme);
-  };
-}
 
 export function uriOpenerFor(uri: string): UriOpener | undefined {
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]+):/.exec(uri)?.[1];
@@ -297,14 +276,6 @@ function* fileEditorCandidates(path: string) {
 /** First provider that might claim a file, without opening it or probing its contents. */
 export function firstFileEditorCandidate(path: string): string | undefined {
   return fileEditorCandidates(path).next().value?.id;
-}
-
-/** First provider with an explicit path matcher claiming `path` (excludes catch-all content probers). */
-export function firstMatchedFileEditorCandidate(path: string): string | undefined {
-  for (const provider of fileEditorCandidates(path)) {
-    if (provider.matches) return provider.id;
-  }
-  return undefined;
 }
 
 const inFlightFileProbes = new Map<string, Promise<FileProbe>>();
@@ -369,7 +340,7 @@ export async function resolveFileEditor(path: string): Promise<FileEditorResolut
 // association wins over the built-in viewers.
 
 /** Hands a file to another application instead of opening an editor tab. */
-export interface ExternalFileOpenHandler {
+interface ExternalFileOpenHandler {
   id: string;
   /** Lower asks first. Default 100. */
   order?: number;
@@ -381,23 +352,8 @@ export interface ExternalFileOpenHandler {
 
 const externalFileOpenHandlers = new Map<string, ExternalFileOpenHandler>();
 
-export function registerExternalFileOpenHandler(handler: ExternalFileOpenHandler): () => void {
-  externalFileOpenHandlers.set(handler.id, handler);
-  return () => {
-    if (externalFileOpenHandlers.get(handler.id) === handler) externalFileOpenHandlers.delete(handler.id);
-  };
-}
-
 /** Default custom editors that should open in the IDE instead of an associated app. */
 const externalOpenSuppressions = new Map<string, (path: string) => boolean>();
-
-/** Skip associated-application open for paths a default custom editor claims. */
-export function registerExternalOpenSuppression(id: string, matches: (path: string) => boolean): () => void {
-  externalOpenSuppressions.set(id, matches);
-  return () => {
-    if (externalOpenSuppressions.get(id) === matches) externalOpenSuppressions.delete(id);
-  };
-}
 
 function externalOpenSuppressed(path: string): boolean {
   return [...externalOpenSuppressions.values()].some((matches) => matches(path));
@@ -465,31 +421,6 @@ export const useTextEditorWrappers = create<{
   wrappers: new Map(),
   overrides: {},
 }));
-
-export function registerTextEditorWrapper(w: TextEditorWrapperContribution): () => void {
-  useTextEditorWrappers.setState((s) => ({ wrappers: new Map(s.wrappers).set(w.id, w) }));
-  return () =>
-    useTextEditorWrappers.setState((s) => {
-      if (s.wrappers.get(w.id) !== w) return s;
-      const wrappers = new Map(s.wrappers);
-      wrappers.delete(w.id);
-      return { wrappers };
-    });
-}
-
-export function setTextEditorWrapperOverride(path: string, wrapperId: string | null): void {
-  const key = ipcPath(path);
-  useTextEditorWrappers.setState((s) => {
-    if (wrapperId === null) {
-      if (!(key in s.overrides)) return s;
-      const overrides = { ...s.overrides };
-      delete overrides[key];
-      return { overrides };
-    }
-    if (s.overrides[key] === wrapperId) return s;
-    return { overrides: { ...s.overrides, [key]: wrapperId } };
-  });
-}
 
 export function clearTextEditorWrapperOverrides(): void {
   useTextEditorWrappers.setState((s) => (Object.keys(s.overrides).length ? { overrides: {} } : s));
@@ -569,7 +500,7 @@ export function textEditorWrapperFor(
  * `tabId` is the group's text editor tab, or null while it shows anything else (the panel is
  * hidden then, still mounted).
  */
-export interface EditorGroupPanelContribution {
+interface EditorGroupPanelContribution {
   id: string;
   /** Pixels. */
   width: number;
@@ -579,17 +510,6 @@ export interface EditorGroupPanelContribution {
 export const useEditorGroupPanels = create<{ panels: Map<string, EditorGroupPanelContribution> }>(() => ({
   panels: new Map(),
 }));
-
-export function registerEditorGroupPanel(p: EditorGroupPanelContribution): () => void {
-  useEditorGroupPanels.setState((s) => ({ panels: new Map(s.panels).set(p.id, p) }));
-  return () =>
-    useEditorGroupPanels.setState((s) => {
-      if (s.panels.get(p.id) !== p) return s;
-      const panels = new Map(s.panels);
-      panels.delete(p.id);
-      return { panels };
-    });
-}
 
 /**
  * Spread on an element that handles files dropped from the OS itself (copy into
@@ -602,9 +522,9 @@ export const OWNS_FILE_DROP = { "data-owns-file-drop": "" } as const;
 // Services implemented by one feature and consumed by others. The provider
 // calls `provide*` during activation; consumers call through the accessor.
 
-export type EditorDropEdge = "left" | "right" | "top" | "bottom";
+type EditorDropEdge = "left" | "right" | "top" | "bottom";
 
-export interface EditorDropTarget {
+interface EditorDropTarget {
   paneId: string;
   zone: EditorDropEdge | "center";
   index?: number;
@@ -763,7 +683,7 @@ export interface EditorService {
 }
 
 /** A target of {@link EditorService.chooseDeclaration}: an index symbol's place, name and container. */
-export interface DeclarationChoice extends Location {
+interface DeclarationChoice extends Location {
   name: string;
   kind: SymbolKind;
   container: string | null;
@@ -786,7 +706,7 @@ export interface EditorCloseSession {
  * features register handlers for their own drag types (e.g. an agent task or a terminal tab
  * dragged from a tool window) without the editor depending on them.
  */
-export interface EditorDropHandler {
+interface EditorDropHandler {
   accepts(type: string, data?: DragData): boolean;
   /** Whether dropping near an editor pane's edge splits off a new group on that side. */
   allowSplit?: boolean;
@@ -798,15 +718,6 @@ export interface EditorDropHandler {
 }
 
 const editorDropHandlers: EditorDropHandler[] = [];
-
-/** Registers a handler for drags dropped on editor content; returns the unregister. */
-export function registerEditorDropHandler(handler: EditorDropHandler): () => void {
-  editorDropHandlers.push(handler);
-  return () => {
-    const i = editorDropHandlers.indexOf(handler);
-    if (i >= 0) editorDropHandlers.splice(i, 1);
-  };
-}
 
 /** Whether any registered handler takes this drag. */
 export function acceptsEditorDrop(type: string, data?: DragData): boolean {
@@ -843,12 +754,12 @@ export function dropOnEditor(data: DragData, target?: EditorDropTarget): boolean
 // window's navigator; the latest registration per tool window wins.
 
 /** 1-based position of the occurrence navigated to, among `total`. */
-export interface OccurrenceStep {
+interface OccurrenceStep {
   index: number;
   total: number;
 }
 
-export interface OccurrenceNavigator {
+interface OccurrenceNavigator {
   /**
    * Selects the next (1) / previous (-1) occurrence and opens it in the editor,
    * focusing the editor only when `focusEditor` (the action ran outside the tool
@@ -876,7 +787,7 @@ export function occurrenceNavigator(toolWindow: string): OccurrenceNavigator | n
 // Edit › Undo / Redo outside text fields and editors
 
 /** Undo / Redo for `focused` in a view with its own history (Project view file operations); true when handled. */
-export type UndoHandler = (command: "undo" | "redo", focused: Element) => boolean;
+type UndoHandler = (command: "undo" | "redo", focused: Element) => boolean;
 
 const undoHandlers = new Set<UndoHandler>();
 
@@ -942,45 +853,16 @@ export function registerEditorBanner(banner: EditorBannerContribution): () => vo
 }
 
 // File templates contributed by plugins, consumed by the templates feature.
-export const useContributedFileTemplates = create<{ templates: import("@/platform/fileTemplates").FileTemplate[] }>(
-  () => ({ templates: [] }),
-);
-
-export function addContributedFileTemplate(t: import("@/platform/fileTemplates").FileTemplate): () => void {
-  useContributedFileTemplates.setState((s) => ({ templates: [...s.templates.filter((x) => x.id !== t.id), t] }));
-  return () => useContributedFileTemplates.setState((s) => ({ templates: s.templates.filter((x) => x !== t) }));
-}
 
 /**
  * Flush contributed document indexes before workspace usages or refactoring. A refactoring
  * refuses (throws) while an index is incomplete; usages go ahead and resolve `false`, so the
  * results can say they may be incomplete.
  */
-export type DocumentIndexPurpose = "usages" | "refactor";
+type DocumentIndexPurpose = "usages" | "refactor";
 type DocumentIndexSync = (path: string, purpose: DocumentIndexPurpose) => Promise<boolean | void>;
 const documentIndexSync = new Set<DocumentIndexSync>();
-export function registerDocumentIndexSync(sync: DocumentIndexSync): () => void {
-  documentIndexSync.add(sync);
-  return () => {
-    documentIndexSync.delete(sync);
-  };
-}
 export async function synchronizeDocumentIndexes(path: string, purpose: DocumentIndexPurpose): Promise<boolean> {
   const complete = await Promise.all([...documentIndexSync].map((sync) => sync(path, purpose)));
   return complete.every((c) => c !== false);
-}
-
-/** Read-only named snippets supplied by plugins. */
-export interface ContributedSnippet {
-  id: string;
-  pluginName: string;
-  language: string;
-  prefixes: string[];
-  body: string;
-  description: string;
-}
-export const useContributedSnippets = create<{ snippets: ContributedSnippet[] }>(() => ({ snippets: [] }));
-export function addContributedSnippets(snippets: ContributedSnippet[]): () => void {
-  useContributedSnippets.setState((s) => ({ snippets: [...s.snippets, ...snippets] }));
-  return () => useContributedSnippets.setState((s) => ({ snippets: s.snippets.filter((x) => !snippets.includes(x)) }));
 }

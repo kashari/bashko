@@ -60,7 +60,7 @@ export const EMPTY_REVIEW_GUTTER: ReviewGutterState = {
 
 export const setReviewGutterState = StateEffect.define<ReviewGutterState>();
 
-export function isLineCommentable(state: ReviewGutterState, line: number): boolean {
+function isLineCommentable(state: ReviewGutterState, line: number): boolean {
   return state.commentable.some((r) => line >= r.start && line < r.end);
 }
 

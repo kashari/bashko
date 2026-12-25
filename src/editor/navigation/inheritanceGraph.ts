@@ -11,7 +11,6 @@ import { commands, type ClassInheritance, type Location, type OutlineItem } from
 import { lspRequest } from "@/editor/lsp/lsp";
 import { useProject } from "@/platform/project";
 import { readManyFileLines } from "@/editor/lsp/files";
-import { openEditorPaths } from "@/editor/api";
 import { useTasks } from "@/workbench/tasks";
 import { baseName } from "./structureNav";
 
@@ -33,51 +32,6 @@ useTasks.subscribe((state, previous) => {
   if (previous.indexing && !state.indexing) forgetInheritanceGraph();
 });
 
-/** A Python source file: the only kind that changes the inheritance graph. */
-const isPythonFile = (path: string) => path.endsWith(".py") || path.endsWith(".pyi");
-
-/**
- * The changed files the graph was just patched for: the gutter and the inspections both hear one
- * change in the same task, and the second skips it. Cleared after that task, so a later save of
- * the same files patches again.
- */
-let patched: string | null = null;
-
-/**
- * Brings the cached graph up to date with changed files. A save of open Python files fetches
- * only their classes (from the live buffers) and replaces their entries, so the class just
- * added to an open file reaches the gutter markers and the inspections without re-serialising
- * every class of the project into the webview, which froze the editor for seconds per save in
- * projects with tens of thousands of Python files (#9069). A Python file changed outside an
- * editor drops the graph: the index may not have caught up with it yet.
- */
-export function updateInheritanceGraphForChanged(paths: readonly string[]) {
-  const python = [...new Set(paths.filter(isPythonFile))].sort();
-  if (!python.length || !cache) return;
-  const open = openEditorPaths();
-  if (!python.every((p) => open.includes(p))) {
-    forgetInheritanceGraph();
-    return;
-  }
-  const key = python.join("\0");
-  if (patched === key) return;
-  patched = key;
-  queueMicrotask(() => {
-    if (patched === key) patched = null;
-  });
-  const { root, promise: previous } = cache;
-  const changed = new Set(python);
-  const promise = Promise.all([previous, lspRequest(() => commands.navInheritanceOf(python))]).then(
-    ([graph, fresh]) => [...graph.filter((c) => !changed.has(c.path)), ...fresh],
-  );
-  cache = { root, promise };
-  indexCache = null;
-  // A failed patch must not stick: the next caller fetches the whole graph again.
-  promise.catch(() => {
-    if (cache?.promise === promise) cache = null;
-  });
-}
-
 /** The project's classes and their base names, fetched once per project and invalidation. */
 export function pythonInheritanceGraph(): Promise<ClassInheritance[]> {
   const root = useProject.getState().project?.root ?? "";
@@ -93,7 +47,7 @@ export function pythonInheritanceGraph(): Promise<ClassInheritance[]> {
 }
 
 /** Where a name written in a file comes from: the module of a `from` import and the name it is declared under there. */
-export interface ImportBinding {
+interface ImportBinding {
   module: string;
   name: string;
 }
@@ -291,7 +245,7 @@ export function inheritanceIndex(graph: readonly ClassInheritance[], deps: Inher
 }
 
 /** The graph indexed once per project, with what every consumer derives from it. */
-export interface PythonIndex {
+interface PythonIndex {
   classes: readonly ClassInheritance[];
   index: InheritanceIndex;
   /**
@@ -327,15 +281,6 @@ export function projectPythonIndex(): Promise<PythonIndex> {
     });
   }
   return indexCache.pending;
-}
-
-/** An open buffer's imports can change before the saved declarations refresh the index. */
-export function invalidatePythonImports(path: string) {
-  if (!indexCache) return;
-  void indexCache.pending.then(
-    ({ index }) => index.invalidateImports(path),
-    () => {},
-  );
 }
 
 /** Identifies one class declaration in the graph. */
@@ -430,13 +375,13 @@ export async function baseDeclarations(index: InheritanceIndex, cls: ClassInheri
 const EMPTY_BASES: ReadonlySet<string> = new Set(["object", "ABC", "Generic", "Protocol"]);
 
 /** One class `cls` inherits from, and how far up it sits (its direct bases are depth 1). */
-export interface AncestorNode {
+interface AncestorNode {
   decl: ClassInheritance;
   depth: number;
 }
 
 /** Ancestors of `cls`, and how deep the first base the project does not declare sits. */
-export interface AncestryResolution {
+interface AncestryResolution {
   /** The declarations `cls` inherits from, nearest first. */
   ancestors: AncestorNode[];
   /**
@@ -452,7 +397,7 @@ export interface AncestryResolution {
  * at which depth the chain leaves the project. A rule that reasons about an ancestor at
  * depth `d` is sound exactly while `firstUnresolvedDepth > d`.
  */
-export async function ancestryResolution(
+async function ancestryResolution(
   index: InheritanceIndex,
   cls: ClassInheritance,
   depth = 8,

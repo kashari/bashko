@@ -26,7 +26,7 @@ export const REMOTE_FILES_DRAG = "application/x-openidea-remote-files";
  */
 export const CHANGES_DRAG = "application/x-openidea-changes";
 
-export interface DropTarget {
+interface DropTarget {
   accepts(type: string, data: DragData): boolean;
   /** The pointer moved over the target. */
   over(data: DragData, x: number, y: number): void;
@@ -182,7 +182,7 @@ export function setDragRequiresAlt(fn: () => boolean) {
 }
 export const dragRequiresAlt = () => requiresAlt();
 
-export interface PointerDrop {
+interface PointerDrop {
   x: number;
   y: number;
   /** True when a registered target accepted the drop. */

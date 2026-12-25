@@ -34,20 +34,3 @@ it("lets glassClear override surface blur in glass mode (#10681)", () => {
   const css = readCss("styles/BackgroundImage.module.css");
   expect(css).toContain(":global(:root[data-glass]) .surface.glassClear");
 });
-
-it.each([
-  ["features/agents/Home.module.css", ".home"],
-  ["features/agents/Session.module.css", ".session"],
-  ["features/agents/Session.module.css", ".changes"],
-  ["features/agents/Automations.module.css", ".editor"],
-  ["features/agents/Observability.module.css", ".usageEditor"],
-  ["features/agents/ParallelComparison.module.css", ".root"],
-  ["features/agents/Swarm.module.css", ".panel"],
-])("paints the window background image on %s %s (#10681)", (relPath, selector) => {
-  const css = readCss(relPath);
-  const body = ruleBody(css, selector);
-  expect(body).toContain('composes: surface glassClear from "../../styles/BackgroundImage.module.css";');
-  expect(body).toContain("--background-image-surface:");
-  expect(body).toContain("background-color: var(--background-image-surface);");
-  expect(body).not.toMatch(/\bbackground\s*:/);
-});

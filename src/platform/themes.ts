@@ -11,7 +11,7 @@ export const BUILTIN_THEMES = [
 ] as const;
 
 export type BuiltinThemeId = (typeof BUILTIN_THEMES)[number]["id"];
-export const BUILTIN_THEME_IDS: readonly BuiltinThemeId[] = BUILTIN_THEMES.map((t) => t.id);
+const BUILTIN_THEME_IDS: readonly BuiltinThemeId[] = BUILTIN_THEMES.map((t) => t.id);
 export function isBuiltinTheme(value: unknown): value is BuiltinThemeId {
   return typeof value === "string" && (BUILTIN_THEME_IDS as readonly string[]).includes(value);
 }
@@ -22,7 +22,7 @@ export function themeKind(id: BuiltinThemeId): "light" | "dark" {
 // --- themes contributed at runtime (plugins) ---------------------------------
 
 /** A plugin theme as a theme setting value: `plugin:<pluginId>/<themeId>`. */
-export type PluginThemeRef = `plugin:${string}`;
+type PluginThemeRef = `plugin:${string}`;
 /** Any theme the settings can name: built-in or contributed. */
 export type ThemeChoiceId = BuiltinThemeId | PluginThemeRef;
 
@@ -40,8 +40,6 @@ export interface ThemeChoice {
 
 /** What a theme adds to Appearance beyond its tokens. */
 export type ThemeAppearance = Pick<ThemeChoice, "glass" | "backgroundImage">;
-
-export const pluginThemeRef = (pluginId: string, themeId: string): PluginThemeRef => `plugin:${pluginId}/${themeId}`;
 
 export function parsePluginThemeRef(value: unknown): { pluginId: string; themeId: string } | null {
   if (typeof value !== "string" || !value.startsWith("plugin:")) return null;
@@ -74,22 +72,8 @@ function rememberedKinds(): Record<string, "light" | "dark"> {
   }
 }
 
-/** Offers a contributed theme until the returned function is called. */
-export function addContributedTheme(theme: ThemeChoice): () => void {
-  useContributedThemes.setState((s) => ({ themes: [...s.themes.filter((t) => t.id !== theme.id), theme] }));
-  // Its kind outlives the plugin: a disabled plugin's theme falls back to the built-in of that kind.
-  try {
-    const kinds = rememberedKinds();
-    if (kinds[theme.id] !== theme.kind)
-      localStorage.setItem(KINDS_KEY, JSON.stringify({ ...kinds, [theme.id]: theme.kind }));
-  } catch {
-    /* storage unavailable */
-  }
-  return () => useContributedThemes.setState((s) => ({ themes: s.themes.filter((t) => t !== theme) }));
-}
-
 /** Themes of one origin: the built-in ones, or one plugin's. */
-export interface ThemeGroup {
+interface ThemeGroup {
   /** The contributing plugin; none for the built-in themes. */
   pluginId?: string;
   /** The plugin's name. */
@@ -130,7 +114,7 @@ export function themeChoices(
  * `plugin-scheme:<pluginId>/<themeId>`. A theme's scheme file is merged into its
  * tokens on install, so the theme's editor tokens are the scheme.
  */
-export type PluginSchemeRef = `plugin-scheme:${string}`;
+type PluginSchemeRef = `plugin-scheme:${string}`;
 
 export interface ContributedScheme {
   id: PluginSchemeRef;
@@ -143,9 +127,6 @@ export interface ContributedScheme {
   tokens: Record<string, string>;
 }
 
-export const pluginSchemeRef = (pluginId: string, themeId: string): PluginSchemeRef =>
-  `plugin-scheme:${pluginId}/${themeId}`;
-
 export function parsePluginSchemeRef(value: unknown): { pluginId: string; themeId: string } | null {
   if (typeof value !== "string" || !value.startsWith("plugin-scheme:")) return null;
   const rest = value.slice("plugin-scheme:".length);
@@ -157,14 +138,6 @@ export function parsePluginSchemeRef(value: unknown): { pluginId: string; themeI
 /** Editor colour schemes of live theme plugins, next to the built-in and imported ones. */
 export const useContributedSchemes = create<{ schemes: readonly ContributedScheme[] }>(() => ({ schemes: [] }));
 
-/** Offers a contributed scheme until the returned function is called. */
-export function addContributedScheme(scheme: ContributedScheme): () => void {
-  useContributedSchemes.setState((s) => ({
-    schemes: [...s.schemes.filter((t) => t.id !== scheme.id), scheme],
-  }));
-  return () => useContributedSchemes.setState((s) => ({ schemes: s.schemes.filter((t) => t !== scheme) }));
-}
-
 /** The contributed scheme `id`, while its theme's plugin is live. */
 export function contributedScheme(id: string | undefined): ContributedScheme | undefined {
   if (!id) return undefined;
@@ -172,7 +145,7 @@ export function contributedScheme(id: string | undefined): ContributedScheme | u
 }
 
 /** Schemes of one origin: one theme plugin's, by plugin name, its schemes by name. */
-export interface SchemeGroup {
+interface SchemeGroup {
   pluginId: string;
   origin?: string;
   schemes: ContributedScheme[];
@@ -197,30 +170,6 @@ export function schemeGroups(
 }
 
 /**
- * Shows a plugin theme in this window without selecting it, `null` none, or
- * `"selected"` the one selected again. The plugins feature provides it.
- */
-export type PluginThemePreview = (theme: PluginThemeRef | null | "selected") => void;
-
-let pluginThemePreview: PluginThemePreview | null = null;
-
-export function providePluginThemePreview(preview: PluginThemePreview): () => void {
-  pluginThemePreview = preview;
-  return () => {
-    if (pluginThemePreview === preview) pluginThemePreview = null;
-  };
-}
-
-export function previewPluginTheme(theme: PluginThemeRef | null | "selected"): void {
-  pluginThemePreview?.(theme);
-}
-
-/** Whether `id` can be applied now (a contributed theme's plugin may be off). */
-export function isThemeAvailable(id: ThemeChoiceId): boolean {
-  return isBuiltinTheme(id) || useContributedThemes.getState().themes.some((t) => t.id === id);
-}
-
-/**
  * The built-in theme under `id`: itself, or for a contributed theme the
  * light / dark default of its kind (the base its tokens apply over, and what
  * shows while its plugin is off).
@@ -234,7 +183,7 @@ export function baseTheme(id: ThemeChoiceId, fallback: BuiltinThemeId = "light")
 // --- file icon themes (plugins) -------------------------------------------------
 
 /** A pack of patterns the user turns on or off. Groups a choice turns on are left out: the choice owns them. */
-export interface IconThemePack {
+interface IconThemePack {
   id: string;
   name: string;
   enabled: boolean;
@@ -242,14 +191,14 @@ export interface IconThemePack {
   icon?: string;
 }
 
-export interface IconThemeVariant {
+interface IconThemeVariant {
   id: string;
   name: string;
   default: string;
   options: readonly { id: string; name: string; icon?: string }[];
 }
 
-export type IconThemeSettingOption =
+type IconThemeSettingOption =
   | "hideFiles"
   | "hideFolders"
   | "hideUiIcons"
@@ -266,7 +215,7 @@ export type IconThemeSettingOption =
   | "rowHeight";
 
 /** How a `choice` item is drawn: a dropdown (the default), radio buttons or a segmented control. */
-export type IconThemeChoicePresentation = "select" | "radio" | "segmented";
+type IconThemeChoicePresentation = "select" | "radio" | "segmented";
 
 export interface IconThemeSettingItem {
   option: IconThemeSettingOption;
@@ -279,7 +228,7 @@ export interface IconThemeSettingItem {
   default?: number | string | null;
 }
 
-export interface IconThemeSettingsSection {
+interface IconThemeSettingsSection {
   title: string;
   items: readonly IconThemeSettingItem[];
 }
@@ -312,8 +261,3 @@ export interface IconThemeChoice {
 
 /** File icon themes of live plugins, for Settings › Appearance. */
 export const useContributedIconThemes = create<{ themes: readonly IconThemeChoice[] }>(() => ({ themes: [] }));
-
-export function addContributedIconTheme(theme: IconThemeChoice): () => void {
-  useContributedIconThemes.setState((s) => ({ themes: [...s.themes.filter((t) => t.id !== theme.id), theme] }));
-  return () => useContributedIconThemes.setState((s) => ({ themes: s.themes.filter((t) => t !== theme) }));
-}

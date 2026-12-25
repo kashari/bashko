@@ -22,7 +22,7 @@ export const GUTTER_ICON_GROUPS = [
   { id: "lambda" },
 ] as const;
 
-export type GutterIconGroup = (typeof GUTTER_ICON_GROUPS)[number]["id"];
+type GutterIconGroup = (typeof GUTTER_ICON_GROUPS)[number]["id"];
 
 type GroupPrefs = Pick<EditorExtras, "showGutterIcons" | "gutterIconsDisabled"> &
   Partial<Pick<EditorExtras, "gutterIconsEnabled">>;

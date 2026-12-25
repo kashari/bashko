@@ -48,11 +48,6 @@ export function useAddLibraryRequest(): AddLibraryRequest | null {
   return useAddLibraryDialog((s) => s.request);
 }
 
-/** Test hook: the currently open Create Library dialog request. */
-export function pendingAddLibraryDialog(): AddLibraryRequest | null {
-  return useAddLibraryDialog.getState().request;
-}
-
 // ---------------------------------------------------------------------------
 // Directory probing (cached for collapsed folders inspected before context menu)
 
@@ -74,7 +69,7 @@ export function isJarPath(path: string): boolean {
   return JAR_EXT.test(path);
 }
 
-export function isWebInfLibPath(rel: string): boolean {
+function isWebInfLibPath(rel: string): boolean {
   return WEB_INF_LIB.test(normalizeFolder(rel));
 }
 
@@ -82,7 +77,7 @@ export function isWebInfLibPath(rel: string): boolean {
  * Whether `absPath` is already covered by an entry in `libraries`.
  * A JAR directory entry covers itself and any `.jar` file inside it.
  */
-export function isAlreadyInLibraries(
+function isAlreadyInLibraries(
   absPath: string,
   isDir: boolean,
   root: string,

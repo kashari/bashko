@@ -6,7 +6,7 @@
  * out). The rest is listed as not imported.
  */
 import { Fragment, useEffect, useState } from "react";
-import type { CustomKeymap, DataSource, JetBrainsRecentImport, JetBrainsSettings, LanguageCodeStyle } from "@/bindings";
+import type { CustomKeymap, JetBrainsRecentImport, JetBrainsSettings, LanguageCodeStyle } from "@/bindings";
 import { actionToggled, executeAction, getAction } from "@/platform/actions";
 import { customSchemes } from "@/platform/colorScheme";
 import { createFontProbeCanvas, fontsLoaded, monoFontFamily } from "@/platform/fonts";
@@ -16,7 +16,7 @@ import { addIdeaKeymap, parseIdeaKeymap } from "@/platform/ideaKeymap";
 import { call, commands } from "@/platform/ipc";
 import { guessOs } from "@/platform/platformInfo";
 import { useProject } from "@/platform/project";
-import { maybeDatabaseService, notifications } from "@/workbench/contributions";
+import { notifications } from "@/workbench/contributions";
 import { ask } from "@/workbench/messages";
 import { loadRecent } from "@/features/welcome/recent";
 import styles from "./app.module.css";
@@ -37,7 +37,7 @@ import {
   SMART_BACKSPACE,
 } from "./jetbrainsOptions";
 
-export interface JetBrainsImportPlan {
+interface JetBrainsImportPlan {
   /** Settings writes, in order: `settingsSet("global", key, JSON.stringify(value))`. */
   writes: [key: string, value: unknown][];
   /** What the confirmation lists (translated): the setting and its imported value. */
@@ -55,7 +55,6 @@ export interface JetBrainsImportPlan {
   /** Installed plugins: offered for install after the import, or turned into settings. */
   plugins?: JetBrainsPluginsImport;
   /** The Database tool's data sources, added app-wide once after confirmation. */
-  dataSources?: DataSource[];
 }
 
 /** The settings the import builds on (`settingsGetGlobal`). */
@@ -73,7 +72,7 @@ interface CurrentSettings {
 }
 
 /** The JDK home at `path` as Add JDK from Disk would add it; null when it is not one. */
-export type JdkAt = (path: string) => Promise<string | null>;
+type JdkAt = (path: string) => Promise<string | null>;
 
 const jdkHome: JdkAt = (path) =>
   call(commands.sdkJdkAt(path)).then(
@@ -155,7 +154,7 @@ const onOff = (v: boolean) => (v ? tx("On") : tx("Off"));
 const DEFAULT_LINE_SPACING = 1.2;
 
 /** The font's own line height in px, as IDEA's editor takes it from Java's FontMetrics. */
-export type FontHeight = (family: string, size: number) => Promise<number | undefined> | number | undefined;
+type FontHeight = (family: string, size: number) => Promise<number | undefined> | number | undefined;
 
 /** WebKit reports whole-pixel metrics; measured this large, they keep the font's fractions. */
 const PROBE_SIZE = 1000;
@@ -494,25 +493,6 @@ export async function planJetBrainsImport(
 
   const has = (prefix: string) => bundle.entries.some((e) => e.startsWith(prefix));
   if (has("codestyles/")) plan.skipped.push(tx("Code Style options other than Tabs and Indents"));
-  const dataSourcesXml = bundle.files["options/dataSources.xml"];
-  const home = dataSourcesXml
-    ? await import("@tauri-apps/api/path").then((paths) => paths.homeDir()).catch(() => undefined)
-    : undefined;
-  const { sources, skipped } = maybeDatabaseService()?.parseJetBrainsDataSources(
-    dataSourcesXml,
-    bundle.files["options/dataSources.local.xml"],
-    home,
-  ) ?? { sources: [], skipped: 0 };
-  if (sources.length) {
-    plan.dataSources = sources;
-    const imported = sources.length;
-    plan.rows.push({
-      label: tx("Data sources"),
-      value: skipped ? tx`${imported} to import, ${skipped} skipped` : tx`${imported} to import`,
-    });
-  } else if (skipped) {
-    plan.invalid.push(tx`${skipped} data sources without usable connection details`);
-  }
   if (bundle.files["installed.txt"]) {
     const plugins = planJetBrainsPlugins(bundle.files["installed.txt"], bundle.files["disabled_plugins.txt"]);
     plan.plugins = plugins;
@@ -606,7 +586,7 @@ export async function importJetBrainsSettings(path: string) {
         .then((market) => suggestPlugins(plugins.candidates, market))
         .catch(() => null)
     : undefined;
-  if (!plan.writes.length && !pending && !plugins?.vim && !hasRecent && !plan.dataSources?.length) {
+  if (!plan.writes.length && !pending && !plugins?.vim && !hasRecent) {
     const details = [...plan.invalid].join(", ");
     notifications().notify({
       level: "warning",
@@ -628,20 +608,13 @@ export async function importJetBrainsSettings(path: string) {
     // oxlint-disable-next-line no-await-in-loop -- each write updates the settings value stored once at the end
     settings = await call(commands.settingsSet("global", key, JSON.stringify(value)));
   useProject.setState({ settings });
-  const dataSources = plan.dataSources?.length ? await call(commands.dbImportGlobalSources(plan.dataSources)) : null;
   if (plugins?.vim && !actionToggled(getAction("vim.toggle"))) void executeAction("vim.toggle");
   const imported = hasRecent ? await call(commands.recentImportJetbrains(path, false)).catch(() => null) : null;
   if (imported) void loadRecent();
   notifications().notify({
     level: "info",
     title: "Settings imported",
-    body:
-      [
-        imported ? recentImportSummary(imported) : null,
-        dataSources === null ? null : tx`Data sources added: ${dataSources}`,
-      ]
-        .filter(Boolean)
-        .join("\n") || path,
+    body: [imported ? recentImportSummary(imported) : null].filter(Boolean).join("\n") || path,
     key: "app.settingsImport",
   });
   if (useProject.getState().project && plan.inspectionProfiles?.length)

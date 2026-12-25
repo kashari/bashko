@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { useGivenTx } from "@/platform/i18n";
 import styles from "./Slider.module.css";
 
-export interface SliderProps {
+interface SliderProps {
   value: number;
   min: number;
   max: number;

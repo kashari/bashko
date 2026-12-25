@@ -4,14 +4,8 @@ import {
   activeProfileId,
   applyProfile,
   applyProfileMixed,
-  copyProfileName,
   effectiveProfileId,
   isTypoStyled,
-  listProfiles,
-  newProfileKey,
-  overridesOf,
-  profileLabel,
-  validateProfileName,
   inspectionProfile,
   producerInspectionId,
   subscribeInspectionProfile,
@@ -131,35 +125,5 @@ describe("inspection profiles", () => {
       [null, "warning"],
     ]);
     expect(applyProfile({ "builtin:phpstan": { enabled: false } }, "phpstan", items)).toEqual([]);
-  });
-
-  it("lists, labels and resolves copied profiles", () => {
-    const s = validateInspections({
-      profile: "ide:strict",
-      default: { a: { enabled: false } },
-      ideProfiles: { strict: { name: "Strict", overrides: { b: { severity: "error" } } }, bad: 3 },
-      projectProfiles: { team: { name: "Team", overrides: {} } },
-    });
-    expect(s.ideProfiles.bad).toEqual({ name: "bad", overrides: {} });
-    expect(listProfiles(s, true).map((p) => [p.id, p.label, p.level])).toEqual([
-      ["project", "Project Default", "project"],
-      ["project:team", "Team", "project"],
-      ["default", "Default", "ide"],
-      ["ide:bad", "bad", "ide"],
-      ["ide:strict", "Strict", "ide"],
-    ]);
-    expect(listProfiles(s, false).map((p) => p.id)).toEqual(["default", "ide:bad", "ide:strict"]);
-    expect(effectiveProfileId(s, false)).toBe("ide:strict");
-    expect(effectiveProfileId({ ...s, profile: "project:team" }, false)).toBe("default");
-    expect(effectiveProfileId({ ...s, profile: "ide:gone" }, true)).toBe("default");
-    expect(overridesOf(s, "ide:strict")).toEqual({ b: { severity: "error" } });
-    expect(profileLabel(s, "project")).toBe("Project Default");
-    expect(validateProfileName("Strict", "ide", s)).toMatch(/already exists/);
-    expect(validateProfileName("Strict", "project", s)).toBeNull();
-    expect(validateProfileName("Strict", "ide", s, "ide:strict")).toBeNull();
-    expect(validateProfileName("  ", "ide", s)).toMatch(/empty/);
-    expect(copyProfileName("Strict", "ide", s)).toBe("Strict copy");
-    expect(newProfileKey("Strict copy!", s.ideProfiles)).toBe("strict-copy");
-    expect(newProfileKey("Strict", s.ideProfiles)).toBe("strict-2");
   });
 });

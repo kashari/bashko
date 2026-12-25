@@ -63,7 +63,7 @@ export interface TextFieldHandle {
   view(): EditorView | null;
 }
 
-export interface TextFieldProps {
+interface TextFieldProps {
   value: string;
   /** Text typed or deleted in the field; not called for the field's own echo transactions. */
   onChange: (text: string, view: EditorView, update: ViewUpdate) => void;

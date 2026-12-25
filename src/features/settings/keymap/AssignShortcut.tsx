@@ -29,7 +29,7 @@ interface KeymapSettings {
   customKeymaps: ReturnType<typeof validateSettings>["customKeymaps"];
 }
 
-export function draftOf(s: KeymapSettings): KeymapDraft {
+function draftOf(s: KeymapSettings): KeymapDraft {
   return activeDraft(s.keymap, s.keymapOverrides, s.customKeymaps);
 }
 

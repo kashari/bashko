@@ -83,7 +83,7 @@ async function pythonSupertypesOf(path: string, pos: Pos) {
   return hierarchy ? pythonSupertypeItems(hierarchy, path, pos) : [];
 }
 
-export const inheritedDeps = (path: string, doc: number, python = false): InheritedDeps => ({
+const inheritedDeps = (path: string, doc: number, python = false): InheritedDeps => ({
   supertypes: python
     ? (p, pos) => pythonSupertypesOf(p, pos)
     : (p, pos) => (p === path ? supertypesOf(doc, pos) : withDoc(p, (d) => supertypesOf(d, pos))),

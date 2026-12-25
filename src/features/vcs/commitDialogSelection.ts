@@ -1,5 +1,5 @@
 /** The Commit dialog's own changes-tree selection, used only while that tree has keyboard focus. */
-export interface CommitDialogSelection {
+interface CommitDialogSelection {
   paths: string[];
   keys: string[];
 }

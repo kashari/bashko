@@ -36,6 +36,7 @@ playwright-report/
 # Local AI agent files. Shared skills live in .agents/skills; .claude/skills links to them.
 CLAUDE.local.md
 .claude/*
+!.claude/commands/
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/pr

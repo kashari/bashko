@@ -7,14 +7,14 @@ import type { RemoteTarget } from "@/bindings";
 import type { CheckState } from "./changes";
 import type { ExcludedHunkLines } from "./commitStore";
 
-export interface CommitInclusion {
+interface CommitInclusion {
   checks: ReadonlyMap<string, CheckState>;
   excludedHunks: ReadonlyMap<string, ReadonlySet<string>>;
   excludedHunkLines: ReadonlyMap<string, ReadonlyMap<string, ExcludedHunkLines>>;
   excludedStagedRepos: ReadonlySet<string>;
 }
 
-export interface LoadedCommitInclusion {
+interface LoadedCommitInclusion {
   checks: Map<string, CheckState>;
   excludedHunks: Map<string, Set<string>>;
   excludedHunkLines: Map<string, Map<string, ExcludedHunkLines>>;
@@ -29,7 +29,7 @@ interface StoredInclusion {
   excludedStagedRepos: string[];
 }
 
-export function commitInclusionKey(root: string | null, target: RemoteTarget | null): string | null {
+function commitInclusionKey(root: string | null, target: RemoteTarget | null): string | null {
   return root ? `openidea.vcs.commitInclusion:${JSON.stringify([target, root])}` : null;
 }
 

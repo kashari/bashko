@@ -46,7 +46,7 @@ import {
 /** Same event as `windows::LAUNCH_EVENT`: a pending launch (page) is waiting. */
 const LAUNCH_EVENT = "openidea://launch";
 
-export interface SettingsLaunch {
+interface SettingsLaunch {
   page?: string;
   newProjects: boolean;
 }

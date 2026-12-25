@@ -69,7 +69,7 @@ export interface CreateChange {
 }
 
 /** `CreationState` (CollectingData, Pushing, CallingAPI, SettingMetadata, Created, Error). */
-export type CreationState =
+type CreationState =
   | { kind: "collecting" | "pushing" | "creating" | "metadata" | "created" }
   | { kind: "error"; error: string };
 

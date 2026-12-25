@@ -57,7 +57,7 @@ function indexUncancellable(): string {
   return tx("Code insight needs the index; it can't be stopped");
 }
 
-export type TaskUpdate = Omit<BackgroundTask, "startedAt" | "cancelling" | "queued">;
+type TaskUpdate = Omit<BackgroundTask, "startedAt" | "cancelling" | "queued">;
 
 export function upsertTask(t: TaskUpdate) {
   let cancelled = false;
@@ -223,7 +223,7 @@ function applyBackendIndexTask(e: { id: number; message: string | null; fraction
 // Queues: tasks that run one at a time, the rest waiting (listed, cancellable).
 
 /** The error a task cancelled while queued rejects with (`isCancelled` is true for it). */
-export function queuedCancelled(): IpcError {
+function queuedCancelled(): IpcError {
   return new IpcError({ kind: "cancelled", message: "Cancelled" });
 }
 

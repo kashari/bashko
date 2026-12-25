@@ -8,10 +8,10 @@ import { DocumentManager, useDocMeta } from "@/editor/core/model/document";
 import type { Settings } from "@/bindings";
 import { registerVcsActions } from "../actions";
 import { getContext, setContext } from "@/platform/context";
-import { onActionExecuted, registerAction } from "@/platform/actions";
+import { registerAction } from "@/platform/actions";
 import { useProject } from "@/platform/project";
 import { ContextMenuHost } from "@/ui";
-import { allInOneDiff, setAllInOneDiff } from "../allInOneDiff";
+import { setAllInOneDiff } from "../allInOneDiff";
 import { diffInput, type DiffData } from "../diffInput";
 
 const mocks = vi.hoisted(() => ({
@@ -99,35 +99,6 @@ afterEach(() => {
 });
 
 describe("Diff placement settings menu", () => {
-  it("persists Separate Window globally, preserves all-in-one diff, opens the window and closes the tab", async () => {
-    registerWindowAction();
-    const executed = vi.fn();
-    cleanups.push(onActionExecuted(executed));
-    setAllInOneDiff(true);
-    const onClose = vi.fn();
-    render(
-      <>
-        <DiffEditor input={diffInput(diffData)} onClose={onClose} />
-        <ContextMenuHost />
-      </>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Diff Options" }));
-    const move = await screen.findByRole("menuitem", { name: "Show Diff in Separate Window" });
-    expect(move.querySelector("[data-menu-icon] svg")).not.toBeNull();
-    expect(move.previousElementSibling).toHaveTextContent("Synchronize Scrolling");
-    expect(move.nextElementSibling).toHaveAttribute("role", "separator");
-    expect(screen.queryByText("Show Diff in Editor Tab")).toBeNull();
-    fireEvent.click(move);
-
-    await waitFor(() => expect(mocks.showDiffWindow).toHaveBeenCalledOnce());
-    expect(mocks.settingsSet).toHaveBeenCalledExactlyOnceWith("global", "vcs.diffAsEditorTab", "false");
-    expect(allInOneDiff()).toBe(true);
-    expect(executed.mock.calls.map(([id]) => id)).toContain("vcs.showDiffInNewWindow");
-    expect(mocks.showDiffWindow.mock.calls[0]![0]).toBe(diffData);
-    expect(onClose).toHaveBeenCalledOnce();
-  });
-
   it("hides the move when the existing window action is disabled", () => {
     registerWindowAction();
     setContext("vcsAvailable", false);

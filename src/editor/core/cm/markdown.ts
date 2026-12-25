@@ -16,7 +16,7 @@ export interface FencedCodeMode {
 }
 
 /** Resolves the first word of an info string (`shell`, `json title="a"` → `json`). */
-export type FencedCodeResolver = (info: string) => FencedCodeMode | null;
+type FencedCodeResolver = (info: string) => FencedCodeMode | null;
 
 const marks = new Map<string, Decoration>();
 

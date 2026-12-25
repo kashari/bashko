@@ -210,7 +210,7 @@ const gapMarks = ViewPlugin.fromClass(
 const SVG = "http://www.w3.org/2000/svg";
 const ARROW_HEIGHT = 16;
 
-export interface UnalignedPanesOptions {
+interface UnalignedPanesOptions {
   /** Scrolling one pane carries the other along. */
   sync: boolean;
   /** Divider arrows toward the editable sides; `apply` copies chunk `index` from `source`. */

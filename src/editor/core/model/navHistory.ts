@@ -13,7 +13,7 @@ import type { NavigationLocation } from "@/editor/api";
 export const MERGE_LINES = 4;
 
 /** userEvent of in-file navigation commands (method up / down, code block start / end…). */
-export const NAVIGATE_EVENT = "select.navigate";
+const NAVIGATE_EVENT = "select.navigate";
 
 /** Caret moves that count as navigation: mouse clicks, find, reveals, stripe / sticky-line clicks, navigate commands. */
 export function isNavigation(tr: Transaction): boolean {

@@ -50,7 +50,7 @@ export function withInherited(
 const VISIBILITY_RANK: Record<Visibility, number> = { public: 0, protected: 1, package: 2, private: 3 };
 
 /** Rank for "Sort by Visibility": unknown counts as public. */
-export const visibilityRank = (item: OutlineItem) => (item.visibility ? VISIBILITY_RANK[item.visibility] : 0);
+const visibilityRank = (item: OutlineItem) => (item.visibility ? VISIBILITY_RANK[item.visibility] : 0);
 
 export function sortOutline(nodes: readonly OutlineNode[], alphabetical: boolean, byVisibility = false): OutlineNode[] {
   if (!alphabetical && !byVisibility) return nodes as OutlineNode[];
@@ -68,7 +68,7 @@ export function sortOutline(nodes: readonly OutlineNode[], alphabetical: boolean
 
 const FIELD_KINDS = new Set(["field", "property"]);
 
-export interface OutlineViewFilter {
+interface OutlineViewFilter {
   /** IDEA's "Show Fields": fields and properties. */
   fields: boolean;
   /** IDEA's "Show Non-Public": private / protected / package symbols. */
@@ -142,7 +142,7 @@ export function allKeys(nodes: readonly OutlineNode[], out: string[] = []): stri
   return out;
 }
 
-export interface OutlineFilter {
+interface OutlineFilter {
   /** The tree to show: with `narrow`, only matches and their ancestors. */
   nodes: OutlineNode[];
   /** Match indices into each matching node's name. */

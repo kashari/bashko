@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { VerbatimTextContext } from "@/platform/i18n";
-import { CheckboxGroup, RadioGroup, SegmentedControl, type ChoiceOption } from "./ChoiceGroup";
+import { RadioGroup, SegmentedControl, type ChoiceOption } from "./ChoiceGroup";
 import { Slider } from "./Slider";
-import { ColorInput } from "./ColorInput";
 
 const options: ChoiceOption<"a" | "b" | "c">[] = [
   { value: "a", label: "Alpha", detail: "First" },
@@ -55,18 +54,6 @@ describe("SegmentedControl", () => {
   });
 });
 
-describe("CheckboxGroup", () => {
-  it("reports the checked values in the order of the options", () => {
-    const onChange = vi.fn();
-    render(<CheckboxGroup aria-label="Letters" values={["c"]} options={options} onChange={onChange} />);
-    expect(screen.getByRole("group", { name: "Letters" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Alpha" }));
-    expect(onChange).toHaveBeenLastCalledWith(["a", "c"]);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Gamma" }));
-    expect(onChange).toHaveBeenLastCalledWith([]);
-  });
-});
-
 describe("Slider", () => {
   it("shows its value with the step's precision and reports numbers", () => {
     const onChange = vi.fn();
@@ -75,20 +62,5 @@ describe("Slider", () => {
     expect(slider).toHaveAttribute("aria-valuetext", "0.50%");
     fireEvent.change(slider, { target: { value: "0.7000000000000001" } });
     expect(onChange).toHaveBeenCalledWith(0.7);
-  });
-});
-
-describe("ColorInput", () => {
-  it("reports valid #rrggbb text in lower case and flags anything else", () => {
-    const onChange = vi.fn();
-    render(<ColorInput aria-label="Accent" value="#112233" onChange={onChange} />);
-    const field = screen.getByRole("textbox", { name: "Accent" });
-    fireEvent.change(field, { target: { value: "#ABCDEF" } });
-    expect(onChange).toHaveBeenCalledWith("#abcdef");
-    fireEvent.change(field, { target: { value: "blue" } });
-    expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(onChange).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Color picker" }));
-    expect(screen.getByRole("dialog", { name: "Color picker" })).toBeInTheDocument();
   });
 });

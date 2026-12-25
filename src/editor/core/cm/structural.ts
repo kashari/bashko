@@ -40,7 +40,7 @@ export interface StructureQueries {
   errors(): Promise<SyntaxErrors | null>;
 }
 
-export interface CachedQueriesDeps {
+interface CachedQueriesDeps {
   /** Bumped by every document change (cache key). */
   stamp(): number;
   /** Resolves once local edits reached the backend document. */
@@ -96,7 +96,7 @@ interface Span {
   to: number;
 }
 
-export type MovePlan = { kind: "move"; spec: TransactionSpec } | { kind: "noop" } | { kind: "fallback" };
+type MovePlan = { kind: "move"; spec: TransactionSpec } | { kind: "noop" } | { kind: "fallback" };
 
 const offsets = (state: EditorState, n: SyntaxNode): Span => ({
   from: posToOffset(state.doc, n.range.start),

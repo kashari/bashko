@@ -1,20 +1,7 @@
-/** Settings › Editor pages (General and sub-pages, Code Editing, Font, Color Scheme, Code Style, Inspections, Natural Languages › Spelling, File Encodings, Inlay Hints). */
+/** Settings › Editor pages: General, Font and Color Scheme. */
 import type { PageSpec } from "../spec";
 import { COLOR_SCHEME_PAGES } from "./colorScheme";
-import { GENERAL_PAGES } from "./general";
 import { FONT_PAGE } from "./font";
-import { CODE_STYLE_PAGES } from "./codeStyle";
-import { INSPECTIONS_PAGE } from "./inspections";
-import { NATURAL_LANGUAGES_PAGE, SPELLING_PAGE } from "./spelling";
+import { GENERAL_PAGES } from "./general";
 
-export { codeStyleLanguagePages } from "./codeStyle";
-
-export const EDITOR_PAGES: PageSpec[] = [
-  ...GENERAL_PAGES,
-  FONT_PAGE,
-  ...COLOR_SCHEME_PAGES,
-  ...CODE_STYLE_PAGES,
-  INSPECTIONS_PAGE,
-  NATURAL_LANGUAGES_PAGE,
-  SPELLING_PAGE,
-];
+export const EDITOR_PAGES: PageSpec[] = [...GENERAL_PAGES, FONT_PAGE, ...COLOR_SCHEME_PAGES];

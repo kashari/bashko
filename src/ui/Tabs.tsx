@@ -133,7 +133,7 @@ export interface TabStripHandle {
  */
 export const TabStripRegistry = createContext<((handle: TabStripHandle) => () => void) | null>(null);
 
-export interface TabsProps {
+interface TabsProps {
   items: TabItem[];
   activeId: string | null;
   onSelect: (id: string) => void;

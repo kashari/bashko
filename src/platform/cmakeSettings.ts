@@ -1,9 +1,9 @@
 import type { CMakeProfile, Toolchain, ToolchainKind } from "@/bindings";
 
 /** A profile as saved in the settings; `preset` only exists on the profiles made from presets. */
-export type CMakeProfileValid = Required<Omit<CMakeProfile, "preset">>;
+type CMakeProfileValid = Required<Omit<CMakeProfile, "preset">>;
 
-export interface CMakeValid {
+interface CMakeValid {
   profiles?: CMakeProfileValid[];
   ignorePresets?: boolean;
   /** Presets are listed disabled until named here, as in CLion. */
@@ -13,23 +13,6 @@ export interface CMakeValid {
 }
 
 export type ToolchainValid = Required<Toolchain>;
-
-export const DEFAULT_TOOLCHAIN: ToolchainValid = {
-  name: "Default",
-  kind: "system",
-  path: "",
-  arch: "",
-  cmake: "",
-  buildTool: "",
-  cCompiler: "",
-  cxxCompiler: "",
-  debugger: "",
-  environmentFile: "",
-  image: "",
-  dockerConnection: "",
-  runOptions: "",
-  imageUser: false,
-};
 
 const TOOLCHAIN_KINDS: ToolchainKind[] = ["system", "mingw", "visualStudio", "docker"];
 
@@ -55,18 +38,6 @@ export function validateToolchains(raw: unknown): ToolchainValid[] {
       imageUser: t.imageUser === true,
     }));
 }
-
-export const DEFAULT_CMAKE_PROFILE: CMakeProfileValid = {
-  name: "Debug",
-  buildType: "Debug",
-  generator: "",
-  cmakeArgs: [],
-  buildDir: "",
-  buildArgs: [],
-  env: {},
-  enabled: true,
-  toolchain: "",
-};
 
 export function validateCMake(raw: unknown): CMakeValid {
   const cmake = (raw ?? {}) as {

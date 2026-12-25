@@ -32,7 +32,7 @@ export interface LineFragment {
   readonly inner: readonly Range[] | null;
 }
 
-export interface CompareOptions {
+interface CompareOptions {
   policy: ComparisonPolicy;
   /** Compare changed blocks by words ("Highlight words"). */
   words: boolean;

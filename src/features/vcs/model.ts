@@ -261,7 +261,7 @@ export function commitWebUrl(remoteUrl: string, sha: string): string | null {
 }
 
 /** How a Git hosting service lays out its file pages. */
-export type HostingKind = "github" | "gitlab" | "bitbucket";
+type HostingKind = "github" | "gitlab" | "bitbucket";
 
 /**
  * The hosting service of a remote, by its host: GitHub (and GitHub Enterprise, Gitee, GitCode,

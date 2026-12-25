@@ -20,7 +20,7 @@ export function compactRowHeight(base: number, compact: boolean): number {
 }
 
 /** Rows on a touch screen grow by this much (24 → 36), whatever the compact setting. */
-export const TOUCH_ROW_EXTRA = 12;
+const TOUCH_ROW_EXTRA = 12;
 
 export function densityRowHeight(base: number, compact: boolean, touch: boolean): number {
   return touch ? base + TOUCH_ROW_EXTRA : compactRowHeight(base, compact);

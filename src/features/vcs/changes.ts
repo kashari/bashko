@@ -15,7 +15,7 @@ import type { ChangeModule } from "./changeModules";
 import type { DiffData } from "./diffInput";
 import type { RepoHead } from "./store";
 
-export type GroupId = "conflicts" | "changes" | "unversioned" | "staged" | "unstaged" | "ignored" | "amend";
+type GroupId = "conflicts" | "changes" | "unversioned" | "staged" | "unstaged" | "ignored" | "amend";
 
 export const GROUP_LABEL: Record<GroupId, string> = {
   conflicts: "Merge Conflicts",
@@ -693,26 +693,6 @@ export function remainingOverrides<T>(
   return new Map([...overrides].filter(([path]) => !done.has(stripSlash(path))));
 }
 
-/**
- * Toggling the checkbox of one changed block (`key`, one of `all`) in the diff: the file's
- * new inclusion and excluded blocks. All blocks back in → `all`; none left → `none`.
- */
-export function toggledHunk(
-  current: CheckState,
-  excluded: ReadonlySet<string> | undefined,
-  all: readonly string[],
-  key: string,
-): { check: CheckState; excluded: Set<string> } {
-  const out = new Set(
-    current === "none" ? all : current === "hunks" ? [...(excluded ?? [])].filter((k) => all.includes(k)) : [],
-  );
-  if (out.has(key)) out.delete(key);
-  else out.add(key);
-  if (!out.size) return { check: "all", excluded: out };
-  if (all.every((k) => out.has(k))) return { check: "none", excluded: new Set() };
-  return { check: "hunks", excluded: out };
-}
-
 /** Whether a changed block is included, given its file's inclusion. */
 export function hunkIncluded(check: CheckState, excluded: ReadonlySet<string> | undefined, key: string): boolean {
   if (check === "none") return false;
@@ -778,4 +758,24 @@ export function changedPathsUnder(paths: readonly string[], status: readonly Fil
     .filter((f) => groupOf(f) === "changes")
     .map((f) => stripSlash(f.path))
     .filter((p) => wanted.some((w) => p === w || p.startsWith(`${w}/`)));
+}
+
+/**
+ * Toggling the checkbox of one changed block (`key`, one of `all`) in the diff: the file's
+ * new inclusion and excluded blocks. All blocks back in → `all`; none left → `none`.
+ */
+export function toggledHunk(
+  current: CheckState,
+  excluded: ReadonlySet<string> | undefined,
+  all: readonly string[],
+  key: string,
+): { check: CheckState; excluded: Set<string> } {
+  const out = new Set(
+    current === "none" ? all : current === "hunks" ? [...(excluded ?? [])].filter((k) => all.includes(k)) : [],
+  );
+  if (out.has(key)) out.delete(key);
+  else out.add(key);
+  if (!out.size) return { check: "all", excluded: out };
+  if (all.every((k) => out.has(k))) return { check: "none", excluded: new Set() };
+  return { check: "hunks", excluded: out };
 }

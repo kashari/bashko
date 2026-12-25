@@ -1,7 +1,7 @@
 /** Red, green, blue 0–255 and alpha 0–1. */
 export type Rgba = [number, number, number, number];
 
-export const hex2 = (v: number) =>
+const hex2 = (v: number) =>
   Math.round(Math.min(255, Math.max(0, v)))
     .toString(16)
     .padStart(2, "0");

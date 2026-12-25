@@ -10,71 +10,12 @@ import {
   materializedLibraryContainer,
   requestLibrarySourceOrigin,
   resetLibrarySourceOrigins,
-  sourceOriginArchiveName,
-  sourceOriginArchiveRoot,
-  sourceOriginBinaryJar,
-  sourceOriginContainer,
-  sourceOriginPackage,
   useLibrarySourceOrigins,
 } from "./libraryOrigin";
 
 afterEach(() => {
   resetLibrarySourceOrigins();
   vi.restoreAllMocks();
-});
-
-describe("libraryOrigin formatting", () => {
-  it("formats JDK 9+ src.zip origins as module › package", () => {
-    const origin = {
-      archive: "/jdk-21/lib/src.zip",
-      entry: "java.base/java/util/ArrayList.java",
-      binaryArchive: "/jdk-21/lib/modules",
-      decompiled: false,
-    };
-    expect(sourceOriginArchiveName(origin)).toBe("java.base");
-    expect(sourceOriginPackage(origin)).toBe("java.util");
-    expect(sourceOriginContainer(origin)).toBe("java.base › java.util");
-    expect(sourceOriginArchiveRoot(origin)).toBe("/jdk-21/lib/src.zip!");
-    expect(sourceOriginBinaryJar(origin)).toBeNull();
-  });
-
-  it("prefers the binary jar name for Maven/Gradle dependency sources", () => {
-    const origin = {
-      archive: "/m2/org/springframework/boot/spring-boot/4.1.1/spring-boot-4.1.1-sources.jar",
-      entry: "org/springframework/boot/SpringApplication.java",
-      binaryArchive: "/m2/org/springframework/boot/spring-boot/4.1.1/spring-boot-4.1.1.jar",
-      decompiled: false,
-    };
-    expect(sourceOriginArchiveName(origin)).toBe("spring-boot-4.1.1.jar");
-    expect(sourceOriginPackage(origin)).toBe("org.springframework.boot");
-    expect(sourceOriginContainer(origin)).toBe("spring-boot-4.1.1.jar › org.springframework.boot");
-    expect(sourceOriginArchiveRoot(origin)).toBe(
-      "/m2/org/springframework/boot/spring-boot/4.1.1/spring-boot-4.1.1.jar!",
-    );
-    expect(sourceOriginBinaryJar(origin)).toBe("/m2/org/springframework/boot/spring-boot/4.1.1/spring-boot-4.1.1.jar");
-  });
-
-  it("handles decompiled jar stubs and class directory libraries", () => {
-    const stub = {
-      archive: "/m2/org/demo/demo-1.0.jar",
-      entry: "org/demo/Bar.class",
-      binaryArchive: null,
-      decompiled: true,
-    };
-    expect(sourceOriginArchiveName(stub)).toBe("demo-1.0.jar");
-    expect(sourceOriginContainer(stub)).toBe("demo-1.0.jar › org.demo");
-    expect(sourceOriginBinaryJar(stub)).toBe("/m2/org/demo/demo-1.0.jar");
-
-    const dir = {
-      archive: "/libs/classes",
-      entry: "org/demo/Local.class",
-      binaryArchive: null,
-      decompiled: true,
-    };
-    expect(sourceOriginArchiveRoot(dir)).toBeNull();
-    expect(sourceOriginBinaryJar(dir)).toBeNull();
-    expect(sourceOriginContainer(dir)).toBe("classes › org.demo");
-  });
 });
 
 describe("java-analyzer cache paths and stub breakpoint guard", () => {

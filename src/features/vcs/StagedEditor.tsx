@@ -38,7 +38,7 @@ import { editorIn, usePaneFind } from "@/editor/core/view/paneFind";
 
 const KIND = "git-staged";
 const LOCAL_ACTION = "vcs.showLocalVersion";
-export const SHOW_STAGED_VERSION = "vcs.showStagedVersion";
+const SHOW_STAGED_VERSION = "vcs.showStagedVersion";
 const COMPARE_WITH_STAGED = "vcs.compareWithStagedVersion";
 const COMPARE_WITH_LOCAL = "vcs.compareStagedWithLocal";
 const COMPARE_WITH_HEAD = "vcs.compareStagedWithHead";

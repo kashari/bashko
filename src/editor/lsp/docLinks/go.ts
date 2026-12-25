@@ -13,13 +13,13 @@ import { dirname } from "@/platform/project";
 import { readFileLines } from "../files";
 
 /** A name in a Go signature: `pkg.Name` (`qualifier` = `pkg`) or `Name`. */
-export interface GoRef {
+interface GoRef {
   qualifier: string | null;
   name: string;
 }
 
 /** Where a signature comes from: its declaration's file and the file the documentation was asked in. */
-export interface GoRefContext {
+interface GoRefContext {
   declaring: string | null;
   current: string | null;
 }

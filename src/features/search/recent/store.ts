@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type RecentPopupKind = "files" | "locations";
+type RecentPopupKind = "files" | "locations";
 
 interface RecentPopupState {
   open: RecentPopupKind | null;

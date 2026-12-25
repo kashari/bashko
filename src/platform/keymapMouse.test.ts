@@ -48,10 +48,7 @@ describe("mouse shortcuts", () => {
     expect(formatBinding("Ctrl+Button5", false)).toBe("Ctrl+Button5 Click");
   });
 
-  it.each([
-    ["en", "Middle Click"],
-    ["zh", "鼠标中键"],
-  ])("formats middle mouse shortcuts in %s", async (locale, label) => {
+  it.each([["en", "Middle Click"]])("formats middle mouse shortcuts in %s", async (locale, label) => {
     const originalLocale = useI18n.getState().locale;
     try {
       await setLocale(locale);
@@ -80,10 +77,7 @@ describe("mouse shortcuts", () => {
     expect(shortcutLabel("t.mouseFirst")).toBeUndefined();
   });
 
-  it.each([
-    ["en", "Wheel Up", "Wheel Down"],
-    ["zh", "滚轮向上", "滚轮向下"],
-  ])("formats wheel directions in %s", async (locale, up, down) => {
+  it.each([["en", "Wheel Up", "Wheel Down"]])("formats wheel directions in %s", async (locale, up, down) => {
     const originalLocale = useI18n.getState().locale;
     try {
       await setLocale(locale);

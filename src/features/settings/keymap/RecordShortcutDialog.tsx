@@ -27,7 +27,7 @@ import styles from "./Keymap.module.css";
 import { useTx } from "@/platform/i18n";
 import { usePlatform } from "@/platform/platformInfo";
 
-export interface RecordShortcutDialogProps {
+interface RecordShortcutDialogProps {
   action: Pick<Action, "id" | "title" | "verbatim" | "category" | "when" | "keyWhen">;
   actions: readonly Pick<Action, "id" | "title" | "verbatim" | "category" | "when" | "keyWhen">[];
   draft: KeymapDraft;

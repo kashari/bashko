@@ -9,7 +9,7 @@ import { openDialog } from "./dialogs";
 import { readConfiguredGitIdentity } from "./gitIdentity";
 import styles from "./common.module.css";
 
-export interface CommitIdentity {
+interface CommitIdentity {
   name: string;
   email: string;
   /** Written to the user's global Git config instead of each repository's. */

@@ -33,7 +33,7 @@ const PROPERTY_PRESETS = [
 ] as const;
 
 /** Escapes SVN glob metacharacters (`[`, `]`, `*`, `?`) so literal file names match only themselves. */
-export function escapeSvnIgnoreLiteral(name: string): string {
+function escapeSvnIgnoreLiteral(name: string): string {
   return name.replace(/[[\]*?]/g, (c) => (c === "[" ? "[[]" : c === "]" ? "[]]" : c === "*" ? "[*]" : "[?]"));
 }
 
@@ -52,13 +52,7 @@ function splitIgnorePath(path: string): { parent: string; rawName: string; name:
   };
 }
 
-/** Escaped exact base name (`report[[]1[]].log`) and wildcard extension (`*.log`) ignore patterns for `path`. */
-export function svnIgnorePatternsForPath(path: string): { name: string; extPattern: string | null } {
-  const { name, extPattern } = splitIgnorePath(path);
-  return { name, extPattern };
-}
-
-export interface SvnIgnoreGroup {
+interface SvnIgnoreGroup {
   parent: string;
   items: { path: string; rawName: string; pattern: string }[];
   representativePath: string;
@@ -68,7 +62,7 @@ export interface SvnIgnoreGroup {
  * Groups selected paths by parent directory so multi-folder ignores target each parent once,
  * offering a wildcard extension pattern only when every selected item shares the same extension.
  */
-export function groupSvnIgnoreTargets(paths: readonly string[]): {
+function groupSvnIgnoreTargets(paths: readonly string[]): {
   groups: SvnIgnoreGroup[];
   sharedExtPattern: string | null;
 } {

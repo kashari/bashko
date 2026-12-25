@@ -31,7 +31,7 @@ import { customRegions } from "./cm/regions";
 
 export type LanguageInfo = LanguageInfo_Serialize;
 
-export interface DocPatchedEvent {
+interface DocPatchedEvent {
   workspaceEdit?: boolean;
   doc: DocId;
   baseVersion: number;

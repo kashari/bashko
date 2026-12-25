@@ -4,7 +4,7 @@ import { isOpenable, openExternalUrl } from "@/platform/openUrl";
 import { useWorkflowSettings, type IssueLinkValid } from "@/platform/workflowSettings";
 import styles from "./GitLog.module.css";
 
-export type IssueSegment = string | { text: string; url: string };
+type IssueSegment = string | { text: string; url: string };
 
 function compile(links: readonly IssueLinkValid[]): Array<{ re: RegExp; link: string }> {
   const out: Array<{ re: RegExp; link: string }> = [];

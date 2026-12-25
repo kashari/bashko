@@ -34,7 +34,7 @@ function setBusy(number: number, text: string | null) {
   });
 }
 
-export const isFlowBusy = (number: number) => useFlowBusy.getState().busy[number] !== undefined;
+const isFlowBusy = (number: number) => useFlowBusy.getState().busy[number] !== undefined;
 
 function reportError(title: string, e: unknown) {
   notifications().notify({ group: "vcs", level: "error", title, body: errorMessage(e), key: "github-details" });

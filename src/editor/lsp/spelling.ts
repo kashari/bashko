@@ -6,32 +6,21 @@
  * (a declared name: through Rename, so references follow), "Save 'word' to
  * project / application dictionary", and the inspection's options (→).
  */
-import { StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
-import { EditorView, ViewPlugin } from "@codemirror/view";
-import { isLibrarySource, onLibraryRootsChanged, whenSynced } from "@/editor/api";
-import { call, commands, isCancelled, isTauri, nextRequestId, type RequestId } from "@/platform/ipc";
+import { StateEffect, StateField, type EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { isLibrarySource } from "@/editor/api";
+import { call, commands, isCancelled } from "@/platform/ipc";
 import { executeAction } from "@/platform/actions";
 import { useProject } from "@/platform/project";
-import { useProjectRoots } from "@/platform/projectRoots";
-import {
-  inspectionOption,
-  inspectionProfile,
-  SPELLING_INSPECTION,
-  SPELLING_OPTIONS,
-  SPELLING_PRODUCER,
-} from "@/platform/inspections";
+import { inspectionProfile, SPELLING_INSPECTION } from "@/platform/inspections";
 import { intentionControls } from "@/platform/inspectionControls";
-import type { Settings, SpellScope, TypoContext } from "@/bindings";
+import type { Settings, TypoContext } from "@/bindings";
 import type { MenuItem } from "@/ui";
-import { setFileDiagnostics } from "./diagnostics";
 import { docOf } from "./lsp";
-import { rangeToOffsets } from "./positions";
 import { showHint } from "./hint";
 import { caretAnchor, openPopup, type ListPopupItem } from "./popupStore";
 import { renameNamePart } from "./rename";
 import { tx } from "@/platform/i18n";
-
-const CHECK_DELAY = 800;
 
 interface PlacedTypo {
   from: number;
@@ -59,17 +48,6 @@ const typosField = StateField.define<readonly PlacedTypo[]>({
 
 const spellingEnabled = () => inspectionProfile()[SPELLING_INSPECTION]?.enabled !== false;
 
-/** What the Typo inspection's options (profile in effect) have checked. */
-export function spellScope(): SpellScope {
-  const profile = inspectionProfile();
-  const on = (key: string) => inspectionOption(profile, SPELLING_INSPECTION, key);
-  return {
-    code: on(SPELLING_OPTIONS.code),
-    literals: on(SPELLING_OPTIONS.literals),
-    comments: on(SPELLING_OPTIONS.comments),
-  };
-}
-
 const spellingOf = (s: Settings | null) => s?.spelling;
 
 /** Lowercased words of the project and application dictionaries. */
@@ -78,7 +56,7 @@ function dictionaryWords(level: "project" | "ide"): string[] {
   return [...((level === "project" ? sp?.projectWords : sp?.ideWords) ?? [])];
 }
 
-export async function saveToDictionary(word: string, level: "project" | "ide") {
+async function saveToDictionary(word: string, level: "project" | "ide") {
   const w = word.toLowerCase();
   const list = dictionaryWords(level);
   if (list.includes(w)) return;
@@ -149,13 +127,13 @@ function replaceWord(view: EditorView, typo: PlacedTypo, replacement: string) {
  * The correction: a declared name is renamed with its references (IDEA's
  * "Typo: Rename to"); words of comments, literals and text change in place.
  */
-export function applyCorrection(view: EditorView, typo: PlacedTypo, replacement: string): void | Promise<void> {
+function applyCorrection(view: EditorView, typo: PlacedTypo, replacement: string): void | Promise<void> {
   if (typo.context === "code") return renameNamePart(view, typo, replacement);
   replaceWord(view, typo, replacement);
 }
 
 /** Letters and digits only: what can replace one word of an identifier. */
-export function isNamePart(word: string): boolean {
+function isNamePart(word: string): boolean {
   return /^[\p{L}\p{N}]+$/u.test(word);
 }
 
@@ -248,96 +226,4 @@ export function spellingIntentions(view: EditorView): ListPopupItem[] {
       submenu: saveSubmenu,
     },
   ];
-}
-
-/** Checks the file after edits (debounced), dictionary and profile changes. */
-export function spellingExtension(): Extension {
-  const plugin = ViewPlugin.define((view: EditorView) => {
-    const doc = docOf(view);
-    if (!doc || doc.virtual || !isTauri()) return {};
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let request: RequestId | null = null;
-    let seq = 0;
-    const cancel = () => {
-      if (request !== null) void commands.cancelRequest(request);
-      request = null;
-    };
-    const clear = () => {
-      setFileDiagnostics(doc.path, SPELLING_PRODUCER, []);
-      if (view.state.field(typosField).length) view.dispatch({ effects: setTypos.of([]) });
-    };
-    const run = async () => {
-      const mine = ++seq;
-      cancel();
-      if (!spellingEnabled() || isLibrarySource(doc)) {
-        clear();
-        return;
-      }
-      const id = nextRequestId();
-      request = id;
-      try {
-        await whenSynced(view);
-        if (mine !== seq) return;
-        const typos = await call(commands.spellCheck(doc.doc, spellScope(), id));
-        if (mine !== seq) return;
-        const text = view.state.doc;
-        setFileDiagnostics(
-          doc.path,
-          SPELLING_PRODUCER,
-          typos.map((t) => ({
-            range: t.range,
-            severity: "info",
-            message: tx`Typo: In word '${t.word}'`,
-            source: "Spelling",
-            code: null,
-          })),
-        );
-        const placed = typos.map((t) => ({ ...rangeToOffsets(text, t.range), word: t.word, context: t.context }));
-        view.dispatch({ effects: setTypos.of(placed) });
-      } catch (e) {
-        if (!isCancelled(e)) console.debug("[spelling]", e);
-      } finally {
-        if (request === id) request = null;
-      }
-    };
-    const schedule = (delay = CHECK_DELAY) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void run(), delay);
-    };
-    schedule(200);
-    // Project and SDK roots can arrive after the editor, even during a check.
-    const config = () =>
-      isLibrarySource(doc) || !spellingEnabled()
-        ? null
-        : JSON.stringify([spellingOf(useProject.getState().settings), spellScope()]);
-    let lastConfig = config();
-    const refresh = () => {
-      const next = config();
-      if (next === lastConfig) return;
-      lastConfig = next;
-      seq++;
-      cancel();
-      schedule(0);
-    };
-    const offSettings = useProject.subscribe((s, prev) => {
-      if (s.settings !== prev.settings || s.project !== prev.project) refresh();
-    });
-    const offRoots = useProjectRoots.subscribe(refresh);
-    const offLibraries = onLibraryRootsChanged(refresh);
-    return {
-      update: (u) => {
-        if (u.docChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(dictionariesChanged)))) schedule();
-      },
-      destroy: () => {
-        clearTimeout(timer);
-        offSettings();
-        offRoots();
-        offLibraries();
-        seq++;
-        cancel();
-        setFileDiagnostics(doc.path, SPELLING_PRODUCER, []);
-      },
-    };
-  });
-  return [typosField, plugin];
 }

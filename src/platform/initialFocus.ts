@@ -45,11 +45,6 @@ function* focusTargets(root: ParentNode): Generator<HTMLElement> {
     for (const el of root.querySelectorAll<HTMLElement>(selector)) if (usable(el)) yield el;
 }
 
-/** Where focus goes in `root` when nothing has it, or null when nothing there can take it. */
-export function initialFocusTarget(root: ParentNode): HTMLElement | null {
-  return focusTargets(root).next().value ?? null;
-}
-
 /** Tries candidates in order until one accepts focus; disabled or CSS-hidden ones don't block fallbacks. */
 function focusInitialTarget(root: ParentNode, doc: Document): boolean {
   for (const el of focusTargets(root)) {
@@ -121,4 +116,9 @@ export function installInitialFocus(
     doc.removeEventListener("pointerdown", onInput, true);
     doc.removeEventListener("keydown", onInput, true);
   };
+}
+
+/** Where focus goes in `root` when nothing has it, or null when nothing there can take it. */
+export function initialFocusTarget(root: ParentNode): HTMLElement | null {
+  return focusTargets(root).next().value ?? null;
 }

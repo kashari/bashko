@@ -98,7 +98,7 @@ export function hunkPopupAnchor(view: EditorView, hunk: EditorHunk, at?: number)
   };
 }
 
-export function openHunkPopup(view: EditorView, hunk: EditorHunk, path: string, at?: number) {
+function openHunkPopup(view: EditorView, hunk: EditorHunk, path: string, at?: number) {
   const anchor = hunkPopupAnchor(view, hunk, at);
   const width = Math.max(240, view.scrollDOM.getBoundingClientRect().right - anchor.getBoundingClientRect().left);
   render({ view, hunk, path, anchor, width, id: ++seq });

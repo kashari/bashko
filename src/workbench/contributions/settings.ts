@@ -56,7 +56,7 @@ export interface SettingsForm {
 }
 
 /** What the settings page being shown was opened to select (`page#focus`), and how it takes it. */
-export interface SettingsPageFocus {
+interface SettingsPageFocus {
   focus: string | null;
   /** Clears `focus`, so showing the page again does not select it again. */
   consume(): void;
@@ -71,11 +71,6 @@ export function useSettingsPageFocus(): SettingsPageFocus {
 
 /** Where a settings page may portal controls into the page header, beside its title. */
 export const SettingsHeaderSlotContext = createContext<HTMLElement | null>(null);
-
-/** The header slot of the settings page being shown; null outside the Settings dialog. */
-export function useSettingsHeaderSlot(): HTMLElement | null {
-  return useContext(SettingsHeaderSlotContext);
-}
 
 export const SettingsFormContext = createContext<SettingsForm | null>(null);
 

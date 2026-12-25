@@ -60,7 +60,7 @@ import { newCommentsOf, requestNewComment, updateNewComment, useNewComments } fr
 import { setReviewDiffSettings, useReviewDiffSettings } from "./settings";
 import { ReviewToolbar } from "./ReviewToolbar";
 
-export interface ReviewDiffContext {
+interface ReviewDiffContext {
   number: number;
   /** Repository-relative path. */
   path: string;
@@ -69,7 +69,7 @@ export interface ReviewDiffContext {
 }
 
 /** The pull request file a diff shows, from its context; null for other diffs. */
-export function reviewDiffContext(data: DiffData): ReviewDiffContext | null {
+function reviewDiffContext(data: DiffData): ReviewDiffContext | null {
   const c = data.context;
   if (c?.kind !== PULL_REQUEST_DIFF || typeof c.number !== "number" || typeof c.path !== "string") return null;
   return { number: c.number, path: c.path, commit: typeof c.commit === "string" ? c.commit : null };
