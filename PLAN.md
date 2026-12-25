@@ -247,6 +247,12 @@ Sparse checkout; stacked branch view on top of the existing `--update-refs` opti
 
 If you port gitjet's hosting code, do not port its token lookup: it can send `GITHUB_TOKEN` to an unrelated host.
 
+### Status
+
+- [x] The five actions of the first table, in the Git menu and, where it fits, the log menu.
+- [x] The four actions of the second table, in Git, History Tools. Drop the ones you do not use.
+- [ ] Update All Branches against a real remote with a sign-in. Tried with local bare repositories only.
+
 ### Pattern for each action
 
 1. Backend function and temporary-repository tests in a new file in `crates/ide-vcs/src/`.
