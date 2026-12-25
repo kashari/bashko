@@ -13,14 +13,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
-struct History {
-    head: gix::ObjectId,
+pub(crate) struct History {
+    pub(crate) head: gix::ObjectId,
     branch: Option<String>,
-    commits: Vec<String>,
+    /// The chosen commit and every one after it, oldest first.
+    pub(crate) commits: Vec<String>,
 }
 
 impl History {
-    fn load(repo: &Repo, target: &str, expected_head: Option<&HistoryTip>) -> IdeResult<Self> {
+    pub(crate) fn load(repo: &Repo, target: &str, expected_head: Option<&HistoryTip>) -> IdeResult<Self> {
         if repo.branch_info()?.operation.is_some() {
             return Err(IdeError::invalid("cannot rewrite history while a Git operation is in progress"));
         }
@@ -84,7 +85,7 @@ impl History {
         Ok(Self { head, branch, commits })
     }
 
-    fn ensure_current(&self, repo: &Repo) -> IdeResult<()> {
+    pub(crate) fn ensure_current(&self, repo: &Repo) -> IdeResult<()> {
         let objects = repo.gix()?;
         let head = objects.head().map_err(gx)?;
         if head.referent_name().map(|name| name.as_bstr().to_str_lossy()).as_deref() != self.branch.as_deref()
@@ -124,7 +125,7 @@ impl History {
         Ok(HeadChange { before, after })
     }
 
-    fn move_tip(&self, repo: &Repo, from: &str, to: &str, reason: &str) -> IdeResult<()> {
+    pub(crate) fn move_tip(&self, repo: &Repo, from: &str, to: &str, reason: &str) -> IdeResult<()> {
         run(
             repo.root(),
             &["update-ref", "--no-deref", "-m", reason, self.branch.as_deref().unwrap_or("HEAD"), to, from],
@@ -171,9 +172,9 @@ impl History {
     }
 }
 
-struct Commit {
-    tree: String,
-    parents: Vec<String>,
+pub(crate) struct Commit {
+    pub(crate) tree: String,
+    pub(crate) parents: Vec<String>,
     author: String,
     encoding: Option<String>,
     data: Vec<u8>,
@@ -181,7 +182,7 @@ struct Commit {
 }
 
 impl Commit {
-    fn read(repo: &Repo, id: &str) -> IdeResult<Self> {
+    pub(crate) fn read(repo: &Repo, id: &str) -> IdeResult<Self> {
         let data = run(repo.root(), &["cat-file", "commit", id], None)?.stdout;
         let header_end = data.find(b"\n\n").ok_or_else(|| IdeError::invalid("invalid commit data"))?;
         let headers = data[..header_end].to_str_lossy();
@@ -196,7 +197,13 @@ impl Commit {
         self.parents.first().map(String::as_str)
     }
 
-    fn write(&self, repo: &Repo, tree: &str, parents: &[&str], new_message: Option<&str>) -> IdeResult<String> {
+    pub(crate) fn write(
+        &self,
+        repo: &Repo,
+        tree: &str,
+        parents: &[&str],
+        new_message: Option<&str>,
+    ) -> IdeResult<String> {
         let (message, encoding) =
             new_message.map_or_else(|| (self.message(), self.encoding()), |message| (message.as_bytes(), "UTF-8"));
         Self::write_commit(repo, tree, parents, message, encoding, self.identity())
@@ -431,7 +438,8 @@ fn ensure_unpublished(repo: &Repo, commit: &str, protected: &[String]) -> IdeRes
     Ok(())
 }
 
-fn merge_onto(repo: &Repo, base: &str, ours: &str, theirs: &str) -> IdeResult<Option<String>> {
+/// The tree of `theirs`' changes since `base` on top of `ours`, or `None` when they conflict.
+pub(crate) fn merge_onto(repo: &Repo, base: &str, ours: &str, theirs: &str) -> IdeResult<Option<String>> {
     let base = format!("--merge-base={base}");
     let args = ["merge-tree", "--write-tree", "--no-messages", &base, ours, theirs];
     let output = run_raw(repo.root(), &args, None)?;
@@ -440,6 +448,15 @@ fn merge_onto(repo: &Repo, base: &str, ours: &str, theirs: &str) -> IdeResult<Op
         Some(1) => Ok(None),
         _ => Err(failure(&args, &output.stderr, &output.stdout, output.code)),
     }
+}
+
+/// The files in which [`merge_onto`] conflicts.
+pub(crate) fn merge_conflicts(repo: &Repo, base: &str, ours: &str, theirs: &str) -> IdeResult<Vec<String>> {
+    let base = format!("--merge-base={base}");
+    let args = ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", &base, ours, theirs];
+    let output = run_raw(repo.root(), &args, None)?;
+    // The first field is the tree.
+    Ok(output.stdout_str().split('\0').skip(1).filter(|path| !path.is_empty()).map(str::to_owned).collect())
 }
 
 fn changed_paths(repo: &Repo, before: &str, selected: &str) -> IdeResult<Vec<u8>> {

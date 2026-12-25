@@ -546,6 +546,25 @@ export const commands = {
 	vcsApplyMappedPatch: (repo: string | null, base: string | null, patch: string, paths: string[] | null, mappings: PatchPathMapping[]) => typedError<ProjectPatchOutcome, IdeError>(__TAURI_INVOKE("vcs_apply_mapped_patch", { repo, base, patch, paths, mappings })),
 	vcsApplyPatch: (repo: string | null, patch: string, paths: string[] | null) => typedError<ApplyOutcome, IdeError>(__TAURI_INVOKE("vcs_apply_patch", { repo, patch, paths })),
 	vcsApplyProjectPatch: (base: string, patch: string, paths: string[] | null) => typedError<ProjectPatchOutcome, IdeError>(__TAURI_INVOKE("vcs_apply_project_patch", { base, patch, paths })),
+	/**  Marks the commit under test and goes on to the next. */
+	vcsBisectMark: (repo: string, mark: BisectMark) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_bisect_mark", { repo, mark })),
+	/**  Ends the bisect and goes back to where it started. */
+	vcsBisectReset: (repo: string) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_bisect_reset", { repo })),
+	/**  Starts a bisect; checks out the first commit to test. */
+	vcsBisectStart: (repo: string, bad: string, good: string) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_bisect_start", { repo, bad, good })),
+	/**  The bisect in progress, if any. */
+	vcsBisectState: (repo: string) => typedError<{
+	bad: string | null,
+	good: string[],
+	skipped: string[],
+	/**  The commit checked out for testing. */
+	current: ListedCommit | null,
+	/**  Commits that may still be the one, and about how many tests that takes. */
+	remaining: number | null,
+	steps: number | null,
+	/**  The first bad commit, once it is known. */
+	culprit: ListedCommit | null,
+} | null, IdeError>(__TAURI_INVOKE("vcs_bisect_state", { repo })),
 	vcsBlame: (path: string, text: string | null, revision: string | null) => typedError<BlameLine_Serialize[], IdeError>(__TAURI_INVOKE("vcs_blame", { path, text, revision })),
 	/**  Diffs for up to four revisions of a selection history, walking from `anchor` with `--skip`. */
 	vcsBlockHistoryRevisions: (request: RequestId, path: string, anchor: BlockHistoryAnchor, index: number, commits: string[]) => typedError<BlockRevision[], IdeError>(__TAURI_INVOKE("vcs_block_history_revisions", { request, path, anchor, index, commits })),
@@ -569,6 +588,8 @@ export const commands = {
 	ignoreOtherWorktrees?: boolean,
 } | null, shelfBatch: string | null) => typedError<CheckoutOutcome, IdeError>(__TAURI_INVOKE("vcs_checkout", { repo, branch, create, options, shelfBatch })),
 	vcsCheckoutAffectedFiles: (repositories: IpcPath[], branch: string) => typedError<([IpcPath, string[]])[], IdeError>(__TAURI_INVOKE("vcs_checkout_affected_files", { repositories, branch })),
+	/**  Copies commits (oldest first) onto a branch that is not checked out; no file is touched. */
+	vcsCherryPickOnto: (repo: string, commits: string[], branch: string) => typedError<PickOntoOutcome, IdeError>(__TAURI_INVOKE("vcs_cherry_pick_onto", { repo, commits, branch })),
 	/**  Clones a repository (Get from VCS). Works without an open project. */
 	vcsClone: (request: RequestId, url: string, dest: string, depth: number | null, onOutput: Channel<string>) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_clone", { request, url, dest, depth, onOutput })),
 	/**  Commit hooks may run for a long time. Cancel with `cancel_request(request)`. */
@@ -648,6 +669,10 @@ export const commands = {
 	vcsFileMode: (path: string, rev: string | null) => typedError<string | null, IdeError>(__TAURI_INVOKE("vcs_file_mode", { path, rev })),
 	/**  Restores the batch's ready repositories. A repository with an operation in progress keeps its Shelf. */
 	vcsFinishShelfBatch: (batch: string, repositories: (string | null)[]) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_finish_shelf_batch", { batch, repositories })),
+	/**  Folds staged changes into earlier commits; `targets` follows the plan's changes. */
+	vcsFixup: (repo: string, head: string, staged: string, targets: (string | null)[]) => typedError<HeadChange, IdeError>(__TAURI_INVOKE("vcs_fixup", { repo, head, staged, targets })),
+	/**  The staged changes with the unpushed commits they belong to. */
+	vcsFixupPlan: (repo: string) => typedError<FixupPlan, IdeError>(__TAURI_INVOKE("vcs_fixup_plan", { repo })),
 	/**
 	 *  Settings › Git › Test: runs `git --version` on `path`, or on the auto-detected
 	 *  executable when `path` is empty.
@@ -676,6 +701,8 @@ export const commands = {
 	vcsInvalidateLogSignatures: (repo: string) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_invalidate_log_signatures", { repo })),
 	/**  Keeps the prepared amend commit after a conflicting history replay. */
 	vcsKeepAmendCommit: (repo: string, commit: string) => typedError<string, IdeError>(__TAURI_INVOKE("vcs_keep_amend_commit", { repo, commit })),
+	/**  Git › Undo Last Git Operation: what the last operations of the current branch were. */
+	vcsLastOperations: (repo: string, limit: number) => typedError<BranchOperation[], IdeError>(__TAURI_INVOKE("vcs_last_operations", { repo, limit })),
 	/**  Conflict markers still in `paths` of one repository. */
 	vcsLeftoverMarkers: (repo: string, paths: string[]) => typedError<LeftoverMarker[], IdeError>(__TAURI_INVOKE("vcs_leftover_markers", { repo, paths })),
 	/**  Git LFS files of the repository still checked out as pointer files, and whether git-lfs runs. */
@@ -689,6 +716,8 @@ export const commands = {
 	vcsLogDetailsBatch: (repo: string | null, revisions: string[], request: RequestId) => typedError<LogDetails[], IdeError>(__TAURI_INVOKE("vcs_log_details_batch", { repo, revisions, request })),
 	vcsLogRefs: (repo: string | null) => typedError<{ [key in string]: string }, IdeError>(__TAURI_INVOKE("vcs_log_refs", { repo })),
 	vcsLogUsers: (repo: string | null) => typedError<string[], IdeError>(__TAURI_INVOKE("vcs_log_users", { repo })),
+	/**  Recover Lost Commits: commits only the reflog still has. */
+	vcsLostCommits: (repo: string) => typedError<LostCommit[], IdeError>(__TAURI_INVOKE("vcs_lost_commits", { repo })),
 	vcsMerge: (repo: string | null, branch: string, shelfBatch: string | null, smart: boolean) => typedError<MergeOutcome, IdeError>(__TAURI_INVOKE("vcs_merge", { repo, branch, shelfBatch, smart })),
 	vcsMergeAffectedFiles: (repositories: IpcPath[], branch: string) => typedError<([IpcPath, string[]])[], IdeError>(__TAURI_INVOKE("vcs_merge_affected_files", { repositories, branch })),
 	/**  The best common ancestor of `a` and `b` (`git merge-base`), if any. */
@@ -718,6 +747,8 @@ export const commands = {
 	vcsPruneWorktrees: (repo: string | null) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_prune_worktrees", { repo })),
 	/**  Resolves the push source and the configured destination for each remote. */
 	vcsPushTargetChoices: (repo: string | null, request: RequestId, branch: string | null, revision: string | null) => typedError<PushTargetChoices, IdeError>(__TAURI_INVOKE("vcs_push_target_choices", { repo, request, branch, revision })),
+	/**  What a rebase did to each commit of a branch. */
+	vcsRangeDiff: (repo: string, before: string, after: string, onto: string | null) => typedError<RangeDiffRow[], IdeError>(__TAURI_INVOKE("vcs_range_diff", { repo, before, after, onto })),
 	/**  Reads a patch without normalizing its hunk line endings. */
 	vcsReadPatch: (path: string) => typedError<string, IdeError>(__TAURI_INVOKE("vcs_read_patch", { path })),
 	vcsRebase: (repo: string | null, onto: string, shelfBatch: string | null) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_rebase", { repo, onto, shelfBatch })),
@@ -757,6 +788,8 @@ export const commands = {
 	branch: string | null,
 	commit: string,
 } | null) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_restore_head", { repo, before, after, branch, checkout })),
+	/**  Undo of `vcs_cherry_pick_onto`. */
+	vcsRestoreOtherBranch: (repo: string, branch: string, change: HeadChange) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_restore_other_branch", { repo, branch, change })),
 	/**  "Restore" of the tag-deleted notification. */
 	vcsRestoreTag: (repo: string | null, deleted: DeletedTag) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_restore_tag", { repo, deleted })),
 	vcsRestoreUnstaged: (paths: string[]) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_restore_unstaged", { paths })),
@@ -817,6 +850,8 @@ export const commands = {
 	indexVersion: string,
 	hunks: StagingLineHunk[],
 } | null, IdeError>(__TAURI_INVOKE("vcs_staging_line_hunks", { path, headPath })),
+	/**  Clean Up Merged Branches: the local branches that can probably go. */
+	vcsStaleBranches: (repo: string) => typedError<BranchCleanup, IdeError>(__TAURI_INVOKE("vcs_stale_branches", { repo })),
 	vcsStashApply: (repo: string | null, stash: Stash_Deserialize, pop: boolean, reinstateIndex: boolean, branch: string | null) => typedError<StashApplyResult, IdeError>(__TAURI_INVOKE("vcs_stash_apply", { repo, stash, pop, reinstateIndex, branch })),
 	vcsStashClear: (repo: string | null) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_stash_clear", { repo })),
 	vcsStashDrop: (repo: string | null, stash: Stash_Deserialize) => typedError<number, IdeError>(__TAURI_INVOKE("vcs_stash_drop", { repo, stash })),
@@ -827,6 +862,8 @@ export const commands = {
 	/**  Changes of `paths` only: the dirty-scope refresh after a watcher batch. */
 	vcsStatusPaths: (paths: string[]) => typedError<FileStatus_Serialize[], IdeError>(__TAURI_INVOKE("vcs_status_paths", { paths })),
 	vcsTags: (repo: string | null) => typedError<string[], IdeError>(__TAURI_INVOKE("vcs_tags", { repo })),
+	/**  Undoes commits, leaving their changes staged and all files as they are. */
+	vcsTakeBack: (repo: string, to: string, from: string) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_take_back", { repo, to, from })),
 	vcsUndoBranchCreation: (repo: string | null, name: string, created: BranchCreation, previousHead: {
 	branch: string | null,
 	commit: string,
@@ -836,6 +873,8 @@ export const commands = {
 	 *  Returns the undone commit's message.
 	 */
 	vcsUndoCommit: (repo: string | null, commit: string) => typedError<string, IdeError>(__TAURI_INVOKE("vcs_undo_commit", { repo, commit })),
+	/**  What undoing an operation takes away and brings back. */
+	vcsUndoPreview: (repo: string, before: string, after: string) => typedError<UndoPreview, IdeError>(__TAURI_INVOKE("vcs_undo_preview", { repo, before, after })),
 	/**
 	 *  Unshelve: applies the shelved patch (3-way merging; conflicts are left for the
 	 *  merge UI); with `remove`, deletes it from the shelf.
@@ -1298,6 +1337,22 @@ export type BackgroundImageSettings = {
 	anchor?: string,
 };
 
+export type BisectMark = "good" | "bad" | "skip";
+
+/**  A `git bisect` in progress. */
+export type BisectState = {
+	bad: string | null,
+	good: string[],
+	skipped: string[],
+	/**  The commit checked out for testing. */
+	current: ListedCommit | null,
+	/**  Commits that may still be the one, and about how many tests that takes. */
+	remaining: number | null,
+	steps: number | null,
+	/**  The first bad commit, once it is known. */
+	culprit: ListedCommit | null,
+};
+
 export type BlameLine = BlameLine_Serialize | BlameLine_Deserialize;
 
 export type BlameLine_Deserialize = {
@@ -1409,6 +1464,12 @@ export type Branch = {
 	commit?: string,
 };
 
+export type BranchCleanup = {
+	/**  The branch the others are compared with, e.g. `origin/main`. */
+	base: string,
+	branches: StaleBranch[],
+};
+
 /**  The branch tip before and after creation, used to roll back a partially successful operation. */
 export type BranchCreation = {
 	tip: string,
@@ -1455,6 +1516,22 @@ export type BranchInfo_Serialize = {
 	/**  Merge / rebase / cherry-pick in progress. */
 	operation: string | null,
 	rebase?: RebaseState | null,
+};
+
+/**  Why a branch stays. */
+export type BranchLock = "current" | "main" | "worktree";
+
+/**  An operation that moved the current branch (or a detached HEAD). */
+export type BranchOperation = {
+	before: string,
+	after: string,
+	/**  In plain words, e.g. `Merge of feature`. */
+	what: string,
+	timeMs: number | null,
+	/**  It only recorded changes, so undoing it leaves the files alone: see [`take_back`]. */
+	keepsFiles: boolean,
+	/**  The commit a rebase moved the branch onto. */
+	onto: string | null,
 };
 
 export type BranchRebasePlan = {
@@ -2994,6 +3071,34 @@ export type FileTypeAssociation = {
 	hashbangs?: string[],
 };
 
+/**  A staged change: lines of a file, or the whole file when Git can't split it. */
+export type FixupChange = {
+	path: string,
+	/**  First changed line in the staged text, from 1; `None` for a whole file. */
+	line: number | null,
+	/**  Its first lines, with `-` and `+`. */
+	preview: string[],
+	moreLines: number,
+	/**  The commit that last changed these lines, when it is one of the plan's. */
+	suggested: string | null,
+};
+
+export type FixupCommit = {
+	commit: string,
+	short: string,
+	subject: string,
+	timeMs: number | null,
+};
+
+export type FixupPlan = {
+	head: string,
+	/**  What was staged when the plan was made. */
+	staged: string,
+	/**  Commits of the current branch no remote has, newest first. */
+	commits: FixupCommit[],
+	changes: FixupChange[],
+};
+
 export type FoldKind = "region" | "comment" | "imports" | "compact";
 
 export type FoldRange = {
@@ -4066,6 +4171,14 @@ export type LinkTarget = "dir" | "file" |
 /**  Dangling, outside the repository (absolute or above its root), or a link loop. */
 "unresolved";
 
+export type ListedCommit = {
+	commit: string,
+	short: string,
+	subject: string,
+	/**  A remote branch has it already. */
+	pushed: boolean,
+};
+
 /**  What a local definition declares (nvim-treesitter `@local.definition.<kind>`). */
 export type LocalKind = "var" | "parameter" | "function" | "type" | "import" | "macro" | "label" | 
 /**  Plain `@local.definition` or a kind without a better mapping. */
@@ -4167,6 +4280,11 @@ export type LogQuery = {
 	textRegex?: boolean,
 	/**  `text` matches case-sensitively (Log filter `Cc`). */
 	textMatchCase?: boolean,
+	/**
+	 *  A regular expression that a line the commit added or removed matches (`git log -G`);
+	 *  `text_match_case` applies to it too.
+	 */
+	code?: string | null,
 	/**  More starting revisions next to `branch` (Log Branch filter with several branches). */
 	branches?: string[],
 	/**  More author needles next to `author`; a commit matches any of them (Log User filter). */
@@ -4188,6 +4306,17 @@ export type LogQuery = {
 	summaryOnly?: boolean,
 	/**  Inclusive refresh boundary. Clients join only verified linear prefixes. */
 	stopAt?: string | null,
+};
+
+/**  The newest of a line of commits that only the reflog still knows. */
+export type LostCommit = {
+	commit: string,
+	short: string,
+	subject: string,
+	author: string,
+	timeMs: number | null,
+	/**  Lost commits below it, itself included. */
+	commits: number,
 };
 
 export type LspRefreshKind = "inlayHints" | "semanticTokens" | "codeLens" | 
@@ -4595,6 +4724,14 @@ export type PendingCommitApply = {
 	paths: IpcPath[],
 };
 
+export type PickOntoOutcome = { kind: "done"; 
+/**  The branch before and after, for Undo. */
+change: HeadChange; picked: number; 
+/**  Commits whose changes the branch already had. */
+skipped: number } | 
+/**  Nothing was changed. */
+{ kind: "conflicts"; commit: string; files: string[] };
+
 /**  A 0-based line / UTF-16 column position. */
 export type Pos = {
 	line: number,
@@ -4834,6 +4971,18 @@ export type RainbowBracketNodes = {
 export type Range = {
 	start: Pos,
 	end: Pos,
+};
+
+export type RangeChange = "same" | "changed" | "removed" | "added";
+
+/**  A commit before and after a rebase. */
+export type RangeDiffRow = {
+	change: RangeChange,
+	before: string | null,
+	after: string | null,
+	subject: string,
+	/**  A diff of the two versions' diffs, empty unless they changed. */
+	diff: string,
 };
 
 /**  What an interactive rebase does with one commit. */
@@ -5403,6 +5552,28 @@ export type StagingPatchEntry = {
 
 export type StagingPatchSide = "staged" | "unstaged" | "both";
 
+export type StaleBranch = {
+	name: string,
+	tip: string,
+	subject: string,
+	lastCommitMs: number | null,
+	reason: StaleReason,
+	/**  Its remote branch was deleted. */
+	upstreamGone: boolean,
+	/**  Commits only this branch has. */
+	unmerged: number,
+	locked: BranchLock | null,
+};
+
+/**  Why a branch can probably go. */
+export type StaleReason = "merged" | 
+/**  Merged into the local main branch only; that merge is not on the remote yet. */
+"mergedLocally" | 
+/**  Its commits are not in the main branch, but merging it would change nothing. */
+"contained" | 
+/**  Its remote branch was deleted; its own commits are nowhere else. */
+"gone";
+
 export type Stash = Stash_Serialize | Stash_Deserialize;
 
 /**  Applying or popping a stash can leave the working tree with conflicts. */
@@ -5646,6 +5817,20 @@ export type TypeFlavor = "object" | "annotation" | "abstract";
 export type UndoOutcome = {
 	/**  Moves reverted (each `from` is the original location again). */
 	moves: FileMove[],
+};
+
+/**  What going from `after` back to `before` does to the branch. */
+export type UndoPreview = {
+	/**  Commits that leave the branch, newest first. */
+	leaving: ListedCommit[],
+	leavingCount: number,
+	/**  Those of them a remote branch has. */
+	pushed: number,
+	/**  Commits that come back, e.g. the ones from before an amend or a rebase. */
+	returning: ListedCommit[],
+	returningCount: number,
+	/**  Files whose text changes. */
+	files: number,
 };
 
 export type UnfetchedBranch = {

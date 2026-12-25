@@ -839,7 +839,15 @@ fn log_indexed_rows(
         scopes
     };
     let mut history_paths = HashMap::new();
-    let path_ids = if paths.is_empty() {
+    let code = q.code.as_deref().filter(|code| !code.is_empty());
+    let path_ids = if let Some(code) = code {
+        // Commits whose changes match, anywhere or in the given paths.
+        let mut filter = vec![format!("-G{code}")];
+        if !q.text_match_case {
+            filter.push("--regexp-ignore-case".into());
+        }
+        Some(git_select(r, &scopes, &filter, &paths, q.first_parent, cancel)?)
+    } else if paths.is_empty() {
         None
     } else if q.follow && paths.len() == 1 && !r.root().join(&paths[0]).is_dir() {
         // Following renames is for a file: a directory gains files all the time, and each
@@ -880,6 +888,7 @@ fn log_indexed_rows(
         if q.limit > 0
             && q.order != LogOrder::Standard
             && paths.is_empty()
+            && code.is_none()
             && q.authors.is_empty()
             && q.author.is_none()
             && q.text.as_deref().is_none_or(|text| text.trim().is_empty())

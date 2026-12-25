@@ -344,6 +344,11 @@ pub struct LogQuery {
     /// `text` matches case-sensitively (Log filter `Cc`).
     #[serde(default)]
     pub text_match_case: bool,
+    /// A regular expression that a line the commit added or removed matches (`git log -G`);
+    /// `text_match_case` applies to it too.
+    #[serde(default)]
+    #[specta(optional)]
+    pub code: Option<String>,
     /// More starting revisions next to `branch` (Log Branch filter with several branches).
     #[serde(default)]
     pub branches: Vec<String>,
@@ -1006,17 +1011,25 @@ mod compare;
 mod conflict_resolution;
 mod diff;
 mod external_diff;
+mod fixup;
 mod history;
 mod ignore;
 mod index_writes;
+mod investigate;
 mod log_index;
 mod manage;
 mod merge_workspace;
 mod metadata_watch;
+mod upkeep;
+pub use fixup::{FixupChange, FixupCommit, FixupPlan};
+pub use investigate::{BisectMark, BisectState, LostCommit, RangeChange, RangeDiffRow};
 pub use merge_workspace::{
     ConflictFile, ConflictRename, ConflictShape, LeftoverMarker, MergeDraft, MergeOverview, MergePreview, MergeReason,
 };
 pub use metadata_watch::MetadataWatch;
+pub use upkeep::{
+    BranchCleanup, BranchLock, BranchOperation, ListedCommit, PickOntoOutcome, StaleBranch, StaleReason, UndoPreview,
+};
 mod ops;
 mod patch;
 mod preserve;
@@ -2853,6 +2866,87 @@ impl Repo {
     pub fn merge_preview(&self, revision: &str) -> IdeResult<MergePreview> {
         let _scope = self.execution_scope();
         merge_workspace::preview(self, revision)
+    }
+
+    /// The bisect in progress, if any.
+    pub fn bisect_state(&self) -> IdeResult<Option<BisectState>> {
+        let _scope = self.execution_scope();
+        investigate::bisect_state(self)
+    }
+
+    pub fn bisect_start(&self, bad: &str, good: &str, cancel: &CancellationToken) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        investigate::bisect_start(self, bad, good, cancel)
+    }
+
+    pub fn bisect_mark(&self, mark: BisectMark, cancel: &CancellationToken) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        investigate::bisect_mark(self, mark, cancel)
+    }
+
+    pub fn bisect_reset(&self, cancel: &CancellationToken) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        investigate::bisect_reset(self, cancel)
+    }
+
+    /// Commits only the reflog still has.
+    pub fn lost_commits(&self) -> IdeResult<Vec<LostCommit>> {
+        let _scope = self.execution_scope();
+        investigate::lost_commits(self)
+    }
+
+    /// What a rebase did to each commit of the branch.
+    pub fn range_diff(&self, before: &str, after: &str, onto: Option<&str>) -> IdeResult<Vec<RangeDiffRow>> {
+        let _scope = self.execution_scope();
+        investigate::range_diff(self, before, after, onto)
+    }
+
+    /// Undoes commits, leaving their changes staged and all files as they are.
+    pub fn take_back(&self, to: &str, from: &str) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        upkeep::take_back(self, to, from)
+    }
+
+    /// The last operations that moved the current branch, newest first.
+    pub fn last_operations(&self, limit: usize) -> IdeResult<Vec<BranchOperation>> {
+        let _scope = self.execution_scope();
+        upkeep::last_operations(self, limit)
+    }
+
+    /// What moving the current branch from `after` back to `before` would do.
+    pub fn undo_preview(&self, before: &str, after: &str) -> IdeResult<UndoPreview> {
+        let _scope = self.execution_scope();
+        upkeep::undo_preview(self, before, after)
+    }
+
+    /// Local branches that are merged or whose remote branch is gone.
+    pub fn stale_branches(&self) -> IdeResult<BranchCleanup> {
+        let _scope = self.execution_scope();
+        upkeep::stale_branches(self)
+    }
+
+    /// Copies commits (oldest first) onto a local branch that is not checked out.
+    pub fn cherry_pick_onto(&self, commits: &[String], branch: &str) -> IdeResult<PickOntoOutcome> {
+        let _scope = self.execution_scope();
+        upkeep::cherry_pick_onto(self, commits, branch)
+    }
+
+    /// Undo of [`Self::cherry_pick_onto`].
+    pub fn restore_other_branch(&self, branch: &str, change: &HeadChange) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        upkeep::restore_other_branch(self, branch, change)
+    }
+
+    /// The staged changes, each with the unpushed commit it probably belongs to.
+    pub fn fixup_plan(&self) -> IdeResult<FixupPlan> {
+        let _scope = self.execution_scope();
+        fixup::plan(self)
+    }
+
+    /// Folds staged changes into earlier commits; `targets` follows the plan's changes.
+    pub fn fixup(&self, head: &str, staged: &str, targets: &[Option<String>]) -> IdeResult<HeadChange> {
+        let _scope = self.execution_scope();
+        fixup::apply(self, head, staged, targets)
     }
 
     /// Files with saved resolutions from an ongoing Git operation.

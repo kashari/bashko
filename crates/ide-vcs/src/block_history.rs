@@ -310,7 +310,7 @@ fn post_image(hunk: &[u8]) -> Option<(u32, u32)> {
 
 /// The repository path of a `+++ b/…` line, C-quoted or not; None when it is not UTF-8
 /// (or not a `b/` path), as it then could not be passed back to Git.
-fn unquote_path(path: &[u8]) -> Option<String> {
+pub(crate) fn unquote_path(path: &[u8]) -> Option<String> {
     // Git ends a name containing a space with a tab; a name with a tab of its own is quoted.
     let path = path.strip_suffix(b"\t").unwrap_or(path);
     let bytes = match path.strip_prefix(b"\"").and_then(|p| p.strip_suffix(b"\"")) {

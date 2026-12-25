@@ -2141,6 +2141,167 @@ pub async fn vcs_merge_preview(
     blocking(move || project.with_repo_at(Some(&repo), |r| r.merge_preview(&revision))).await
 }
 
+/// Git › Undo Last Git Operation: what the last operations of the current branch were.
+#[command(trust = always)]
+pub async fn vcs_last_operations(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    limit: u32,
+) -> IdeResult<Vec<ide_vcs::BranchOperation>> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.last_operations(limit as usize))).await
+}
+
+/// What undoing an operation takes away and brings back.
+#[command(trust = always)]
+pub async fn vcs_undo_preview(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    before: String,
+    after: String,
+) -> IdeResult<ide_vcs::UndoPreview> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.undo_preview(&before, &after))).await
+}
+
+/// Undoes commits, leaving their changes staged and all files as they are.
+#[command(trust = trusted)]
+pub async fn vcs_take_back(host: &Host, window: &str, repo: PathBuf, to: String, from: String) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.take_back(&to, &from))).await
+}
+
+/// Clean Up Merged Branches: the local branches that can probably go.
+#[command(trust = always)]
+pub async fn vcs_stale_branches(host: &Host, window: &str, repo: PathBuf) -> IdeResult<ide_vcs::BranchCleanup> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.stale_branches())).await
+}
+
+/// Copies commits (oldest first) onto a branch that is not checked out; no file is touched.
+#[command(trust = trusted)]
+pub async fn vcs_cherry_pick_onto(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    commits: Vec<String>,
+    branch: String,
+) -> IdeResult<ide_vcs::PickOntoOutcome> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.cherry_pick_onto(&commits, &branch))).await
+}
+
+/// Undo of `vcs_cherry_pick_onto`.
+#[command(trust = trusted)]
+pub async fn vcs_restore_other_branch(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    branch: String,
+    change: ide_vcs::HeadChange,
+) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.restore_other_branch(&branch, &change))).await
+}
+
+/// The staged changes with the unpushed commits they belong to.
+#[command(trust = trusted)]
+pub async fn vcs_fixup_plan(host: &Host, window: &str, repo: PathBuf) -> IdeResult<ide_vcs::FixupPlan> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.fixup_plan())).await
+}
+
+/// Folds staged changes into earlier commits; `targets` follows the plan's changes.
+#[command(trust = trusted)]
+pub async fn vcs_fixup(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    head: String,
+    staged: String,
+    targets: Vec<Option<String>>,
+) -> IdeResult<ide_vcs::HeadChange> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.fixup(&head, &staged, &targets))).await
+}
+
+/// The bisect in progress, if any.
+#[command(trust = always)]
+pub async fn vcs_bisect_state(host: &Host, window: &str, repo: PathBuf) -> IdeResult<Option<ide_vcs::BisectState>> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.bisect_state())).await
+}
+
+/// Starts a bisect; checks out the first commit to test.
+#[command(trust = trusted)]
+pub async fn vcs_bisect_start(host: &Host, window: &str, repo: PathBuf, bad: String, good: String) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || {
+        let _held = project.lsp.hold_watched_files();
+        project.with_repo_recorded(Some(&repo), Some("Git bisect"), |r| {
+            r.bisect_start(&bad, &good, &ide_core::CancellationToken::default())
+        })
+    })
+    .await
+}
+
+/// Marks the commit under test and goes on to the next.
+#[command(trust = trusted)]
+pub async fn vcs_bisect_mark(host: &Host, window: &str, repo: PathBuf, mark: ide_vcs::BisectMark) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || {
+        let _held = project.lsp.hold_watched_files();
+        project.with_repo_recorded(Some(&repo), Some("Git bisect"), |r| {
+            r.bisect_mark(mark, &ide_core::CancellationToken::default())
+        })
+    })
+    .await
+}
+
+/// Ends the bisect and goes back to where it started.
+#[command(trust = trusted)]
+pub async fn vcs_bisect_reset(host: &Host, window: &str, repo: PathBuf) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || {
+        let _held = project.lsp.hold_watched_files();
+        project.with_repo_recorded(Some(&repo), Some("Git bisect"), |r| {
+            r.bisect_reset(&ide_core::CancellationToken::default())
+        })
+    })
+    .await
+}
+
+/// Recover Lost Commits: commits only the reflog still has.
+#[command(trust = always)]
+pub async fn vcs_lost_commits(host: &Host, window: &str, repo: PathBuf) -> IdeResult<Vec<ide_vcs::LostCommit>> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.lost_commits())).await
+}
+
+/// What a rebase did to each commit of a branch.
+#[command(trust = always)]
+pub async fn vcs_range_diff(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    before: String,
+    after: String,
+    onto: Option<String>,
+) -> IdeResult<Vec<ide_vcs::RangeDiffRow>> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.range_diff(&before, &after, onto.as_deref()))).await
+}
+
 /// Line hunks between two arbitrary texts (diff viewer, commit dialog).
 #[command(trust = always)]
 pub async fn vcs_diff_hunks(old_text: String, new_text: String) -> Vec<LineHunk> {
@@ -3492,6 +3653,20 @@ ide_command::domain!(
     vcs_merge_reasons,
     vcs_leftover_markers,
     vcs_merge_preview,
+    vcs_last_operations,
+    vcs_undo_preview,
+    vcs_take_back,
+    vcs_stale_branches,
+    vcs_cherry_pick_onto,
+    vcs_restore_other_branch,
+    vcs_fixup_plan,
+    vcs_fixup,
+    vcs_bisect_state,
+    vcs_bisect_start,
+    vcs_bisect_mark,
+    vcs_bisect_reset,
+    vcs_lost_commits,
+    vcs_range_diff,
     vcs_set_remember_resolutions,
     vcs_revert_resolved,
     vcs_create_branch,

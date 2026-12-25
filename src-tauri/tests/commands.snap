@@ -167,6 +167,10 @@ vcs_add_worktree                             trusted            project_host bin
 vcs_apply_mapped_patch                       trusted            project_host bindings async
 vcs_apply_patch                              trusted            project_host bindings async
 vcs_apply_project_patch                      trusted            project_host bindings async
+vcs_bisect_mark                              trusted            project_host bindings async
+vcs_bisect_reset                             trusted            project_host bindings async
+vcs_bisect_start                             trusted            project_host bindings async
+vcs_bisect_state                             always             project_host bindings async
 vcs_blame                                    always             project_host bindings async
 vcs_block_history_revisions                  always             project_host bindings async
 vcs_block_history_revisions_at               always             project_host bindings async
@@ -178,6 +182,7 @@ vcs_changelists_save                         trusted            project_host bin
 vcs_check_incoming                           trusted            project_host bindings async
 vcs_checkout                                 trusted            project_host bindings async
 vcs_checkout_affected_files                  trusted            project_host bindings async
+vcs_cherry_pick_onto                         trusted            project_host bindings async
 vcs_clone                                    always             project_host bindings async
 vcs_commit                                   trusted            project_host bindings async
 vcs_commit_crlf_paths                        trusted            project_host bindings async
@@ -213,6 +218,8 @@ vcs_extract_commit_changes                   trusted            project_host bin
 vcs_file_at                                  always             project_host bindings async
 vcs_file_mode                                trusted            project_host bindings async
 vcs_finish_shelf_batch                       trusted            project_host bindings async
+vcs_fixup                                    trusted            project_host bindings async
+vcs_fixup_plan                               trusted            project_host bindings async
 vcs_git_version                              trusted            project_host bindings async
 vcs_gpg_signing_keys                         trusted            project_host bindings async
 vcs_has_commit                               always             project_host bindings async
@@ -225,6 +232,7 @@ vcs_init                                     always             project_host bin
 vcs_inspect_push                             trusted            project_host bindings async
 vcs_invalidate_log_signatures                always             project_host bindings async
 vcs_keep_amend_commit                        trusted            project_host bindings async
+vcs_last_operations                          always             project_host bindings async
 vcs_leftover_markers                         always             project_host bindings async
 vcs_lfs_status                               trusted            project_host bindings async
 vcs_line_hunks                               always             project_host bindings async
@@ -234,6 +242,7 @@ vcs_log_details                              always             project_host bin
 vcs_log_details_batch                        always             project_host bindings async
 vcs_log_refs                                 always             project_host bindings async
 vcs_log_users                                always             project_host bindings async
+vcs_lost_commits                             always             project_host bindings async
 vcs_merge                                    trusted            project_host bindings async
 vcs_merge_affected_files                     trusted            project_host bindings async
 vcs_merge_base                               always             project_host bindings async
@@ -252,6 +261,7 @@ vcs_preview_partial_commit                   trusted            project_host bin
 vcs_project_update_plan                      always             project_host bindings async
 vcs_prune_worktrees                          trusted            project_host bindings async
 vcs_push_target_choices                      always             project_host bindings async
+vcs_range_diff                               always             project_host bindings async
 vcs_read_patch                               always             project_host bindings async
 vcs_rebase                                   trusted            project_host bindings async
 vcs_rebase_editor_reply                      trusted            project_host bindings sync
@@ -266,6 +276,7 @@ vcs_remove_worktree                          trusted            project_host bin
 vcs_rename_branch                            trusted            project_host bindings async
 vcs_restore_branch                           trusted            project_host bindings async
 vcs_restore_head                             trusted            project_host bindings async
+vcs_restore_other_branch                     trusted            project_host bindings async
 vcs_restore_tag                              trusted            project_host bindings async
 vcs_restore_unstaged                         trusted            project_host bindings async
 vcs_revert_resolved                          trusted            project_host bindings async
@@ -294,6 +305,7 @@ vcs_stage_hunks                              trusted            project_host bin
 vcs_stage_without_content                    trusted            project_host bindings async
 vcs_staged_text                              trusted            project_host bindings async
 vcs_staging_line_hunks                       always             project_host bindings async
+vcs_stale_branches                           always             project_host bindings async
 vcs_stash_apply                              trusted            project_host bindings async
 vcs_stash_clear                              trusted            project_host bindings async
 vcs_stash_drop                               trusted            project_host bindings async
@@ -302,8 +314,10 @@ vcs_stashes                                  always             project_host bin
 vcs_status                                   always             project_host bindings async
 vcs_status_paths                             always             project_host bindings async
 vcs_tags                                     always             project_host bindings async
+vcs_take_back                                trusted            project_host bindings async
 vcs_undo_branch_creation                     trusted            project_host bindings async
 vcs_undo_commit                              trusted            project_host bindings async
+vcs_undo_preview                             always             project_host bindings async
 vcs_unshelve                                 trusted            project_host bindings async
 vcs_unstage                                  trusted            project_host bindings async
 vcs_unstage_ignored_additions                trusted            project_host bindings async
