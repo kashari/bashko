@@ -11,6 +11,7 @@ mod lfs;
 mod log_lock;
 mod log_projection;
 mod log_shape;
+mod merge_workspace;
 mod partial_clone;
 mod repo;
 mod stash_paths;

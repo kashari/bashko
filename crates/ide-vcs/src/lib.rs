@@ -932,6 +932,9 @@ pub struct MergeSides {
     /// Short id of the commit being applied (REBASE_HEAD, CHERRY_PICK_HEAD, REVERT_HEAD)
     /// or merged (MERGE_HEAD).
     pub commit: Option<String>,
+    /// The first line of that commit's message.
+    #[serde(default)]
+    pub subject: Option<String>,
     /// The other branch: the one being merged, or the one rebased onto.
     pub other_branch: Option<String>,
 }
@@ -960,6 +963,9 @@ pub struct MergeVersions {
     /// conflict left as a diff3 block (yours / base / theirs). `None` when a side is
     /// missing (deleted on one side).
     pub merged: Option<String>,
+    /// How Git resolved the file from an earlier resolution of the same conflict (`rerere`).
+    #[serde(default)]
+    pub reused: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
@@ -1005,7 +1011,11 @@ mod ignore;
 mod index_writes;
 mod log_index;
 mod manage;
+mod merge_workspace;
 mod metadata_watch;
+pub use merge_workspace::{
+    ConflictFile, ConflictRename, ConflictShape, LeftoverMarker, MergeDraft, MergeOverview, MergePreview, MergeReason,
+};
 pub use metadata_watch::MetadataWatch;
 mod ops;
 mod patch;
@@ -1868,6 +1878,13 @@ impl Repo {
             }
             cli::run(&self.root, &["config", scope, key, value], None)?;
         }
+        Ok(())
+    }
+
+    /// Whether Git remembers how conflicts are resolved in this repository (`rerere`).
+    pub fn set_remember_resolutions(&self, on: bool) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        cli::run(&self.root, &["config", "--local", "rerere.enabled", if on { "true" } else { "false" }], None)?;
         Ok(())
     }
 
@@ -2798,6 +2815,46 @@ impl Repo {
         ops::merge_sides(self)
     }
 
+    /// Every conflicted file, what happened to it, and what Git merged by itself.
+    pub fn merge_overview(&self) -> IdeResult<MergeOverview> {
+        let _scope = self.execution_scope();
+        merge_workspace::overview(self)
+    }
+
+    /// The unfinished decisions of a conflicted file, if its versions are still the same.
+    pub fn merge_draft(&self, path: &Path) -> IdeResult<MergeDraft> {
+        let _scope = self.execution_scope();
+        merge_workspace::read_draft(self, path)
+    }
+
+    pub fn save_merge_draft(&self, path: &Path, draft: &MergeDraft) -> IdeResult<()> {
+        let _scope = self.execution_scope();
+        merge_workspace::write_draft(self, path, draft)
+    }
+
+    /// The commits that made one side of a conflict what it is.
+    pub fn merge_reasons(
+        &self,
+        path: &Path,
+        side: ConflictSide,
+        lines: Option<(u32, u32)>,
+    ) -> IdeResult<Vec<MergeReason>> {
+        let _scope = self.execution_scope();
+        merge_workspace::why(self, path, side, lines)
+    }
+
+    /// Conflict markers left in `paths`.
+    pub fn leftover_markers(&self, paths: &[PathBuf]) -> IdeResult<Vec<LeftoverMarker>> {
+        let _scope = self.execution_scope();
+        merge_workspace::leftover_markers(self, paths)
+    }
+
+    /// What merging `revision` would change and where it would conflict. Changes nothing.
+    pub fn merge_preview(&self, revision: &str) -> IdeResult<MergePreview> {
+        let _scope = self.execution_scope();
+        merge_workspace::preview(self, revision)
+    }
+
     /// Files with saved resolutions from an ongoing Git operation.
     pub fn resolved_conflicts(&self) -> IdeResult<Vec<PathBuf>> {
         let _scope = self.execution_scope();
@@ -2822,7 +2879,15 @@ impl Repo {
         let sides = self.merge_sides()?;
         let blobs = self.conflict_blobs(path)?;
         if blobs.iter().flatten().any(|bytes| text_encoding::is_binary(bytes, encoding)) {
-            return Ok(MergeVersions { binary: true, base: None, ours: None, theirs: None, sides, merged: None });
+            return Ok(MergeVersions {
+                binary: true,
+                base: None,
+                ours: None,
+                theirs: None,
+                sides,
+                merged: None,
+                reused: None,
+            });
         }
         let [base, ours, theirs] = decode_conflict_blobs(blobs, encoding);
         let (ours, theirs) = if sides.reversed { (theirs, ours) } else { (ours, theirs) };
@@ -2830,7 +2895,9 @@ impl Repo {
             (Some(o), Some(t)) => Some(ops::merge_file(self, o, base.as_deref().unwrap_or(""), t)?),
             _ => None,
         };
-        Ok(MergeVersions { binary: false, base, ours, theirs, sides, merged })
+        let reused = merge_workspace::reused_text(self, &self.rel_path(path)?)?
+            .map(|bytes| text_encoding::decode(&bytes, encoding).into_owned());
+        Ok(MergeVersions { binary: false, base, ours, theirs, sides, merged, reused })
     }
     /// For conflict resolution: (base, ours, theirs) versions of a conflicted file.
     pub fn conflict_versions(

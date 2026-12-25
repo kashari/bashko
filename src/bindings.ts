@@ -676,6 +676,8 @@ export const commands = {
 	vcsInvalidateLogSignatures: (repo: string) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_invalidate_log_signatures", { repo })),
 	/**  Keeps the prepared amend commit after a conflicting history replay. */
 	vcsKeepAmendCommit: (repo: string, commit: string) => typedError<string, IdeError>(__TAURI_INVOKE("vcs_keep_amend_commit", { repo, commit })),
+	/**  Conflict markers still in `paths` of one repository. */
+	vcsLeftoverMarkers: (repo: string, paths: string[]) => typedError<LeftoverMarker[], IdeError>(__TAURI_INVOKE("vcs_leftover_markers", { repo, paths })),
 	/**  Git LFS files of the repository still checked out as pointer files, and whether git-lfs runs. */
 	vcsLfsStatus: (repo: string, request: RequestId) => typedError<LfsStatus, IdeError>(__TAURI_INVOKE("vcs_lfs_status", { repo, request })),
 	/**  Gutter change markers for a file, computed against its current (unsaved) text. */
@@ -691,6 +693,13 @@ export const commands = {
 	vcsMergeAffectedFiles: (repositories: IpcPath[], branch: string) => typedError<([IpcPath, string[]])[], IdeError>(__TAURI_INVOKE("vcs_merge_affected_files", { repositories, branch })),
 	/**  The best common ancestor of `a` and `b` (`git merge-base`), if any. */
 	vcsMergeBase: (repo: string | null, a: string, b: string) => typedError<string | null, IdeError>(__TAURI_INVOKE("vcs_merge_base", { repo, a, b })),
+	vcsMergeDraft: (path: string) => typedError<MergeDraft, IdeError>(__TAURI_INVOKE("vcs_merge_draft", { path })),
+	/**  Every conflict of a repository, for the merge tab. */
+	vcsMergeOverview: (repo: string) => typedError<MergeOverview, IdeError>(__TAURI_INVOKE("vcs_merge_overview", { repo })),
+	/**  Which files merging `revision` would conflict in; touches neither the work tree nor the index. */
+	vcsMergePreview: (repo: string, revision: string) => typedError<MergePreview, IdeError>(__TAURI_INVOKE("vcs_merge_preview", { repo, revision })),
+	/**  The commits behind one side of a conflict; `lines` are 0-based in that side's version, end excluded. */
+	vcsMergeReasons: (path: string, side: ConflictSide, lines: [number, number] | null) => typedError<MergeReason[], IdeError>(__TAURI_INVOKE("vcs_merge_reasons", { path, side, lines })),
 	/**  Merge dialog: merges `branches` into the current branch. */
 	vcsMergeWith: (repo: string | null, branches: string[], options: MergeOptions) => typedError<MergeOutcome, IdeError>(__TAURI_INVOKE("vcs_merge_with", { repo, branches, options })),
 	vcsMoveWorktree: (repo: string | null, path: string, to: string) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_move_worktree", { repo, path, to })),
@@ -770,7 +779,10 @@ export const commands = {
 	vcsRollbackSubmodules: (paths: string[], source: SubmoduleRollbackSource, restoreCheckout: boolean) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_rollback_submodules", { paths, source, restoreCheckout })),
 	/**  The project's repositories, the primary one first. */
 	vcsRoots: () => typedError<VcsRoot[], IdeError>(__TAURI_INVOKE("vcs_roots")),
+	/**  Keeps the unfinished decisions of a conflicted file inside `.git`; without content forgets them. */
+	vcsSaveMergeDraft: (path: string, draft: MergeDraft) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_save_merge_draft", { path, draft })),
 	vcsSaveStagedText: (path: string, version: string, text: string) => typedError<string, IdeError>(__TAURI_INVOKE("vcs_save_staged_text", { path, version, text })),
+	vcsSetRememberResolutions: (repo: string, on: boolean) => typedError<null, IdeError>(__TAURI_INVOKE("vcs_set_remember_resolutions", { repo, on })),
 	/**
 	 *  Git User Name Is Not Defined: sets `user.name` / `user.email` for commits in the
 	 *  repository, or globally.
@@ -1906,6 +1918,31 @@ export type CompletionSettings = {
 };
 
 export type ComposeFileOverride = "kept" | "excluded";
+
+export type ConflictFile = {
+	path: IpcPath,
+	shape: ConflictShape,
+	/**  Object ids of the versions; for a submodule its commits. */
+	base: string | null,
+	yours: string | null,
+	theirs: string | null,
+	rename: ConflictRename | null,
+	/**  Git put an earlier resolution of the same conflict into the file (`rerere`). */
+	reused: boolean,
+};
+
+/**  The names a file got on each side. */
+export type ConflictRename = {
+	from: IpcPath,
+	/**  `None` when that side kept the name. */
+	yours: IpcPath | null,
+	theirs: IpcPath | null,
+};
+
+/**  What happened to a file on the two sides. "You" is the user's work, also during a rebase. */
+export type ConflictShape = "bothChanged" | "bothAdded" | "deletedByYou" | "deletedByThem" | 
+/**  A symbolic link on a side: Git can't merge what it points at. */
+"link" | "submodule" | "renamed";
 
 /**  Which version the user accepts, relative to the merge editor's labels. */
 export type ConflictSide = "ours" | "theirs";
@@ -3970,6 +4007,13 @@ export type Launch_Serialize = {
 	cloneUrl: string | null,
 };
 
+/**  A conflict marker still in a file. */
+export type LeftoverMarker = {
+	path: IpcPath,
+	/**  0-based. */
+	line: number,
+};
+
 export type LfsStatus = {
 	/**  `git lfs` runs. */
 	installed: boolean,
@@ -4235,6 +4279,12 @@ current?: boolean | null; children: MenuNode_Serialize[] }) & { arg?: never; che
 /**  A disabled placeholder such as "No Recent Projects". */
 ({ kind: "placeholder"; id: string; label: string }) & { arg?: never; checked?: never; children?: never; current?: never; hint?: never } | ({ kind: "separator" }) & { arg?: never; checked?: never; children?: never; current?: never; hint?: never; id?: never; label?: never };
 
+/**  Unfinished decisions of a file. `key` stands for the versions they belong to. */
+export type MergeDraft = {
+	key: string,
+	content: string | null,
+};
+
 /**  Merge dialog › Modify options (shared by the Pull dialog). */
 export type MergeOptions = {
 	noFf?: boolean,
@@ -4249,6 +4299,28 @@ export type MergeOptions = {
 };
 
 export type MergeOutcome = { kind: "done" } | { kind: "localChanges"; files: string[] } | { kind: "conflicts" } | { kind: "alreadyUpToDate" } | { kind: "readyToCommit" } | { kind: "squashed" };
+
+export type MergeOverview = {
+	sides: MergeSides,
+	conflicts: ConflictFile[],
+	resolved: IpcPath[],
+	/**  Files both sides changed that Git merged by itself. */
+	autoMerged: IpcPath[],
+};
+
+export type MergePreview = {
+	conflicts: IpcPath[],
+	/**  How many files the merge would change, the conflicted ones included. */
+	changed: number,
+};
+
+export type MergeReason = {
+	commit: string,
+	short: string,
+	author: string,
+	timeMs: number | null,
+	subject: string,
+};
 
 /**
  *  Who stands on each side of the conflicts of the operation in progress (merge editor
@@ -4270,6 +4342,8 @@ export type MergeSides = {
 	 *  or merged (MERGE_HEAD).
 	 */
 	commit: string | null,
+	/**  The first line of that commit's message. */
+	subject?: string | null,
 	/**  The other branch: the one being merged, or the one rebased onto. */
 	otherBranch: string | null,
 };
@@ -4289,6 +4363,8 @@ export type MergeVersions = {
 	 *  missing (deleted on one side).
 	 */
 	merged: string | null,
+	/**  How Git resolved the file from an earlier resolution of the same conflict (`rerere`). */
+	reused?: string | null,
 };
 
 /**

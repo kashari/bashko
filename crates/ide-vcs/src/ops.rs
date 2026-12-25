@@ -75,6 +75,11 @@ pub(crate) fn merge_sides(r: &Repo) -> IdeResult<MergeSides> {
         }
         _ => {}
     }
+    if let Some(commit) = &sides.commit {
+        let [c, utf8] = cli::UTF8_LOG_OUTPUT;
+        let args = [c, utf8, "log", "--no-color", "--no-patch", "--max-count=1", "--format=%s", commit, "--"];
+        sides.subject = run(r.root(), &args, None).ok().map(|out| out.stdout_str().trim().to_owned());
+    }
     Ok(sides)
 }
 

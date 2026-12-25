@@ -225,6 +225,7 @@ vcs_init                                     always             project_host bin
 vcs_inspect_push                             trusted            project_host bindings async
 vcs_invalidate_log_signatures                always             project_host bindings async
 vcs_keep_amend_commit                        trusted            project_host bindings async
+vcs_leftover_markers                         always             project_host bindings async
 vcs_lfs_status                               trusted            project_host bindings async
 vcs_line_hunks                               always             project_host bindings async
 vcs_linked_file_has_history                  always             project_host bindings async
@@ -236,6 +237,10 @@ vcs_log_users                                always             project_host bin
 vcs_merge                                    trusted            project_host bindings async
 vcs_merge_affected_files                     trusted            project_host bindings async
 vcs_merge_base                               always             project_host bindings async
+vcs_merge_draft                              always             project_host bindings async
+vcs_merge_overview                           always             project_host bindings async
+vcs_merge_preview                            trusted            project_host bindings async
+vcs_merge_reasons                            always             project_host bindings async
 vcs_merge_with                               trusted            project_host bindings async
 vcs_move_worktree                            trusted            project_host bindings async
 vcs_not_cherry_picked                        always             project_host bindings async
@@ -270,7 +275,9 @@ vcs_revision_files                           always             project_host bin
 vcs_reword                                   trusted            project_host bindings async
 vcs_rollback_submodules                      trusted            project_host bindings async
 vcs_roots                                    always             project_host bindings async
+vcs_save_merge_draft                         trusted            project_host bindings async
 vcs_save_staged_text                         trusted            project_host bindings async
+vcs_set_remember_resolutions                 trusted            project_host bindings async
 vcs_set_user_identity                        trusted            project_host bindings async
 vcs_set_worktree_locked                      trusted            project_host bindings async
 vcs_shelf_delete                             trusted            project_host bindings async

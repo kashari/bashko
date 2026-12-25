@@ -2070,6 +2070,77 @@ pub async fn vcs_revert_resolved(host: &Host, window: &str, paths: Vec<PathBuf>)
         .await
 }
 
+/// Every conflict of a repository, for the merge tab.
+#[command(trust = always)]
+pub async fn vcs_merge_overview(host: &Host, window: &str, repo: PathBuf) -> IdeResult<ide_vcs::MergeOverview> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), Repo::merge_overview)).await
+}
+
+#[command(trust = always)]
+pub async fn vcs_merge_draft(host: &Host, window: &str, path: PathBuf) -> IdeResult<ide_vcs::MergeDraft> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_of(&path, |r| r.merge_draft(&path))).await
+}
+
+/// Keeps the unfinished decisions of a conflicted file inside `.git`; without content forgets them.
+#[command(trust = trusted)]
+pub async fn vcs_save_merge_draft(
+    host: &Host,
+    window: &str,
+    path: PathBuf,
+    draft: ide_vcs::MergeDraft,
+) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_of(&path, |r| r.save_merge_draft(&path, &draft))).await
+}
+
+/// The commits behind one side of a conflict; `lines` are 0-based in that side's version, end excluded.
+#[command(trust = always)]
+pub async fn vcs_merge_reasons(
+    host: &Host,
+    window: &str,
+    path: PathBuf,
+    side: ide_vcs::ConflictSide,
+    lines: Option<(u32, u32)>,
+) -> IdeResult<Vec<ide_vcs::MergeReason>> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_of(&path, |r| r.merge_reasons(&path, side, lines))).await
+}
+
+/// Conflict markers still in `paths` of one repository.
+#[command(trust = always)]
+pub async fn vcs_leftover_markers(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    paths: Vec<PathBuf>,
+) -> IdeResult<Vec<ide_vcs::LeftoverMarker>> {
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.leftover_markers(&paths))).await
+}
+
+#[command(trust = trusted)]
+pub async fn vcs_set_remember_resolutions(host: &Host, window: &str, repo: PathBuf, on: bool) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.set_remember_resolutions(on))).await
+}
+
+/// Which files merging `revision` would conflict in; touches neither the work tree nor the index.
+#[command(trust = trusted)]
+pub async fn vcs_merge_preview(
+    host: &Host,
+    window: &str,
+    repo: PathBuf,
+    revision: String,
+) -> IdeResult<ide_vcs::MergePreview> {
+    host.require_trust(window)?;
+    let project = host.project(window)?;
+    blocking(move || project.with_repo_at(Some(&repo), |r| r.merge_preview(&revision))).await
+}
+
 /// Line hunks between two arbitrary texts (diff viewer, commit dialog).
 #[command(trust = always)]
 pub async fn vcs_diff_hunks(old_text: String, new_text: String) -> Vec<LineHunk> {
@@ -3415,6 +3486,13 @@ ide_command::domain!(
     vcs_set_user_identity,
     vcs_conflict_versions,
     vcs_accept_conflict_side,
+    vcs_merge_overview,
+    vcs_merge_draft,
+    vcs_save_merge_draft,
+    vcs_merge_reasons,
+    vcs_leftover_markers,
+    vcs_merge_preview,
+    vcs_set_remember_resolutions,
     vcs_revert_resolved,
     vcs_create_branch,
     vcs_undo_branch_creation,

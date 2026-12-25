@@ -421,6 +421,9 @@ pub(crate) fn command(root: &Path) -> IdeResult<Command> {
         .arg("core.quotepath=off")
         .arg("-c")
         .arg("color.ui=false")
+        // A resolution Git remembers is looked at before it is staged.
+        .arg("-c")
+        .arg("rerere.autoUpdate=false")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C")
         .env("LANG", "C")
