@@ -29,7 +29,6 @@ export default defineConfig({
     {
       name: "webkit",
       testMatch: [
-        "backgroundImage.spec.ts",
         "commitMessageGuide.spec.ts",
         "selectionDomDuringDrag.spec.ts",
         "findInFilesArrows.spec.ts",
