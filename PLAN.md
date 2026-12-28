@@ -105,7 +105,7 @@ Setup already deleted 50 unused feature folders (about 563,000 lines) and 28 pac
 - [x] Delete unused editor parts: `src/editor/refactor/`, and what is no longer imported in `src/editor/lsp/` and `src/editor/navigation/`.
 - [x] Delete the outdated tests: those marked `.skip`, those for removed languages or settings pages, and the `e2e/` files for removed features.
 - [x] In `crates/ide-language` and `crates/ide-syntax`, delete the code and tests for removed languages, such as `php_align.rs`, `python_*.rs` and `cfml.rs`. About 158 of their tests fail because the grammars are gone.
-- [ ] Let CI run every unit test. (Set up; not run on GitHub yet.)
+- [x] Let CI run every unit test.
 - [x] Delete npm packages nothing imports.
 
 ### 3B. A small backend
@@ -283,8 +283,8 @@ If you port gitjet's hosting code, do not port its token lookup: it can send `GI
       Done for December 2026: no known vulnerabilities are left.
 - [x] Watch OpenIDEA's security advisories. Copy relevant fixes by hand and note them in `UPSTREAM.md`. Six copied,
       checked up to 25 December 2026.
-- [ ] Release checklist: change the version, run CI, tag, install, open a real repository. Written down, not yet
-      followed for a release.
+- [ ] Release checklist: change the version, run CI, tag, install, open a real repository. v0.2.0 is published and
+      its checksums match. Installing it and opening a real repository on each system is still to do.
 
 ## Out of scope
 
