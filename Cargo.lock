@@ -282,7 +282,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bashko-host"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -3145,7 +3145,7 @@ dependencies = [
 
 [[package]]
 name = "ide-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -3159,7 +3159,7 @@ dependencies = [
 
 [[package]]
 name = "ide-clipboard"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "gtk",
  "objc2 0.6.5",
@@ -3170,7 +3170,7 @@ dependencies = [
 
 [[package]]
 name = "ide-command"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3180,7 +3180,7 @@ dependencies = [
 
 [[package]]
 name = "ide-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3204,7 +3204,7 @@ dependencies = [
 
 [[package]]
 name = "ide-drag-out"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "gtk",
  "objc2 0.6.5",
@@ -3218,7 +3218,7 @@ dependencies = [
 
 [[package]]
 name = "ide-fonts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "objc2-core-foundation",
  "objc2-core-text",
@@ -3230,7 +3230,7 @@ dependencies = [
 
 [[package]]
 name = "ide-github"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ide-core",
  "ide-vcs",
@@ -3242,7 +3242,7 @@ dependencies = [
 
 [[package]]
 name = "ide-index"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "globset",
@@ -3263,7 +3263,7 @@ dependencies = [
 
 [[package]]
 name = "ide-jsonrpc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "encoding_rs",
  "ide-core",
@@ -3279,7 +3279,7 @@ dependencies = [
 
 [[package]]
 name = "ide-language"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "ide-core",
@@ -3312,7 +3312,7 @@ dependencies = [
 
 [[package]]
 name = "ide-lsp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dunce",
  "encoding_rs",
@@ -3343,7 +3343,7 @@ dependencies = [
 
 [[package]]
 name = "ide-search"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "encoding_rs",
  "globset",
@@ -3363,7 +3363,7 @@ dependencies = [
 
 [[package]]
 name = "ide-syntax"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ide-core",
  "ide-language",
@@ -3378,7 +3378,7 @@ dependencies = [
 
 [[package]]
 name = "ide-text"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ide-core",
  "proptest",
@@ -3390,7 +3390,7 @@ dependencies = [
 
 [[package]]
 name = "ide-vcs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "encoding_rs",
@@ -3412,7 +3412,7 @@ dependencies = [
 
 [[package]]
 name = "ide-vfs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -3438,7 +3438,7 @@ dependencies = [
 
 [[package]]
 name = "ide-workspace"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -4806,7 +4806,7 @@ dependencies = [
 
 [[package]]
 name = "openidea"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "bashko-host",

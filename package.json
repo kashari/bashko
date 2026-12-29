@@ -2,7 +2,7 @@
   "name": "openidea",
   "private": true,
   "description": "A desktop app for Git work, conflict resolution and file editing, based on OpenIDEA",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
