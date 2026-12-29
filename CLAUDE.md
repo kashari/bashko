@@ -45,7 +45,8 @@ These rules win when the two disagree.
 - `pnpm e2e e2e/mergeEditor.spec.ts` for one interface test file
 - `cargo test -p ide-vcs` for the Git backend
 - `pnpm gen:bindings` after changing Rust types used by the interface
-- `pnpm gen:icons` after changing `src/assets/openidea-logo.svg`
+- `pnpm gen:icons` after changing `src/assets/openidea-logo.svg` (small copy of the picture) or
+  `src-tauri/icons/source/openidea-logo.png` (full size)
 
 `src/bashko.ts` lists the panels, settings pages and menus that exist. `src/features/index.ts` lists
 the features that load. The user works in Java, Go, TypeScript, SQL, XML, HTML, shell and Rust; do not
