@@ -139,7 +139,13 @@ async function defaultParent(): Promise<string> {
   } catch {
     // no recents
   }
-  return "";
+  try {
+    // First start: without a folder the directory is no absolute path and Clone stays disabled.
+    const { homeDir } = await import("@tauri-apps/api/path");
+    return ipcPath(await homeDir());
+  } catch {
+    return "";
+  }
 }
 
 /** Sent by the Get from VCS window to its project window with the cloned folder. */
